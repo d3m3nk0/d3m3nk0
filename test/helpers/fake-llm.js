@@ -97,6 +97,7 @@ function startFakeLlm(opts = {}) {
       // Заголовок ключа: для профиля без ключа его не должно быть вовсе.
       authorization: req.headers.authorization ?? null,
       model: payload.model,
+      maxTokens: payload.max_tokens ?? null, // резерв под ответ (бюджет профиля)
       stream: !!payload.stream,
       streamOptions: payload.stream_options ?? null,
       text: lastUserText(payload),

@@ -58,7 +58,37 @@ function normalizeProfile(raw, existing = null) {
   const model = String(raw?.model ?? '').trim();
   if (!model) throw new Error('Укажите модель (так, как её называет сервер)');
   const apiKey = String(raw?.apiKey ?? '').trim();
-  return { id: existing?.id || raw?.id || newId(), name, provider, baseUrl, model, apiKey };
+  const { contextBudget, maxResponseTokens } = parseLimits(raw);
+  return { id: existing?.id || raw?.id || newId(), name, provider, baseUrl, model, apiKey, contextBudget, maxResponseTokens };
+}
+
+// Пределы профиля (необязательны: пусто — берутся из обычных настроек).
+// contextBudget — всё окно модели на один запрос: промпт, инструменты, история И
+// ответ; maxResponseTokens — сколько из него оставить под ответ.
+const BUDGET_MIN = 2000;
+const BUDGET_MAX = 2000000;
+const RESPONSE_MIN = 256;
+
+function intOrNull(v, label) {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(String(v).replace(/[\s_]/g, ''));
+  if (!Number.isInteger(n)) throw new Error(`${label}: нужно целое число токенов`);
+  return n;
+}
+
+function parseLimits(raw) {
+  const contextBudget = intOrNull(raw?.contextBudget, 'Бюджет контекста');
+  const maxResponseTokens = intOrNull(raw?.maxResponseTokens, 'Длина ответа');
+  if (contextBudget != null && (contextBudget < BUDGET_MIN || contextBudget > BUDGET_MAX)) {
+    throw new Error(`Бюджет контекста: от ${BUDGET_MIN} до ${BUDGET_MAX} токенов`);
+  }
+  if (maxResponseTokens != null && maxResponseTokens < RESPONSE_MIN) {
+    throw new Error(`Длина ответа: не меньше ${RESPONSE_MIN} токенов`);
+  }
+  if (contextBudget != null && maxResponseTokens != null && maxResponseTokens > contextBudget / 2) {
+    throw new Error('Длина ответа больше половины бюджета контекста — на сам запрос почти не останется места');
+  }
+  return { contextBudget, maxResponseTokens };
 }
 
 function findProfile(config, id) {
@@ -79,6 +109,10 @@ function effectiveConfig(config) {
     model: p.model,
     apiKey: p.apiKey || '',
     fallbackModels: [],
+    // Свои пределы профиля (например, у локальной модели окно маленькое);
+    // не заданы — как в обычных настройках.
+    contextBudget: Number.isInteger(p.contextBudget) ? p.contextBudget : config.contextBudget,
+    maxTokens: Number.isInteger(p.maxResponseTokens) ? p.maxResponseTokens : config.maxTokens,
     activeProfileName: p.name,
   };
 }

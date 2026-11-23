@@ -220,22 +220,48 @@ class Agent {
   }
 
   /**
-   * Убирает начало истории, если запрос не влезает в contextBudget.
+   * Пределы запроса. contextBudget — всё окно модели: промпт, инструменты,
+   * история И ответ. Под ответ резервируется maxTokens, поэтому на запрос
+   * остаётся limit = contextBudget − maxTokens. base — постоянная часть
+   * (системный промпт и схемы инструментов): её не сжать, только историю.
+   */
+  requestLimits() {
+    const budget = this.config.contextBudget || 120000;
+    const reserve = Math.max(0, Math.min(this.config.maxTokens || 0, Math.floor(budget / 2)));
+    const base = estimateMessagesTokens([], this.system) + toolSchemaTokens(this.toolDefs);
+    return { budget, reserve, limit: budget - reserve, base };
+  }
+
+  /**
+   * Убирает начало истории, если запрос вместе с резервом под ответ не влезает
+   * в contextBudget — сами, а не надеясь на сервер: Ollama при переполнении
+   * молча режет НАЧАЛО запроса, то есть системный промпт и правила.
    *
-   * Сообщения выбрасываются по одному с начала, пока запрос не станет ≤ 75%
-   * бюджета (минимум 6 сообщений остаются). Цикл может остановиться сразу
-   * после выброшенного вызова инструмента — тогда первым оказался бы его
-   * результат без вызова, и API отклонил бы запрос (400). Поэтому после цикла
-   * такие осиротевшие результаты тоже выбрасываются.
+   * Системный промпт живёт отдельно (this.system) и не выбрасывается никогда.
+   * Сообщения выбрасываются по одному с начала, пока история не займёт ≤ 75%
+   * места, оставшегося после постоянной части (минимум 6 сообщений остаются).
+   * Цикл может остановиться сразу после выброшенного вызова инструмента — тогда
+   * первым оказался бы его результат без вызова, и API отклонил бы запрос (400).
+   * Поэтому после цикла такие осиротевшие результаты тоже выбрасываются.
    */
   compactIfNeeded() {
-    const budget = this.config.contextBudget || 120000;
+    const { limit, base } = this.requestLimits();
     let est = this.requestTokens();
-    if (est <= budget) return;
+    if (est <= limit) return;
+    // 75% — от места под историю, а не от всего окна: при маленьком бюджете
+    // (локальная модель) иначе постоянная часть съела бы всю цель сжатия.
+    const target = base + Math.max(0, limit - base) * 0.75;
+    if (base >= limit && !this.warnedSmallBudget) {
+      this.warnedSmallBudget = true;
+      this.emit({
+        type: 'info',
+        message: `Бюджет контекста мал: промпт и инструменты (~${base} токенов) не оставляют места истории при ${limit} на запрос. Увеличьте бюджет или выключите лишние плагины.`,
+      });
+    }
 
     const before = this.messages.length;
     let dropped = 0;
-    while (this.messages.length > 6 && est > budget * 0.75) {
+    while (this.messages.length > 6 && est > target) {
       this.messages.shift();
       dropped++;
       est = this.requestTokens();

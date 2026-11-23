@@ -756,7 +756,11 @@ function renderProviderProfiles({ profiles, active }) {
     row.append(el('div', 'plugin-icon', (p.name.trim()[0] || '?').toUpperCase()));
     const text = el('div', 'plugin-text');
     text.append(el('div', 'plugin-name', p.name + (p.id === provActive ? ' · активен' : '')));
-    text.append(el('div', 'plugin-sub', `${p.model} · ${p.baseUrl} · ${p.hasKey ? 'ключ задан' : 'без ключа'}`));
+    const limits = [
+      Number.isInteger(p.contextBudget) ? `бюджет ${p.contextBudget.toLocaleString('ru-RU')}` : '',
+      Number.isInteger(p.maxResponseTokens) ? `ответ ${p.maxResponseTokens.toLocaleString('ru-RU')}` : '',
+    ].filter(Boolean);
+    text.append(el('div', 'plugin-sub', [p.model, p.baseUrl, p.hasKey ? 'ключ задан' : 'без ключа', ...limits].join(' · ')));
     const del = el('button', 'ghost icon-btn', '✕');
     del.type = 'button';
     del.title = p.id === provActive ? 'Активный профиль: сначала выберите другой' : 'Удалить профиль';
@@ -801,6 +805,8 @@ $('prov-add-btn').onclick = async () => {
     baseUrl: $('prov-baseurl').value,
     model: $('prov-model').value,
     apiKey: $('prov-key').value,
+    contextBudget: $('prov-budget').value,
+    maxResponseTokens: $('prov-response').value,
   });
   if (!res.ok) {
     err.textContent = res.error;
@@ -808,11 +814,11 @@ $('prov-add-btn').onclick = async () => {
     return;
   }
   err.hidden = true;
-  for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key']) $(id).value = '';
+  for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response']) $(id).value = '';
   renderProviderProfiles(res);
   setProvStatus('Профиль добавлен. Выберите его в списке «Активный профиль», чтобы включить.', 'ok');
 };
-for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key']) $(id).addEventListener('input', () => ($('prov-error').hidden = true));
+for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response']) $(id).addEventListener('input', () => ($('prov-error').hidden = true));
 
 /* ------------------------------ плагины (MCP) ----------------------------- */
 

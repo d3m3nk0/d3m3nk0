@@ -317,7 +317,9 @@ async function main() {
       role: i % 2 ? 'assistant' : 'user',
       blocks: [{ type: 'text', text: `реплика ${i} ${'слово '.repeat(40)}` }],
     }));
-    const agent = new Agent({ config: loadConfig(), session: null, mcp: null });
+    // maxTokens: 0 — без резерва под ответ: здесь проверяются только схемы инструментов
+    // (резерв под ответ — в тестах «бюджет профиля» ниже).
+    const agent = new Agent({ config: { ...loadConfig(), maxTokens: 0 }, session: null, mcp: null });
     const oldFormula = estimateMessagesTokens(chat, agent.system); // история + промпт, без схем
     const schemas = toolSchemaTokens(agent.toolDefs);
 
@@ -329,7 +331,7 @@ async function main() {
     assert.match(agent.history[0].blocks[0].text, /Ранняя часть разговора сокращена/);
 
     // Контроль: бюджет вмещает всё — ничего не выбрасывается.
-    const agent2 = new Agent({ config: { ...loadConfig(), contextBudget: oldFormula + schemas + 10 }, session: null, mcp: null });
+    const agent2 = new Agent({ config: { ...loadConfig(), maxTokens: 0, contextBudget: oldFormula + schemas + 10 }, session: null, mcp: null });
     agent2.loadHistory(chat);
     agent2.compactIfNeeded();
     assert.strictEqual(agent2.history.length, chat.length);
@@ -1064,6 +1066,93 @@ async function main() {
     } finally {
       await local.close();
     }
+  });
+
+  /* ------------------ бюджет контекста профиля (локальная модель) ------------------ */
+
+  // История из n реплик примерно по 200 токенов (оценка — символы / 4).
+  const longChat = (n) =>
+    Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', blocks: [{ type: 'text', text: `реплика ${i} ${'слово '.repeat(130)}` }] }));
+
+  await check('бюджет профиля: пределы разбираются и проверяются, без них — как в обычных настройках', () => {
+    const qwen = prof.normalizeProfile({ name: 'Qwen', baseUrl: 'http://localhost:11434/v1', model: 'qwen3:14b', contextBudget: '12 000', maxResponseTokens: '4096' });
+    assert.deepStrictEqual([qwen.contextBudget, qwen.maxResponseTokens], [12000, 4096]);
+    const plain = prof.normalizeProfile({ name: 'Без пределов', baseUrl: 'http://x/v1', model: 'm', contextBudget: '', maxResponseTokens: '' });
+    assert.deepStrictEqual([plain.contextBudget, plain.maxResponseTokens], [null, null]);
+    for (const [limits, msg] of [
+      [{ contextBudget: 'много' }, /целое число/],
+      [{ contextBudget: 500 }, /от 2000/],
+      [{ maxResponseTokens: 100 }, /не меньше 256/],
+      [{ contextBudget: 8000, maxResponseTokens: 6000 }, /больше половины/],
+    ]) assert.throws(() => prof.normalizeProfile({ name: 'a', baseUrl: 'http://x/v1', model: 'm', ...limits }), msg, JSON.stringify(limits));
+
+    const base = { ...profCfg(), contextBudget: 120000, maxTokens: 8192, profiles: [qwen, plain] };
+    const live = prof.effectiveConfig({ ...base, activeProfile: qwen.id });
+    assert.deepStrictEqual([live.contextBudget, live.maxTokens], [12000, 4096], 'пределы профиля не применились');
+    const inherited = prof.effectiveConfig({ ...base, activeProfile: plain.id });
+    assert.deepStrictEqual([inherited.contextBudget, inherited.maxTokens], [120000, 8192], 'профиль без пределов не взял обычные');
+    assert.deepStrictEqual([base.contextBudget, base.maxTokens], [120000, 8192], 'обычные настройки изменились');
+  });
+
+  await check('бюджет профиля: история сжимается до бюджета − ответ, системный промпт цел, свежее на месте', () => {
+    const agent = new Agent({ config: { ...profCfg(), contextBudget: 12000, maxTokens: 4096 }, session: null, mcp: null });
+    const system = agent.system;
+    const chat = longChat(40); // ~8000 токенов истории
+    agent.loadHistory(chat);
+    const { limit, base, reserve } = agent.requestLimits();
+    assert.deepStrictEqual([limit, reserve], [12000 - 4096, 4096]);
+    assert.ok(agent.requestTokens() > limit, 'тестовая история слишком короткая');
+    agent.compactIfNeeded();
+    assert.ok(agent.requestTokens() <= limit, `после сжатия ${agent.requestTokens()} > ${limit}`);
+    assert.strictEqual(agent.system, system, 'системный промпт изменился');
+    assert.match(agent.history[0].blocks[0].text, /Ранняя часть разговора сокращена/);
+    assert.strictEqual(agent.history.at(-1), chat.at(-1), 'последнее сообщение потеряно');
+    assert.ok(agent.history.length - 1 >= 6, 'осталось меньше 6 сообщений');
+    // Цель — 75% места ПОД ИСТОРИЮ: при бюджете 12 000 история не выбрасывается почти целиком.
+    assert.ok(agent.requestTokens() - base > (limit - base) * 0.5, `история ужата слишком сильно: ${agent.requestTokens() - base} из ${limit - base}`);
+
+    // Без резерва (как было) запрос этого же размера считался бы влезающим — регресс ловит это.
+    const fits = new Agent({ config: { ...profCfg(), contextBudget: 12000, maxTokens: 4096 }, session: null, mcp: null });
+    fits.loadHistory(longChat(4));
+    fits.compactIfNeeded();
+    assert.strictEqual(fits.history.length, 4, 'короткая история, влезающая в бюджет, тронута');
+  });
+
+  await check('бюджет профиля: сквозной — max_tokens = ответ профиля, история сжата до отправки', async () => {
+    const local = await startFakeLlm({ chunkDelayMs: 5, models: ['qwen-local'] });
+    try {
+      const qwen = prof.normalizeProfile({ name: 'Qwen', baseUrl: local.url('stream'), model: 'qwen-local', contextBudget: 12000, maxResponseTokens: 4096 });
+      const infos = [];
+      const agent = new Agent({
+        config: prof.effectiveConfig({ ...profCfg(), contextBudget: 120000, maxTokens: 8192, profiles: [qwen], activeProfile: qwen.id }),
+        session: null, mcp: null,
+        emit: (e) => e.type === 'info' && infos.push(e.message),
+      });
+      agent.loadHistory(longChat(40));
+      await agent.send('продолжим');
+      const req = local.requests.at(-1);
+      assert.strictEqual(req.maxTokens, 4096, `max_tokens ушёл ${req.maxTokens}`);
+      assert.ok(req.roles.length < 40, `история не сжата: ${req.roles.length} сообщений`);
+      assert.ok(infos.some((m) => /Контекст сокращён/.test(m)), infos.join(' | '));
+    } finally {
+      await local.close();
+    }
+  });
+
+  await check('бюджет профиля: меньше постоянной части запроса — понятное предупреждение, один раз', () => {
+    const infos = [];
+    const agent = new Agent({ config: { ...profCfg(), maxTokens: 256 }, session: null, mcp: null, emit: (e) => e.type === 'info' && infos.push(e.message) });
+    // Бюджет — от измеренной постоянной части (она зависит от промпта и рабочей папки):
+    // бюджет = постоянная часть → на запрос остаётся меньше неё на резерв под ответ.
+    agent.config = { ...agent.config, contextBudget: agent.requestLimits().base };
+    assert.ok(agent.requestLimits().base >= agent.requestLimits().limit, 'постоянная часть меньше лимита — тест не о том');
+    agent.loadHistory(longChat(20));
+    agent.compactIfNeeded();
+    agent.loadHistory(longChat(20));
+    agent.compactIfNeeded();
+    const warns = infos.filter((m) => /Бюджет контекста мал/.test(m));
+    assert.strictEqual(warns.length, 1, `предупреждений: ${warns.length}`);
+    assert.strictEqual(agent.history.length - 1, 6, 'не осталось минимум 6 сообщений');
   });
 
   /* ------------------------- «Разрешать всегда» ------------------------- */

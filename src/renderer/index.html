@@ -140,6 +140,12 @@
                 <label>API-ключ (для локальной модели — пусто)
                   <input id="prov-key" type="password" autocomplete="off" />
                 </label>
+                <label>Бюджет контекста, токенов (необязательно; для локальной модели — меньше окна сервера)
+                  <input id="prov-budget" type="number" min="2000" step="1000" placeholder="как в «Модель и ключ»" />
+                </label>
+                <label>Длина ответа, токенов (необязательно; входит в бюджет)
+                  <input id="prov-response" type="number" min="256" step="256" placeholder="как в «Модель и ключ»" />
+                </label>
                 <div id="prov-error" class="field-error" hidden></div>
                 <div class="dialog-actions"><button type="button" id="prov-add-btn">Добавить профиль</button></div>
               </details>
