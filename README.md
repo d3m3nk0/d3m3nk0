@@ -122,16 +122,26 @@ fenêtre ; l’agent répond dans la même langue.
   нет файла — агент работает как обычно. `AGENTS.md` в корне этого
   репозитория — правила для ИИ, который разрабатывает сам d3m3nk0.
 
-## Запуск
+## Установка и запуск
+
+Нужны **Node.js 22+** и **git**. Основная платформа — Windows 10/11 (окно
+Electron, примеры команд в PowerShell). Ядро и CLI работают и в Linux/macOS,
+но список опасных команд рассчитан прежде всего на Windows.
 
 ```powershell
-cd C:\Users\ele8e\d3m3nk0
-npm install          # если node_modules ещё нет
+git clone https://github.com/d3m3nk0/d3m3nk0.git
+cd d3m3nk0
+npm install          # зависимости, в том числе Electron (~100 МБ)
 npm start            # десктопное окно
-node cli.js          # то же в терминале
+npm run cli          # то же в терминале (или node cli.js)
 ```
 
-Требуется Node.js 22+.
+`npm start` и `npm run cli` запускаются через `scripts/launch.js`: он включает
+`NODE_USE_SYSTEM_CA=1`, чтобы Node доверял сертификатам Windows (нужно за
+антивирусом или корпоративным прокси). Для CLI без окна Electron не нужен:
+`npm install --omit=dev`.
+
+Сборки установщика нет: программа запускается из папки репозитория.
 
 ## Настройка
 
@@ -160,8 +170,9 @@ Base URL по провайдерам:
 OpenRouter) и `https://openrouter.ai/api` дают один и тот же endpoint
 `https://openrouter.ai/api/v1/chat/completions`.
 
-Настройки лежат в `C:\Users\ele8e\.d3m3nk0\config.json` — вне репозитория,
-поэтому ключ не попадёт в git.
+Настройки лежат в `~/.d3m3nk0/config.json` (в Windows —
+`%USERPROFILE%\.d3m3nk0\config.json`) — вне репозитория, поэтому ключ не
+попадёт в git. Другую папку можно задать переменной `D3M3NK0_HOME`.
 
 ## Стриминг и прерывание
 
@@ -275,16 +286,18 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
 {
   "rea": {
     "command": "C:\\Program Files\\nodejs\\node.exe",
-    "args": ["C:\\Users\\ele8e\\AppData\\Roaming\\npm\\node_modules\\rea-agents\\scripts\\rea.mjs", "mcp"],
-    "env": { "GHIDRA_INSTALL_DIR": "C:\\Users\\ele8e\\Ghidra\\ghidra_12.2_PUBLIC" }
+    "args": ["%APPDATA%\\npm\\node_modules\\rea-agents\\scripts\\rea.mjs", "mcp"],
+    "env": { "GHIDRA_INSTALL_DIR": "%USERPROFILE%\\Ghidra\\ghidra_12.2_PUBLIC" }
   }
 }
 ```
 
-После сохранения агент подключится к серверу и добавит его инструменты
+`%APPDATA%` и `%USERPROFILE%` здесь — только обозначения: d3m3nk0 переменные
+окружения в настройках MCP **не раскрывает**, в своём конфиге впишите полные
+пути. После сохранения агент подключится к серверу и добавит его инструменты
 (`mcp__rea__open_binary` и остальные) к своим. Этот пример проверяется
-автоматически: `test/mcp-smoke.js` вырезает JSON прямо из README и
-подключается по нему.
+автоматически: `test/mcp-smoke.js` вырезает JSON прямо из README, подставляет
+`%ИМЯ%` из окружения и подключается по нему.
 
 ## Безопасность
 
@@ -312,13 +325,26 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
   `… | bash`;
 - записью вне рабочей папки в `C:\Windows`, `Program Files` и корень `C:\`.
 
+- PowerShell-формы тоже: сокращения `-r`/`-re`… и псевдонимы `ri`, `del`,
+  `rd` для `Remove-Item -Recurse`, установщики `irm … | iex` и
+  `iex (New-Object Net.WebClient).DownloadString(…)`;
+- любой командой, где упомянута папка настроек `.d3m3nk0` (там ключи API).
+
 Список паттернов живёт в `src/core/dangerous.js`.
 
 ### Границы рабочей папки
 
 В режимах `ask` и `allow-edits` встроенные инструменты отказываются выходить
 за пределы рабочей папки: попытка прочитать `C:\Users\...\.ssh\id_rsa` или
-записать файл наружу возвращает ошибку. Границы снимаются только в `yolo`.
+записать файл наружу возвращает ошибку. Путь проверяется и с раскрытыми
+ссылками: symlink или junction внутри рабочей папки на чужую папку наружу не
+выводит. Границы снимаются только в `yolo`.
+
+Папки с ключами и журналами закрыты для встроенных инструментов **во всех
+режимах**, включая `yolo`: `.d3m3nk0` в рабочей папке, `config.json` и
+`sessions` в `~/.d3m3nk0` (или `D3M3NK0_HOME`).
+
+Найденные риски и что осталось сделать — в [`SECURITY_NOTES.md`](SECURITY_NOTES.md).
 
 ### Почему `yolo` — только для доверенных папок
 
@@ -366,11 +392,15 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
 API-ключ и сеть не нужны ни одному набору.
 
 ```powershell
-npm test                  # test/smoke.js — встроенные инструменты, 13 проверок
-npm run test:mcp          # test/mcp-smoke.js — подключение MCP по конфигу из README
-npm run test:regression   # test/regression.js — стриминг, прерывания, сжатие, 68 проверок
+npm test                  # test/smoke.js + test/security.js — инструменты и защита
+npm run test:regression   # test/regression.js — агент, стриминг, прерывания, сжатие, ~100 проверок
 npm run test:window       # test/window-attachments.js — вложения в настоящем окне Electron
+npm run test:mcp          # test/mcp-smoke.js — подключение MCP по конфигу из README
 ```
+
+Перед коммитом должны быть зелёными `npm test` и `npm run test:regression`
+(без строк `FAIL`, код выхода 0). Сборки нет — собирать перед тестами ничего
+не нужно.
 
 - **`npm run test:window`** — единственный набор, который проверяет окно, а не
   только ядро: поднимает Electron с отладочным портом, вставляет картинку через
@@ -383,6 +413,9 @@ npm run test:window       # test/window-attachments.js — вложения в �
   `list_dir`, `glob_search`, `grep_search`, `run_command`, запрет выхода за
   рабочую папку, склейка Base URL. Работает во временной рабочей папке,
   сессий не пишет.
+- **`test/security.js`** (входит в `npm test`) — выход за рабочую папку через
+  symlink/junction, закрытые папки с ключами, обходы списка опасных команд.
+  Свой `D3M3NK0_HOME` во временной папке.
 - **`npm run test:mcp`** — подключается к **настоящему** REA по JSON-блоку из
   раздела «MCP-серверы» и проверяет, что `open_binary` доступен. Нужен
   установленный REA (`rea-agents` и Ghidra по путям из примера конфига).
@@ -400,25 +433,36 @@ npm run test:window       # test/window-attachments.js — вложения в �
 ## Структура
 
 ```
-src/core/providers.js   адаптеры моделей, стриминг, канонический формат истории
-src/core/agent.js       агентный цикл, политика доступа, учёт бюджета
-src/core/context.js     усечение результатов инструментов перед запросом
-src/core/config.js      настройки по умолчанию, папка ~/.d3m3nk0 (D3M3NK0_HOME)
-src/core/tools.js       встроенные инструменты
-src/core/mcp.js         MCP-клиент (stdio)
-src/core/session.js     журнал сессий
-src/main/main.js        Electron main: окно, IPC
-src/main/preload.js     мост в рендерер
-src/renderer/           интерфейс
-src/i18n/               перевод ru/en/fr: словарь (dict.js) и tr() для окна, CLI и ядра
-scripts/launch.js       запуск окна и CLI с системными сертификатами
-scripts/session-tokens.js        замер токенов сессии
-scripts/clean-test-sessions.js   чистка тестовых сессий
-test/                   smoke, mcp-smoke, regression
-test/helpers/           поддельные модель и MCP, эмулятор терминала
-docs/                   архитектура и скриншот
-cli.js                  терминальный режим
+cli.js                       терминальный режим
+src/core/                    ядро (без Electron, работает и в CLI)
+  agent.js                   агентный цикл, системный промпт, политика доступа
+  tools.js                   встроенные инструменты, границы рабочей папки
+  dangerous.js               опасные команды — подтверждение всегда
+  permissions.js             правила «Разрешать всегда»
+  providers.js               адаптеры Anthropic / OpenAI-совместимых API, стриминг
+  resilience.js              таймауты, повтор, запасные модели
+  profiles.js                профили провайдеров
+  autostart.js               автозапуск локального сервера модели
+  context.js                 усечение результатов инструментов, бюджет
+  config.js                  настройки, папка ~/.d3m3nk0 (D3M3NK0_HOME)
+  session.js                 журнал сессий (JSONL)
+  session-name.js            имя сессии без модели
+  attachments.js             вложения в чат (Ctrl+V, Drag&Drop)
+  mcp.js                     MCP-клиент (stdio)
+  creator.js                 режим создателя
+src/main/                    Electron main: окно, IPC (main.js), мост preload.js
+src/renderer/                интерфейс окна: разметка, стили, Markdown, внешний вид
+src/i18n/                    перевод ru/en/fr: словарь dict.js и tr()
+scripts/                     launch.js (запуск), session-tokens.js, clean-test-sessions.js
+test/                        smoke, security, regression, window-attachments, mcp-smoke
+test/helpers/                поддельные модель и MCP, эмулятор терминала
+docs/                        ARCHITECTURE.md, DEVELOPMENT.md, скриншот
+AGENTS.md                    правила для ИИ, который разрабатывает d3m3nk0
+SECURITY_NOTES.md            заметки по безопасности
 ```
+
+Вне репозитория: `~/.d3m3nk0/` — настройки с ключами (`config.json`) и журналы
+сессий (`sessions/`).
 
 ## Ограничения первой версии
 
