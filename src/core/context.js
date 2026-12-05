@@ -55,6 +55,7 @@ function lastUserTurnIndex(messages) {
  * неё модель видит пометку и может открыть картинку снова.
  */
 function prepareForRequest(messages, limit) {
+  messages = closeOrphanToolUses(messages);
   const boundary = lastUserTurnIndex(messages);
   return messages.map((m, i) => {
     if (i >= boundary || m.role !== 'user') return m;
@@ -80,6 +81,43 @@ function prepareForRequest(messages, limit) {
   });
 }
 
+const ORPHAN_RESULT = '[результата нет: вызов прерван — приложение закрылось или ход был остановлен до ответа инструмента]';
+
+/**
+ * У каждого tool_use должен быть tool_result в следующем сообщении, иначе
+ * Anthropic и OpenAI-совместимые API отвечают 400 на КАЖДЫЙ следующий запрос,
+ * и сессия становится мёртвой. Так бывает, если окно закрыли (или агента
+ * пересобрали сменой настроек) посреди выполнения инструментов: в журнале
+ * остался вызов без результата. Недостающие результаты добавляются в копию
+ * истории как ошибка с пояснением; журнал и исходный массив не меняются.
+ */
+function closeOrphanToolUses(messages) {
+  let out = null; // копия создаётся только при первой починке
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m?.role !== 'assistant') continue;
+    const ids = (m.blocks || []).filter((b) => b.type === 'tool_use').map((b) => b.id);
+    if (!ids.length) continue;
+    const next = messages[i + 1];
+    const nextIsUser = next?.role === 'user';
+    const have = new Set(nextIsUser ? (next.blocks || []).filter((b) => b.type === 'tool_result').map((b) => b.id) : []);
+    const missing = ids.filter((id) => !have.has(id));
+    if (!missing.length) continue;
+    if (!out) out = messages.slice();
+    const filler = missing.map((id) => ({ type: 'tool_result', id, content: ORPHAN_RESULT, is_error: true }));
+    if (nextIsUser) {
+      // Результаты — первыми в сообщении (так требует Anthropic), текст пользователя — после.
+      const blocks = next.blocks || [];
+      const results = blocks.filter((b) => b.type === 'tool_result');
+      const rest = blocks.filter((b) => b.type !== 'tool_result');
+      out[i + 1 + (out.length - messages.length)] = { ...next, blocks: [...results, ...filler, ...rest] };
+    } else {
+      out.splice(i + 1 + (out.length - messages.length), 0, { role: 'user', blocks: filler });
+    }
+  }
+  return out || messages;
+}
+
 function pastImageNote(p) {
   return `[картинка ${p} была показана в прошлом ходе; чтобы посмотреть снова — вызови view_image]`;
 }
@@ -89,4 +127,4 @@ function toolSchemaTokens(schemas) {
   return estimateTokens(JSON.stringify(schemas || []));
 }
 
-module.exports = { truncateToolResult, prepareForRequest, lastUserTurnIndex, toolSchemaTokens, pastImageNote, HEAD_TOKENS, TAIL_TOKENS };
+module.exports = { truncateToolResult, prepareForRequest, closeOrphanToolUses, ORPHAN_RESULT, lastUserTurnIndex, toolSchemaTokens, pastImageNote, HEAD_TOKENS, TAIL_TOKENS };
