@@ -29,6 +29,9 @@ const DEFAULTS = {
   // обрезанными (начало + конец). Журнал сессии хранит их полностью. 0 — не резать.
   toolResultTruncateTokens: 400,
   mcpServers: {},
+  // Какие ещё переменные окружения d3m3nk0 видят run_command и MCP-серверы,
+  // кроме системных (child-env.js). Имена с KEY/TOKEN/SECRET/PASSWORD не проходят.
+  envPassthrough: [],
   // Устойчивость (resilience.js): сколько ждать первого ответа и тишины в потоке,
   // пауза перед повтором; запасные модели (null — для NVIDIA быстрые по умолчанию).
   responseTimeoutMs: 60000,

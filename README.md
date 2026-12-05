@@ -301,6 +301,29 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
 автоматически: `test/mcp-smoke.js` вырезает JSON прямо из README, подставляет
 `%ИМЯ%` из окружения и подключается по нему.
 
+### Окружение команд и MCP-серверов
+
+`run_command` и MCP-серверы получают **не всё** окружение d3m3nk0, а только
+белый список (`src/core/child-env.js`):
+
+- системные переменные, без которых не работают оболочка, `npx` и `git`:
+  `PATH`, `PATHEXT`, `SystemRoot`, `ComSpec`, `TEMP`/`TMP`, `USERPROFILE`,
+  `APPDATA`, `LOCALAPPDATA`, `ProgramFiles` и т. п. в Windows; `HOME`, `USER`,
+  `SHELL`, `LANG`, `LC_*` в Linux/macOS;
+- имена из `envPassthrough` в `config.json` — то, что вы разрешили явно:
+
+  ```json
+  { "envPassthrough": ["JAVA_HOME", "HTTPS_PROXY"] }
+  ```
+
+  Имя, в котором есть `KEY`, `TOKEN`, `SECRET`, `PASSW`, `CREDENTIAL`, `AUTH`,
+  `COOKIE` или `PRIVATE`, так не пропускается никогда;
+- MCP-серверу — плюс его собственный `env` из конфига, **как есть**: если
+  серверу нужен ключ, впишите его в `env` этого сервера, другим он не достанется.
+
+Ключи API из окружения (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GITHUB_TOKEN`…)
+агент командой `set` или `env` больше не увидит.
+
 ## Безопасность
 
 Агент выполняет то, что решила модель: читает и пишет файлы, запускает
@@ -417,6 +440,9 @@ npm run test:mcp          # test/mcp-smoke.js — подключение MCP п�
 - **`test/security.js`** (входит в `npm test`) — выход за рабочую папку через
   symlink/junction, закрытые папки с ключами, обходы списка опасных команд.
   Свой `D3M3NK0_HOME` во временной папке.
+- **`test/env-allowlist.js`** (входит в `npm test`) — белый список окружения:
+  `run_command` и MCP-сервер (`test/helpers/env-mcp.js`) не видят выдуманных
+  «ключей» из окружения, но видят `PATH`, `envPassthrough` и `env` сервера.
 - **`npm run test:mcp`** — подключается к **настоящему** REA по JSON-блоку из
   раздела «MCP-серверы» и проверяет, что `open_binary` доступен. Нужен
   установленный REA (`rea-agents` и Ghidra по путям из примера конфига).
