@@ -14,6 +14,7 @@ const path = require('node:path');
 // Версия клиента для MCP-серверов — та же, что у приложения: только в package.json.
 const { version: APP_VERSION } = require('../../package.json');
 const { estimateTokens } = require('./providers');
+const { childEnv } = require('./child-env');
 
 // Сколько ждать, пока сервер запустится и отдаст список инструментов.
 // REA с Ghidra стартует за секунды; 45 с — с большим запасом.
@@ -54,7 +55,7 @@ class McpManager {
     }
   }
 
-  async connect(name, cfg) {
+  async connect(name, cfg, opts = {}) {
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
     const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
 
@@ -65,7 +66,9 @@ class McpManager {
     const transport = new StdioClientTransport({
       command: cfg.command,
       args: cfg.args || [],
-      env: { ...process.env, ...(cfg.env || {}) },
+      // Белый список + env сервера из конфига как есть; остальное окружение
+      // d3m3nk0 (и ключи в нём) серверу не передаётся (issue #6).
+      env: childEnv({ passthrough: opts.envPassthrough, extra: cfg.env }),
       cwd: cfg.cwd || process.cwd(),
       stderr: 'pipe',
     });
@@ -120,12 +123,12 @@ class McpManager {
     return tools;
   }
 
-  async connectAll(serversCfg = {}) {
+  async connectAll(serversCfg = {}, opts = {}) {
     const report = [];
     for (const [name, cfg] of Object.entries(serversCfg)) {
       if (!cfg || cfg.disabled) continue;
       try {
-        const tools = await this.connect(name, cfg);
+        const tools = await this.connect(name, cfg, opts);
         const total = this.servers.get(name)?.total ?? tools.length;
         const schemas = JSON.stringify(tools);
         report.push({ server: name, ok: true, tools: tools.length, total, chars: schemas.length, tokens: estimateTokens(schemas) });

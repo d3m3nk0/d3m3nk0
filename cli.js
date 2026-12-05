@@ -37,7 +37,7 @@ async function main() {
   const session = new Session();
   const rl = readline.createInterface({ input: stdin, output: stdout });
 
-  const report = await mcp.connectAll(config.mcpServers);
+  const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
   for (const r of report) {
     if (!r.ok) {
       console.log(tr('MCP {server}: ошибка — {error}', { server: r.server, error: r.error }));
