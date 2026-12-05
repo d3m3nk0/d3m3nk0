@@ -39,6 +39,17 @@ function endpoint(baseUrl, path) {
   return base + path;
 }
 
+/**
+ * Ошибка ответа сервера с кодом HTTP в поле status. resilience.js решает о
+ * повторе по коду, а не по тексту: текст переводится (во французском «API
+ * compatible OpenAI 429»), и поиск «API 429» в нём не срабатывал.
+ */
+function httpError(message, status) {
+  const e = new Error(message);
+  if (status) e.status = status;
+  return e;
+}
+
 async function endpointRequest(url, init) {
   try {
     return await fetch(url, init);
@@ -148,7 +159,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
     body: JSON.stringify(body),
     signal,
   });
-  if (!res.ok) throw new Error(`Anthropic API ${res.status}: ${(await res.text()).slice(0, 800)}`);
+  if (!res.ok) throw httpError(`Anthropic API ${res.status}: ${(await res.text()).slice(0, 800)}`, res.status);
   onOpen?.();
 
   const blocks = [];
@@ -203,7 +214,8 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
         if (ev.usage) usage = { ...(usage || {}), ...ev.usage };
         if (ev.delta && ev.delta.stop_reason) stopReason = ev.delta.stop_reason;
       } else if (ev.type === 'error') {
-        throw new Error(ev.error?.message || tr('Ошибка потока Anthropic'));
+        // overloaded_error посреди потока — та же перегрузка, что 529: можно повторить.
+        throw httpError(ev.error?.message || tr('Ошибка потока Anthropic'), ev.error?.type === 'overloaded_error' ? 529 : undefined);
       }
     }
   }
@@ -302,9 +314,9 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
     } else {
       // 404 про модель (у Ollama — «model … not found»): подсказать, что поправить.
       const hint = status === 404 && /model/i.test(errText) ? ` — ${tr('модель «{model}» не найдена на сервере, проверьте название', { model: config.model })}` : '';
-      throw new Error(tr('OpenAI-совместимый API {status}: {text}', { status: `${status}${hint}`, text: errText.slice(0, 800) }));
+      throw httpError(tr('OpenAI-совместимый API {status}: {text}', { status: `${status}${hint}`, text: errText.slice(0, 800) }), status);
     }
-    if (!res.ok) throw new Error(tr('OpenAI-совместимый API {status}: {text}', { status: res.status, text: (await res.text()).slice(0, 800) }));
+    if (!res.ok) throw httpError(tr('OpenAI-совместимый API {status}: {text}', { status: res.status, text: (await res.text()).slice(0, 800) }), res.status);
   }
 
   onOpen?.(); // сервер ответил — дальше ждём уже не сеть, а генерацию

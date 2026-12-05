@@ -645,6 +645,9 @@ ipcMain.handle('agent:send', async (_e, text) => {
 
 ipcMain.handle('agent:abort', () => {
   agent?.abort();
+  // Агент больше не ждёт этих ответов (см. untilAborted в agent.js): закрываем их отказом.
+  for (const resolve of pendingPermissions.values()) resolve(false);
+  pendingPermissions.clear();
   return { ok: true };
 });
 
