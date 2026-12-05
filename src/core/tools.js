@@ -124,11 +124,51 @@ function cropPlan(region, { width, height }) {
   };
 }
 
+/** Лежит ли target внутри dir (или совпадает с ней). */
+function isWithin(dir, target) {
+  const rel = path.relative(dir, target);
+  return rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel));
+}
+
+/**
+ * Настоящий путь с раскрытыми ссылками (symlink, junction в Windows).
+ * Файла может ещё не быть (write_file): раскрываем ближайшую существующую
+ * папку-предка и дописываем остаток пути.
+ */
+function realPath(abs) {
+  let head = abs;
+  const tail = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(head), ...tail);
+    } catch {
+      const up = path.dirname(head);
+      if (up === head) return abs;
+      tail.unshift(path.basename(head));
+      head = up;
+    }
+  }
+}
+
+/**
+ * Папки с ключами и журналами: .d3m3nk0 рабочей папки, config.json и sessions
+ * в D3M3NK0_HOME. Встроенные инструменты в них не ходят ни в каком режиме —
+ * агенту незачем читать собственные ключи, а прочитанное уходит модели.
+ */
+function secretReason(abs, ctx) {
+  const { CONFIG_FILE, SESSIONS_DIR } = require('./config');
+  const secrets = [path.join(ctx.workdir, '.d3m3nk0'), CONFIG_FILE, SESSIONS_DIR];
+  const real = realPath(abs);
+  const hit = secrets.some((s) => isWithin(s, abs) || isWithin(realPath(s), real));
+  return hit ? tr('Доступ закрыт: здесь настройки d3m3nk0 с ключами или журналы сессий ({path})', { path: abs }) : null;
+}
+
 function resolvePath(input, ctx) {
   const raw = input && input.path ? input.path : '.';
   const abs = path.isAbsolute(raw) ? path.normalize(raw) : path.resolve(ctx.workdir, raw);
-  const rel = path.relative(ctx.workdir, abs);
-  const outside = rel.startsWith('..') || path.isAbsolute(rel);
+  // Сравниваем и как написано, и с раскрытыми ссылками: ссылка внутри рабочей
+  // папки на чужую папку (ln -s, mklink /J) не должна выводить наружу.
+  const outside = !isWithin(ctx.workdir, abs) || !isWithin(realPath(ctx.workdir), realPath(abs));
   if (outside && !ctx.allowOutside) {
     throw new Error(
       tr('Путь вне рабочей папки: {path}. Рабочая папка: {workdir}. Разрешите доступ вне неё в настройках, если это действительно нужно.', {
@@ -136,6 +176,8 @@ function resolvePath(input, ctx) {
       })
     );
   }
+  const secret = secretReason(abs, ctx);
+  if (secret) throw new Error(secret);
   return abs;
 }
 

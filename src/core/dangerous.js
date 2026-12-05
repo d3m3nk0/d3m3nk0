@@ -7,7 +7,8 @@
  * Список живёт здесь, agent.js только спрашивает isDangerous(). Три класса:
  *   1. рекурсивное удаление;
  *   2. скачивание и запуск одной командой (curl … | iex и т.п.);
- *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\.
+ *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
+ *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
  *
  * Это не полноценный разбор shell, а защита от типовых разрушительных форм.
  * Лучше лишний раз спросить, чем молча выполнить `rm -rf` в yolo.
@@ -20,6 +21,9 @@ const PROTECTED_DIRS = ['c:\\windows', 'c:\\program files', 'c:\\program files (
 // 1. Рекурсивное удаление. Флаги могут стоять в любом порядке и после пути.
 const DELETE_PATTERNS = [
   /\bremove-item\b[^|;&\r\n]*\s-rec[a-z]*\b/i,
+  // PowerShell принимает сокращения параметра (-r, -re, …) и псевдонимы
+  // ri / del / erase / rd / rmdir для Remove-Item.
+  /\b(?:remove-item|ri|del|erase|rd|rmdir)\b[^|;&\r\n]*\s-r(?:e|ec|ecu|ecur|ecurs|ecurse)?\b/i,
   /\brm\b[^|;&\r\n]*\s(?:-[a-z]*r[a-z]*|--recursive)\b/i,
   /\b(?:rd|rmdir)\b[^|;&\r\n]*\s\/s\b/i,
   /\b(?:del|erase)\b[^|;&\r\n]*\s\/s\b/i,
@@ -28,10 +32,16 @@ const DELETE_PATTERNS = [
 
 // 2. Скачивание и запуск одной командой: `curl … | sh`, `iwr … | iex`,
 //    а также обёртка `iex (iwr …)`.
+//    irm (Invoke-RestMethod) | iex — самая частая форма установщиков PowerShell.
+const DOWNLOADERS = '(?:curl(?:\\.exe)?|wget(?:\\.exe)?|iwr(?:\\.exe)?|irm|invoke-webrequest|invoke-restmethod)';
 const DOWNLOAD_EXEC = [
-  /\b(?:curl(?:\.exe)?|wget(?:\.exe)?|iwr(?:\.exe)?|invoke-webrequest)\b[^\r\n]*\|\s*(?:iex|invoke-expression|sh|bash|zsh|powershell|pwsh)\b/i,
-  /\b(?:iex|invoke-expression)\s*\(\s*(?:curl(?:\.exe)?|wget(?:\.exe)?|iwr(?:\.exe)?|invoke-webrequest)\b/i,
+  new RegExp(`\\b${DOWNLOADERS}\\b[^\\r\\n]*\\|\\s*(?:iex|invoke-expression|sh|bash|zsh|powershell|pwsh)\\b`, 'i'),
+  new RegExp(`\\b(?:iex|invoke-expression)\\s*\\(\\s*${DOWNLOADERS}\\b`, 'i'),
+  /\b(?:iex|invoke-expression)\b[^\r\n]*\.download(?:string|data)\s*\(/i,
 ];
+
+// 4. Папка настроек с ключами: ~/.d3m3nk0 или .d3m3nk0 в проекте.
+const SECRET_HINT = /\.d3m3nk0(?![\w-])/i;
 
 // 3. Признаки записи в команде: перенаправление или пишущая утилита.
 //    Сама по себе запись безопасна — важен путь рядом с ней.
@@ -84,6 +94,7 @@ function isDangerous(toolName, input, workdir) {
     const command = String(input?.command || '');
     if (DELETE_PATTERNS.some((re) => re.test(command))) return true;
     if (DOWNLOAD_EXEC.some((re) => re.test(command))) return true;
+    if (SECRET_HINT.test(command)) return true;
     return writesProtected(command, workdir);
   }
   if (toolName === 'write_file' || toolName === 'edit_file') {
@@ -94,4 +105,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC };
+module.exports = { isDangerous, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT };
