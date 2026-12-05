@@ -1155,6 +1155,32 @@ async function main() {
     assert.strictEqual(agent.history.length - 1, 6, 'не осталось минимум 6 сообщений');
   });
 
+  await check('CLI: активный профиль применяется (модель, адрес, длина ответа), в шапке — его имя', async () => {
+    const local = await startFakeLlm({ chunkDelayMs: 5, models: ['qwen-local'] });
+    try {
+      const qwen = prof.normalizeProfile({ name: 'Локальная', baseUrl: local.url('stream'), model: 'qwen-local', contextBudget: 12000, maxResponseTokens: 2048 });
+      // Обычные настройки ведут в мёртвый адрес: если CLI проигнорирует профиль, запроса не будет.
+      const home = makeHome('cli-profile', 'http://127.0.0.1:9/v1', { mcpServers: {}, profiles: [qwen], activeProfile: qwen.id, maxTokens: 8192 });
+      const out = await new Promise((resolve) => {
+        const child = spawn(process.execPath, [path.join(ROOT, 'cli.js'), 'привет'], { env: { ...process.env, D3M3NK0_HOME: home } });
+        let text = '';
+        child.stdout.on('data', (d) => (text += d));
+        child.stderr.on('data', (d) => (text += d));
+        const timer = setTimeout(() => child.kill(), CLI_TIMEOUT_MS);
+        child.on('close', () => { clearTimeout(timer); resolve(text); });
+      });
+      assert.match(out, /openai\/qwen-local · профиль «Локальная»/, out.slice(0, 300));
+      const req = local.requests.at(-1);
+      assert.ok(req, `запрос в модель профиля не пришёл: ${out.slice(0, 300)}`);
+      assert.strictEqual(req.model, 'qwen-local');
+      assert.strictEqual(req.maxTokens, 2048, `max_tokens ушёл ${req.maxTokens}`);
+      const saved = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
+      assert.strictEqual(saved.model, 'fake', 'CLI переписал обычные настройки');
+    } finally {
+      await local.close();
+    }
+  });
+
   /* ------------------------- «Разрешать всегда» ------------------------- */
 
   const perms = require('../src/core/permissions');

@@ -11,12 +11,15 @@
 const readline = require('node:readline/promises');
 const { stdin, stdout } = require('node:process');
 const { loadConfig } = require('./src/core/config');
+const { effectiveConfig } = require('./src/core/profiles');
 const { Session } = require('./src/core/session');
 const { McpManager } = require('./src/core/mcp');
 const { Agent } = require('./src/core/agent');
 
 async function main() {
-  const config = loadConfig();
+  // Активный профиль накладывается так же, как в окне: иначе CLI молча шёл бы
+  // в модель из обычных настроек, а не в ту, что выбрана в «Профилях».
+  const config = effectiveConfig(loadConfig());
   const mcp = new McpManager();
   const session = new Session();
   const rl = readline.createInterface({ input: stdin, output: stdout });
@@ -119,7 +122,8 @@ async function main() {
   };
   rl.on('SIGINT', onInterrupt); // терминал: readline перехватывает Ctrl+C сам
   process.on('SIGINT', onInterrupt); // stdin не терминал (pipe)
-  console.log(`d3m3nk0 · ${config.provider}/${config.model} · ${config.workdir}`);
+  const profileTag = config.activeProfileName ? ` · профиль «${config.activeProfileName}»` : '';
+  console.log(`d3m3nk0 · ${config.provider}/${config.model}${profileTag} · ${config.workdir}`);
   console.log(`Сессия: ${session.id}\n`);
 
   const once = process.argv.slice(2).join(' ').trim();
