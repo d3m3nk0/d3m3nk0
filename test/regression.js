@@ -1103,6 +1103,69 @@ async function main() {
     assert.ok(errors.some((m) => /404 — модель «model-404» не найдена на сервере/.test(m)), errors.join(' | '));
   });
 
+  await check('автозапуск: файл запуска в профиле, сервер поднимается, только если не отвечает', async () => {
+    const { ensureServer } = require('../src/core/autostart');
+    const bat = path.join(TMP_ROOT, 'run-model.bat');
+    fs.writeFileSync(bat, '@echo off\r\n');
+
+    // Поле профиля: пусто — нет поля; кавычки снимаются; путь только полный и .bat/.cmd/.exe.
+    const base = { name: 'a', baseUrl: 'http://x/v1', model: 'm' };
+    assert.ok(!('startCommand' in prof.normalizeProfile(base)));
+    assert.strictEqual(prof.normalizeProfile({ ...base, startCommand: ` "${bat}" ` }).startCommand, bat);
+    assert.throws(() => prof.normalizeProfile({ ...base, startCommand: 'run.bat' }), /полный путь/);
+    assert.throws(() => prof.normalizeProfile({ ...base, startCommand: 'C:\\x\\run.ps1' }), /\.bat, \.cmd или \.exe/);
+
+    // Подставные проверка и запуск: сервер «оживает» на третьей проверке после запуска.
+    const fake = (states) => {
+      const calls = { launch: 0, probe: 0 };
+      let up = false;
+      let afterLaunch = 0;
+      return {
+        calls,
+        probe: async () => {
+          calls.probe++;
+          if (up && ++afterLaunch >= 3) return { ok: true, models: 1 };
+          return states.down || up ? { ok: false, reachable: false, error: 'Сервер не отвечает' } : { ok: false, error: 'Модель «m» не найдена' };
+        },
+        launch: (file) => {
+          assert.strictEqual(file, bat);
+          calls.launch++;
+          up = true;
+        },
+      };
+    };
+    const opts = (f, extra = {}) => ({ probe: f.probe, launch: f.launch, sleep: async () => {}, pollMs: 0, ...extra });
+    const profile = { ...base, startCommand: bat };
+
+    const f1 = fake({ down: true });
+    const status = [];
+    const r1 = await ensureServer(profile, opts(f1, { onStatus: (m) => status.push(m) }));
+    assert.ok(r1.ok && r1.started, JSON.stringify(r1));
+    assert.strictEqual(f1.calls.launch, 1, 'сервер запущен не один раз');
+    assert.ok(/Запускаю сервер модели: run-model\.bat/.test(status[0]) && /готов/.test(status[1]), status.join(' | '));
+
+    const f2 = fake({ down: false }); // отвечает, но с ошибкой — вторую копию не запускаем
+    const r2 = await ensureServer(profile, opts(f2));
+    assert.ok(!r2.ok && /не найдена/.test(r2.error) && f2.calls.launch === 0);
+
+    const f3 = fake({ down: true }); // без файла запуска — только ошибка проверки
+    const r3 = await ensureServer({ ...base }, opts(f3));
+    assert.ok(!r3.ok && r3.reachable === false && f3.calls.launch === 0);
+
+    const f4 = fake({ down: true }); // файла нет на диске
+    const r4 = await ensureServer({ ...base, startCommand: path.join(TMP_ROOT, 'нет.bat') }, opts(f4));
+    assert.ok(!r4.ok && /не найден/.test(r4.error) && f4.calls.launch === 0, JSON.stringify(r4));
+
+    const f5 = { probe: async () => ({ ok: false, reachable: false, error: 'нет' }), launch: () => {} };
+    const r5 = await ensureServer(profile, opts(f5, { timeoutMs: 30, sleep: (ms) => new Promise((r) => setTimeout(r, 10)) }));
+    assert.ok(!r5.ok && /не ответил за/.test(r5.error), JSON.stringify(r5));
+
+    // Две проверки одновременно — один запуск.
+    const f6 = fake({ down: true });
+    const [a, b] = await Promise.all([ensureServer(profile, opts(f6)), ensureServer(profile, opts(f6))]);
+    assert.ok(a.ok && b.ok && f6.calls.launch === 1, `запусков: ${f6.calls.launch}`);
+  });
+
   await check('профили: смена без перезапуска — следующий запрос уходит на новый профиль, история цела', async () => {
     const other = await startFakeLlm({ chunkDelayMs: 20, models: ['local-model'] });
     try {

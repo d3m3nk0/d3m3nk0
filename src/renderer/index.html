@@ -153,6 +153,9 @@
                 <label>Длина ответа, токенов (необязательно; входит в бюджет)
                   <input id="prov-response" type="number" min="256" step="256" placeholder="как в «Модель и ключ»" />
                 </label>
+                <label>Запуск сервера (необязательно): файл .bat, .cmd или .exe — запускается, если сервер не отвечает
+                  <input id="prov-start" placeholder="C:\…\run-model.bat" spellcheck="false" />
+                </label>
                 <div id="prov-error" class="field-error" hidden></div>
                 <div class="dialog-actions"><button type="button" id="prov-add-btn">Добавить профиль</button></div>
               </details>

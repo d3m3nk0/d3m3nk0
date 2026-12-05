@@ -16,6 +16,7 @@ const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
 const profiles = require('../core/profiles');
+const autostart = require('../core/autostart');
 const { Session } = require('../core/session');
 const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
@@ -266,6 +267,18 @@ app.whenReady().then(async () => {
 
   await buildAgent();
 
+  // Автозапуск сервера активного профиля (если у него задан файл запуска).
+  // Окно не ждёт: сообщения «Запускаю…» и «готов» приходят в чат.
+  const active = profiles.findProfile(config, config.activeProfile);
+  if (active?.startCommand && !screenshotTo && !smoke) {
+    onRendererReady(() => {
+      autostart
+        .ensureServer(active, { onStatus: (message) => emit({ type: 'info', message }) })
+        .then((r) => !r.ok && emit({ type: 'info', message: r.error }))
+        .catch((e) => emit({ type: 'info', message: String(e.message || e) }));
+    });
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -342,7 +355,8 @@ ipcMain.handle('profiles:activate', async (_e, id) => {
   if (id) {
     const p = profiles.findProfile(config, id);
     if (!p) return { ok: false, error: tr('Профиль не найден'), ...profilesView() };
-    const probe = await profiles.probeProfile(p);
+    // Сервер не запущен, а у профиля есть файл запуска — поднимаем и ждём.
+    const probe = await autostart.ensureServer(p, { onStatus: (message) => emit({ type: 'info', message }) });
     if (!probe.ok) return { ok: false, error: probe.error, ...profilesView() };
     warning = probe.warning || null;
   }

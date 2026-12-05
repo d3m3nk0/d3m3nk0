@@ -833,7 +833,7 @@ function renderProviderProfiles({ profiles, active }) {
       Number.isInteger(p.contextBudget) ? tr('бюджет {n}', { n: fmt(p.contextBudget) }) : '',
       Number.isInteger(p.maxResponseTokens) ? tr('ответ {n}', { n: fmt(p.maxResponseTokens) }) : '',
     ].filter(Boolean);
-    text.append(el('div', 'plugin-sub', [p.model, p.baseUrl, p.hasKey ? tr('ключ задан') : tr('без ключа'), ...limits].join(' · ')));
+    text.append(el('div', 'plugin-sub', [p.model, p.baseUrl, p.hasKey ? tr('ключ задан') : tr('без ключа'), ...limits, p.startCommand ? tr('автозапуск') : ''].filter(Boolean).join(' · ')));
     const del = el('button', 'ghost icon-btn', '✕');
     del.type = 'button';
     del.title = p.id === provActive ? tr('Активный профиль: сначала выберите другой') : tr('Удалить профиль');
@@ -882,6 +882,7 @@ $('prov-add-btn').onclick = async () => {
     apiKey: $('prov-key').value,
     contextBudget: $('prov-budget').value,
     maxResponseTokens: $('prov-response').value,
+    startCommand: $('prov-start').value,
   });
   if (!res.ok) {
     err.textContent = res.error;
@@ -889,11 +890,11 @@ $('prov-add-btn').onclick = async () => {
     return;
   }
   err.hidden = true;
-  for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response']) $(id).value = '';
+  for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response', 'prov-start']) $(id).value = '';
   renderProviderProfiles(res);
   setProvStatus(tr('Профиль добавлен. Выберите его в списке «Активный профиль», чтобы включить.'), 'ok');
 };
-for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response']) $(id).addEventListener('input', () => ($('prov-error').hidden = true));
+for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response', 'prov-start']) $(id).addEventListener('input', () => ($('prov-error').hidden = true));
 
 /* ------------------------------ плагины (MCP) ----------------------------- */
 

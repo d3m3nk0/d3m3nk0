@@ -60,7 +60,23 @@ function normalizeProfile(raw, existing = null) {
   if (!model) throw new Error(tr('Укажите модель (так, как её называет сервер)'));
   const apiKey = String(raw?.apiKey ?? '').trim();
   const { contextBudget, maxResponseTokens } = parseLimits(raw);
-  return { id: existing?.id || raw?.id || newId(), name, provider, baseUrl, model, apiKey, contextBudget, maxResponseTokens };
+  const startCommand = checkStartCommand(raw?.startCommand);
+  return {
+    id: existing?.id || raw?.id || newId(), name, provider, baseUrl, model, apiKey, contextBudget, maxResponseTokens,
+    ...(startCommand ? { startCommand } : {}),
+  };
+}
+
+/**
+ * Файл, который запускает сервер модели (необязательно): полный путь к .bat, .cmd
+ * или .exe. Кавычки вокруг пути убираются — их часто копируют вместе с путём.
+ */
+function checkStartCommand(raw) {
+  const file = String(raw ?? '').trim().replace(/^"(.*)"$/, '$1').trim();
+  if (!file) return '';
+  if (!/^([a-z]:[\\/]|\\\\|\/)/i.test(file)) throw new Error(tr('Запуск сервера: нужен полный путь к файлу, с буквой диска'));
+  if (!/\.(bat|cmd|exe)$/i.test(file)) throw new Error(tr('Запуск сервера: подходит файл .bat, .cmd или .exe'));
+  return file;
 }
 
 // Пределы профиля (необязательны: пусто — берутся из обычных настроек).
@@ -154,6 +170,7 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
     const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(profile.baseUrl);
     return {
       ok: false,
+      reachable: false, // нет соединения: сервер не запущен (autostart.js может его поднять)
       error: tr('Сервер не отвечает: {url} ({detail})', { url: profile.baseUrl, detail }) + (local ? ` — ${tr('программа модели на этом компьютере запущена?')}` : ''),
     };
   } finally {
@@ -180,4 +197,4 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
   return { ok: true, models: ids.length };
 }
 
-module.exports = { normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };
+module.exports = { checkStartCommand, normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };

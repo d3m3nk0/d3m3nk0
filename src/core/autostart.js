@@ -1,0 +1,98 @@
+'use strict';
+
+/**
+ * Автозапуск локального сервера модели (Ollama, PolyStrata и т. п.).
+ *
+ * У профиля может быть startCommand — полный путь к .bat/.cmd/.exe, который
+ * поднимает сервер. Если сервер профиля не отвечает, файл запускается в
+ * отдельном свёрнутом окне (закрыть окно — остановить сервер), и мы ждём,
+ * пока сервер не ответит на GET /v1/models.
+ *
+ * Запускаем только когда сервер недоступен (нет соединения). Если сервер
+ * отвечает, но с ошибкой (нет модели, неверный ключ), второй копии не будет.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { tr } = require('../i18n/i18n');
+const { probeProfile } = require('./profiles');
+
+const START_TIMEOUT_MS = 300000; // большая модель читается с диска минуту-две
+const POLL_MS = 2000;
+const QUICK_PROBE_MS = 3000;
+
+/** Запустить файл сервера в отдельном свёрнутом окне, не дожидаясь его. */
+function launchServer(file) {
+  const cwd = path.dirname(file);
+  let child;
+  if (process.platform === 'win32') {
+    // start "заголовок" /min /d "папка" "файл" — своё окно консоли, свёрнутое.
+    child = spawn('cmd.exe', [`/d /c start "d3m3nk0 server" /min /d "${cwd}" "${file}"`], {
+      cwd,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+    });
+  } else {
+    child = spawn(file, [], { cwd, detached: true, stdio: 'ignore' });
+  }
+  child.on('error', () => {}); // ошибку покажет ожидание: сервер так и не ответит
+  child.unref();
+}
+
+const pending = new Map(); // baseUrl → Promise: два вызова подряд не запускают две копии
+
+/**
+ * Убедиться, что сервер профиля отвечает; при необходимости запустить его.
+ * Возвращает результат probeProfile (+ started: true, если запускали сами).
+ *   onStatus(text) — сообщения для человека: «Запускаю…», «готов».
+ *   probe, launch, sleep — подменяются в тестах.
+ */
+async function ensureServer(profile, opts = {}) {
+  const {
+    onStatus = () => {},
+    timeoutMs = START_TIMEOUT_MS,
+    pollMs = POLL_MS,
+    probe = probeProfile,
+    launch = launchServer,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    probeTimeoutMs = QUICK_PROBE_MS,
+  } = opts;
+  const first = await probe(profile, { timeoutMs: probeTimeoutMs });
+  if (first.ok || first.reachable !== false || !profile?.startCommand) return first;
+
+  const key = profile.baseUrl;
+  if (pending.has(key)) return pending.get(key);
+  const job = (async () => {
+    const file = profile.startCommand;
+    if (!fs.existsSync(file)) return { ok: false, error: tr('Файл запуска сервера не найден: {file}', { file }) };
+    onStatus(tr('Запускаю сервер модели: {file}', { file: path.basename(file) }));
+    const t0 = Date.now();
+    try {
+      launch(file);
+    } catch (e) {
+      return { ok: false, error: tr('Не удалось запустить сервер модели: {error}', { error: e.message }) };
+    }
+    let last = first;
+    while (Date.now() - t0 < timeoutMs) {
+      await sleep(pollMs);
+      last = await probe(profile, { timeoutMs: probeTimeoutMs });
+      if (last.ok) {
+        onStatus(tr('Сервер модели готов за {sec} с', { sec: Math.round((Date.now() - t0) / 1000) }));
+        return { ...last, started: true };
+      }
+      if (last.reachable !== false) return last; // отвечает, но с ошибкой — ждать нечего
+    }
+    return { ok: false, error: tr('Сервер модели не ответил за {sec} с после запуска', { sec: Math.round(timeoutMs / 1000) }) };
+  })();
+  pending.set(key, job);
+  try {
+    return await job;
+  } finally {
+    pending.delete(key);
+  }
+}
+
+module.exports = { ensureServer, launchServer, START_TIMEOUT_MS };

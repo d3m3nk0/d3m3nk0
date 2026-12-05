@@ -11,7 +11,8 @@
 const readline = require('node:readline/promises');
 const { stdin, stdout } = require('node:process');
 const { loadConfig } = require('./src/core/config');
-const { effectiveConfig } = require('./src/core/profiles');
+const { effectiveConfig, findProfile } = require('./src/core/profiles');
+const { ensureServer } = require('./src/core/autostart');
 const I18N = require('./src/i18n/i18n');
 
 const { tr } = I18N;
@@ -24,6 +25,13 @@ async function main() {
   // в модель из обычных настроек, а не в ту, что выбрана в «Профилях».
   const config = effectiveConfig(loadConfig());
   I18N.setLang(config.language); // язык сообщений CLI и ядра — как в настройках
+  // Сервер активного профиля не запущен, а файл запуска задан — поднимаем его.
+  const raw = loadConfig();
+  const active = findProfile(raw, raw.activeProfile);
+  if (active?.startCommand) {
+    const r = await ensureServer(active, { onStatus: (m) => console.log(m) });
+    if (!r.ok) console.log(r.error);
+  }
   const mcp = new McpManager();
   const session = new Session();
   const rl = readline.createInterface({ input: stdin, output: stdout });
