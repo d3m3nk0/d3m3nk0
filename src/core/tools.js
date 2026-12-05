@@ -194,6 +194,14 @@ function toGlobRegex(pattern) {
  * (child.kill() гасит только cmd.exe). POSIX: сигнал всей группе процессов —
  * run_command запускает оболочку с detached, она лидер своей группы.
  */
+// Команды, которые ещё идут: на POSIX они в своей группе процессов и не
+// получат сигнал вместе с d3m3nk0 — при выходе гасим их сами.
+const running = new Set();
+process.once('exit', () => {
+  if (process.platform === 'win32') return; // там группа не отделялась: дерево гаснет с окном консоли
+  for (const child of running) killTree(child);
+});
+
 function killTree(child) {
   if (!child.pid) return;
   try {
@@ -415,6 +423,7 @@ const tools = [
           // держит stdout открытым, и 'close' не приходит до его конца.
           detached: !isWin,
         });
+        running.add(child);
         let stdout = '';
         let stderr = '';
         let killed = false;
@@ -423,6 +432,7 @@ const tools = [
         const finish = (text) => {
           if (done) return;
           done = true;
+          running.delete(child);
           clearTimeout(timer);
           clearTimeout(grace);
           ctx.signal?.removeEventListener('abort', onAbort);
