@@ -22,21 +22,30 @@ const START_TIMEOUT_MS = 300000; // большая модель читается
 const POLL_MS = 2000;
 const QUICK_PROBE_MS = 3000;
 
-/** Запустить файл сервера в отдельном свёрнутом окне, не дожидаясь его. */
-function launchServer(file) {
+/**
+ * Запустить файл сервера в отдельном свёрнутом окне, не дожидаясь его.
+ *
+ * На Windows путь не вклеивается в строку команды cmd: там «%…%» раскрылось
+ * бы как переменная. Путь и папка передаются через переменные окружения и
+ * подставляются cmd уже как значения — повторно они не разбираются, а «&», «^»
+ * и пробелы внутри кавычек остаются буквами (кавычки в путях Windows невозможны).
+ * spawnFn и platform подменяются в тестах.
+ */
+function launchServer(file, { spawnFn = spawn, platform = process.platform } = {}) {
   const cwd = path.dirname(file);
   let child;
-  if (process.platform === 'win32') {
+  if (platform === 'win32') {
     // start "заголовок" /min /d "папка" "файл" — своё окно консоли, свёрнутое.
-    child = spawn('cmd.exe', [`/d /c start "d3m3nk0 server" /min /d "${cwd}" "${file}"`], {
+    child = spawnFn('cmd.exe', ['/d /c start "d3m3nk0 server" /min /d "%D3M3NK0_START_DIR%" "%D3M3NK0_START_FILE%"'], {
       cwd,
+      env: { ...process.env, D3M3NK0_START_DIR: cwd, D3M3NK0_START_FILE: file },
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
       windowsVerbatimArguments: true,
     });
   } else {
-    child = spawn(file, [], { cwd, detached: true, stdio: 'ignore' });
+    child = spawnFn(file, [], { cwd, detached: true, stdio: 'ignore' });
   }
   child.on('error', () => {}); // ошибку покажет ожидание: сервер так и не ответит
   child.unref();

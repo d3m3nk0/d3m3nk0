@@ -72,9 +72,35 @@ function highlightCode(code, lang) {
 
 /* --------------------------------- разбор строки -------------------------------- */
 
+// Открывающие метки, закрывающую пару для которых ищем до конца текста
+// ($$…$$, \[…\], \(…\), **…**, __…__). Если от позиции i пары нет, то и от
+// любой позиции дальше её нет (искать приходится в хвосте того же текста).
+// Без этой памяти каждый лишний «**» снова просматривал весь хвост, и длинный
+// ответ разбирался за квадратичное время: окно подтормаживало на каждом куске стрима.
 function parseInline(text) {
   const out = [];
   let buf = '';
+  const dead = new Set(); // метки, для которых пары дальше в тексте уже нет
+  const lazy = (rest, re, opener, needsNonSpace) => {
+    if (!rest.startsWith(opener) || dead.has(opener)) return null;
+    const m = rest.match(re);
+    // Помечаем, только если поиск правда шёл до конца: для ** и __ сразу за
+    // меткой нужен непробельный символ, иначе регулярка отказывает сразу.
+    if (!m && (!needsNonSpace || /\S/.test(rest[opener.length] || ' '))) dead.add(opener);
+    return m;
+  };
+  // Ссылка [текст](адрес): текст тянется до первой «]» или конца строки. Если
+  // от «[» в позиции i ссылки нет, то и от любой «[» до этой «]» её нет —
+  // запоминаем, докуда не пробовать (иначе «[» без пары — снова квадрат).
+  let linkDeadUntil = 0;
+  const link = (rest, at) => {
+    const m = rest.match(/^\[([^\]\n]+)\]\(([^)\s]+)\)/);
+    if (!m || !SAFE_URL.test(m[2])) {
+      const stop = rest.slice(1).search(/[\]\n]/);
+      linkDeadUntil = stop < 0 ? text.length : at + 1 + stop;
+    }
+    return m;
+  };
   const flush = () => {
     if (buf) out.push({ t: 'text', v: buf });
     buf = '';
@@ -87,11 +113,11 @@ function parseInline(text) {
       flush();
       out.push({ t: 'code', v: m[2].trim() === '' ? m[2] : m[2].replace(/^ (.*) $/, '$1') });
       i += m[0].length;
-    } else if ((m = rest.match(/^\$\$([\s\S]+?)\$\$/)) || (m = rest.match(/^\\\[([\s\S]+?)\\\]/))) {
+    } else if ((m = lazy(rest, /^\$\$([\s\S]+?)\$\$/, '$$')) || (m = lazy(rest, /^\\\[([\s\S]+?)\\\]/, '\\['))) {
       flush();
       out.push({ t: 'math', v: m[1].trim(), display: true });
       i += m[0].length;
-    } else if ((m = rest.match(/^\\\(([\s\S]+?)\\\)/))) {
+    } else if ((m = lazy(rest, /^\\\(([\s\S]+?)\\\)/, '\\('))) {
       flush();
       out.push({ t: 'math', v: m[1].trim(), display: false });
       i += m[0].length;
@@ -101,11 +127,11 @@ function parseInline(text) {
       flush();
       out.push({ t: 'math', v: m[1], display: false });
       i += m[0].length;
-    } else if ((m = rest.match(/^\[([^\]\n]+)\]\(([^)\s]+)\)/)) && SAFE_URL.test(m[2])) {
+    } else if (text[i] === '[' && i >= linkDeadUntil && (m = link(rest, i)) && SAFE_URL.test(m[2])) {
       flush();
       out.push({ t: 'link', text: m[1], href: m[2] });
       i += m[0].length;
-    } else if ((m = rest.match(/^(\*\*|__)(?=\S)([\s\S]*?\S)\1/))) {
+    } else if ((m = lazy(rest, /^(\*\*)(?=\S)([\s\S]*?\S)\1/, '**', true) || lazy(rest, /^(__)(?=\S)([\s\S]*?\S)\1/, '__', true))) {
       flush();
       out.push({ t: 'bold', children: parseInline(m[2]) });
       i += m[0].length;
