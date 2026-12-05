@@ -170,6 +170,32 @@ function withoutImageData(message) {
   };
 }
 
+const ABORTED = Symbol('aborted');
+
+/**
+ * Ждать ответа на запрос доступа, но не дольше «Стопа»: при отмене — ABORTED.
+ * Без этого агент после «Стопа» висел занятым, пока карточку не закроют, а
+ * нажатое позже «Разрешить» выполняло команду уже после остановки.
+ */
+function untilAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve(ABORTED);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => resolve(ABORTED);
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
 function needsApproval(mode, toolName, input, rules, workdir) {
   // Опасный вызов спрашивает всегда: ни yolo, ни «Разрешать всегда» его не снимают.
   if (isDangerous(toolName, input, workdir)) return true;
@@ -374,6 +400,12 @@ class Agent {
 
         const results = [];
         for (const call of toolUses) {
+          // «Стоп» посреди серии вызовов: остальные не выполняем, но каждому
+          // tool_use нужен свой tool_result — иначе API отвергнет историю.
+          if (sig.aborted) {
+            this.skipAborted(call, results);
+            continue;
+          }
           // Режим создателя: ключи и опасные git-команды закрыты — не спрашиваем, а отказываем.
           const blocked = this.config.creatorActive ? creatorBlock(call.name, call.input, this.config.workdir) : null;
           if (blocked) {
@@ -386,8 +418,14 @@ class Agent {
           const danger = isDangerous(call.name, call.input, this.config.workdir);
           const suggestion = danger ? null : suggestRule(call.name, call.input);
           const answer = needsApproval(this.config.permissionMode, call.name, call.input, this.config.alwaysAllow, this.config.workdir)
-            ? await this.askPermission({ id: call.id, name: call.name, input: call.input, always: suggestion?.label || null })
+            ? await untilAborted(this.askPermission({ id: call.id, name: call.name, input: call.input, always: suggestion?.label || null }), sig)
             : true;
+          // «Стоп», пока висел вопрос: вызов не выполняется, даже если на
+          // карточку нажмут «Разрешить» потом.
+          if (answer === ABORTED || sig.aborted) {
+            this.skipAborted(call, results);
+            continue;
+          }
           // 'always' — «Разрешать всегда»: правило запоминается и действует дальше.
           if (answer === 'always' && suggestion) this.addAlwaysRule(suggestion);
           const approved = answer === true || answer === 'always';
@@ -450,6 +488,13 @@ class Agent {
       this.controller = null;
       this.emit({ type: 'idle' });
     }
+  }
+
+  /** Вызов, не выполненный из-за «Стопа»: результат-отказ, чтобы пара вызов—результат не рвалась. */
+  skipAborted(call, results) {
+    const text = tr('Вызов не выполнен: прервано пользователем');
+    results.push({ type: 'tool_result', id: call.id, content: text, is_error: true });
+    this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: false, output: text });
   }
 
   /**
