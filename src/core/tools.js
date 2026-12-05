@@ -189,6 +189,28 @@ function toGlobRegex(pattern) {
   return new RegExp(out + '$', 'i');
 }
 
+/**
+ * Завершить команду вместе с её потомками. Windows: taskkill /T убивает дерево
+ * (child.kill() гасит только cmd.exe). POSIX: сигнал всей группе процессов —
+ * run_command запускает оболочку с detached, она лидер своей группы.
+ */
+function killTree(child) {
+  if (!child.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill());
+    } else {
+      process.kill(-child.pid, 'SIGKILL');
+    }
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // уже завершился
+    }
+  }
+}
+
 const tools = [
   {
     name: 'read_file',
@@ -380,6 +402,7 @@ const tools = [
     async run(input, ctx) {
       const cwd = input.cwd ? resolvePath({ path: input.cwd }, ctx) : ctx.workdir;
       const timeout = Math.min(input.timeout_ms || 60000, 600000);
+      if (ctx.signal?.aborted) return tr('Команда не запущена: прервано пользователем');
       return await new Promise((resolve) => {
         const isWin = process.platform === 'win32';
         const child = spawn(input.command, {
@@ -387,14 +410,46 @@ const tools = [
           shell: isWin ? true : '/bin/sh',
           windowsHide: true,
           env: process.env,
+          // Своя группа процессов (POSIX): по таймауту и «Стопу» гасим всю
+          // группу, а не только оболочку — иначе `sleep 60; …` живёт дальше,
+          // держит stdout открытым, и 'close' не приходит до его конца.
+          detached: !isWin,
         });
         let stdout = '';
         let stderr = '';
         let killed = false;
+        let aborted = false;
+        let done = false;
+        const finish = (text) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          clearTimeout(grace);
+          ctx.signal?.removeEventListener('abort', onAbort);
+          resolve(text);
+        };
+        const report = (code) => {
+          const why = killed ? ` ${tr('(таймаут)')}` : aborted ? ` ${tr('(прервано пользователем)')}` : '';
+          const parts = [`exit code: ${code}${why}`];
+          if (stdout.trim()) parts.push(`stdout:\n${truncate(stdout.trim())}`);
+          if (stderr.trim()) parts.push(`stderr:\n${truncate(stderr.trim())}`);
+          return parts.join('\n');
+        };
+        let grace = null;
+        const stop = () => {
+          killTree(child);
+          // Потомок мог уйти из группы и держать трубы: не ждём его вечно.
+          grace = setTimeout(() => finish(report(null)), 2000);
+        };
         const timer = setTimeout(() => {
           killed = true;
-          child.kill();
+          stop();
         }, timeout);
+        const onAbort = () => {
+          aborted = true;
+          stop();
+        };
+        ctx.signal?.addEventListener('abort', onAbort, { once: true });
         child.stdout.on('data', (d) => {
           if (stdout.length < MAX_OUTPUT * 2) stdout += d.toString();
         });
@@ -402,16 +457,9 @@ const tools = [
           if (stderr.length < MAX_OUTPUT * 2) stderr += d.toString();
         });
         child.on('error', (e) => {
-          clearTimeout(timer);
-          resolve(tr('Не удалось запустить команду: {error}', { error: e.message }));
+          finish(tr('Не удалось запустить команду: {error}', { error: e.message }));
         });
-        child.on('close', (code) => {
-          clearTimeout(timer);
-          const parts = [`exit code: ${code}${killed ? ` ${tr('(таймаут)')}` : ''}`];
-          if (stdout.trim()) parts.push(`stdout:\n${truncate(stdout.trim())}`);
-          if (stderr.trim()) parts.push(`stderr:\n${truncate(stderr.trim())}`);
-          resolve(parts.join('\n'));
-        });
+        child.on('close', (code) => finish(report(code)));
       });
     },
   },
