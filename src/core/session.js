@@ -121,7 +121,8 @@ function newId() {
 class Session {
   constructor(id) {
     ensureHome();
-    this.id = id || newId();
+    // id приходит из окна (session:load): проверяем, чтобы «../…» не вывел журнал из папки сессий.
+    this.id = id ? checkId(id) : newId();
     this.file = path.join(SESSIONS_DIR, `${this.id}.jsonl`);
     this.meta = { name: null };
     this.named = false; // имя уже определено (или его не из чего сделать) — больше не трогаем
@@ -152,11 +153,11 @@ class Session {
   }
 
   static exists(id) {
-    return fs.existsSync(path.join(SESSIONS_DIR, `${id}.jsonl`));
+    return fs.existsSync(Session.fileOf(id));
   }
 
   static load(id) {
-    const file = path.join(SESSIONS_DIR, `${id}.jsonl`);
+    const file = Session.fileOf(id);
     const entries = [];
     if (!fs.existsSync(file)) return { id, messages: [], entries };
     for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
