@@ -727,6 +727,10 @@ body.dropping footer #input { border-color: var(--accent); box-shadow: 0 0 0 2px
 /* Профили провайдеров */
 #prov-status.prov-ok { color: var(--ok); }
 #prov-status.prov-err { color: var(--err); }
+#creator-status.prov-ok { color: var(--ok); }
+#creator-status.prov-err { color: var(--err); white-space: pre-wrap; }
+.creator-actions { flex-wrap: wrap; justify-content: flex-start; }
+.badge.path.creator { border-color: var(--accent); color: var(--accent); }
 #prov-status.prov-warn { color: var(--warn); }
 .warn-note { color: var(--warn); }
 .warn-note[hidden] { display: none; }

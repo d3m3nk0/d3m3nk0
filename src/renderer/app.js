@@ -414,8 +414,11 @@ async function refreshConfig() {
   note.textContent = cur.profile
     ? tr('Сейчас активен профиль «{profile}». Поля ниже используются, когда в «Профилях провайдеров» выбрано «Без профиля».', { profile: cur.profile })
     : '';
-  $('workdir-badge').textContent = cfg.workdir;
-  $('workdir-badge').title = cfg.workdir;
+  // В режиме создателя агент работает в копии d3m3nk0 — это видно в шапке.
+  const workdir = cur.workdir || cfg.workdir;
+  $('workdir-badge').textContent = cur.creator ? `${tr('Создатель')} · ${workdir}` : workdir;
+  $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
+  $('workdir-badge').classList.toggle('creator', !!cur.creator);
   // Пока MCP не прислал статус, показываем число серверов; потом — число
   // инструментов, и повторное открытие настроек его не затирает.
   if (!mcpToolsKnown) $('mcp-badge').textContent = `MCP: ${Object.keys(cfg.mcpServers || {}).length}`;
@@ -430,6 +433,8 @@ async function refreshConfig() {
   $('s-workdir').value = cfg.workdir;
   $('s-permission').value = cfg.permissionMode;
   $('s-language').value = window.I18N.getLang();
+  $('s-creator').value = cfg.creatorMode ? 'on' : 'off';
+  $('s-creator-repo').value = cfg.creatorRepo || cfg.creatorSuggest || '';
   alwaysDraft = Array.isArray(cfg.alwaysAllow) ? cfg.alwaysAllow.slice() : [];
   renderAlways();
   $('s-mcp').value = JSON.stringify(cfg.mcpServers || {}, null, 2);
@@ -1199,13 +1204,55 @@ $('save-settings').onclick = async (e) => {
     language: $('s-language').value,
     alwaysAllow: alwaysDraft,
     mcpServers,
+    creatorMode: $('s-creator').value === 'on',
+    creatorRepo: $('s-creator-repo').value.trim(),
   };
-  await window.d3.setConfig(patch);
+  const res = await window.d3.setConfig(patch);
+  if (res && res.ok === false) {
+    selectTab('creator');
+    setCreatorStatus(res.error, 'err');
+    return;
+  }
   $('settings').close();
   await refreshConfig();
   await refreshProfile();
   addInfo(tr('Настройки сохранены'));
 };
+
+/* ----------------------------- режим создателя ----------------------------- */
+
+function setCreatorStatus(text, kind = '') {
+  const s = $('creator-status');
+  s.textContent = text || '';
+  s.className = `pane-note${kind ? ` prov-${kind}` : ''}`;
+}
+
+/** Кнопка режима создателя: на время действия заблокирована, итог — в строке состояния. */
+function creatorButton(id, busyText, action) {
+  $(id).onclick = async () => {
+    const btn = $(id);
+    btn.disabled = true;
+    setCreatorStatus(busyText);
+    try {
+      const res = await action();
+      if (res.cancelled) setCreatorStatus('');
+      else if (!res.ok) setCreatorStatus(res.error, 'err');
+      else setCreatorStatus(res.message, 'ok');
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+creatorButton('creator-start', tr('Запускаю копию…'), async () => {
+  const res = await window.d3.creatorStart();
+  return res.ok ? { ok: true, message: tr('Копия запущена в отдельном окне. После правок агента нажмите эту кнопку ещё раз.') } : res;
+});
+creatorButton('creator-stop', tr('Останавливаю копию…'), async () => {
+  const res = await window.d3.creatorStop();
+  return { ok: true, message: res.stopped ? tr('Копия остановлена') : tr('Копия не была запущена отсюда') };
+});
+creatorButton('creator-transfer', tr('Проверяю копию и запускаю тесты — это может занять пару минут…'), () => window.d3.creatorTransfer());
 
 /* ------------------------- ширина боковой панели ------------------------- */
 

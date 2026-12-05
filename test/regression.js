@@ -1171,6 +1171,92 @@ async function main() {
     assert.ok(a.ok && b.ok && f6.calls.launch === 1, `запусков: ${f6.calls.launch}`);
   });
 
+  await check('режим создателя: папка копии, рабочая папка и права, закрытые ключи и git push', async () => {
+    const creator = require('../src/core/creator');
+    const { runTool } = require('../src/core/tools');
+    const copy = path.join(TMP_ROOT, 'creator-copy');
+    fs.mkdirSync(path.join(copy, '.d3m3nk0'), { recursive: true });
+    fs.writeFileSync(path.join(copy, 'package.json'), JSON.stringify({ name: 'd3m3nk0' }));
+    fs.writeFileSync(path.join(copy, '.d3m3nk0', 'config.json'), '{"apiKey":"SECRET-KEY-123"}');
+    fs.writeFileSync(path.join(copy, 'app.js'), '// SECRET-KEY-123 здесь нет, просто код\n');
+
+    // Папка копии: пусто — можно; не путь, не d3m3nk0, сама запущенная программа — нельзя.
+    assert.strictEqual(creator.checkCreatorRepo(''), '');
+    assert.strictEqual(creator.checkCreatorRepo(` "${copy}" `), path.resolve(copy));
+    assert.throws(() => creator.checkCreatorRepo('sandbox'), /полный путь/);
+    assert.throws(() => creator.checkCreatorRepo(TMP_ROOT), /нет копии d3m3nk0/);
+    assert.throws(() => creator.checkCreatorRepo(creator.APP_ROOT), /папка запущенного агента/);
+
+    // Настройки: выключен — как было; включён — рабочая папка копии, yolo → allow-edits.
+    const base = { workdir: 'C:\\work', permissionMode: 'yolo', creatorRepo: copy };
+    assert.strictEqual(creator.creatorConfig({ ...base, creatorMode: false }).workdir, 'C:\\work');
+    const on = creator.creatorConfig({ ...base, creatorMode: true });
+    assert.deepStrictEqual([on.workdir, on.permissionMode, on.creatorActive], [copy, 'allow-edits', true]);
+    assert.strictEqual(creator.creatorConfig({ ...base, permissionMode: 'ask', creatorMode: true }).permissionMode, 'ask');
+
+    // Запреты: ключи и опасные git-команды; обычная работа — можно.
+    const blk = (name, input) => creator.creatorBlock(name, input, copy, path.join(TMP_ROOT, 'other-home'));
+    assert.match(blk('read_file', { path: '.d3m3nk0/config.json' }), /ключами закрыта/);
+    assert.match(blk('list_dir', { path: path.join(copy, '.d3m3nk0') }), /ключами закрыта/);
+    assert.match(blk('read_file', { path: path.join(TMP_ROOT, 'other-home', 'config.json') }), /ключами закрыта/);
+    assert.strictEqual(blk('read_file', { path: 'app.js' }), null);
+    assert.strictEqual(blk('edit_file', { path: 'src/renderer/app.js' }), null);
+    for (const cmd of ['git push origin main', 'git reset --hard HEAD~1', 'git clean -fd', 'git branch -D x', 'git remote set-url origin x', 'type .d3m3nk0\\config.json']) {
+      assert.ok(blk('run_command', { command: cmd }), `не запрещено: ${cmd}`);
+    }
+    for (const cmd of ['git status', 'git diff', 'git commit -m "x"', 'npm test', 'npm run test:regression']) {
+      assert.strictEqual(blk('run_command', { command: cmd }), null, `запрещено зря: ${cmd}`);
+    }
+    // Поиск по файлам в .d3m3nk0 не заходит вовсе (и вне режима создателя).
+    const found = await runTool('grep_search', { pattern: 'SECRET-KEY-123' }, { workdir: copy });
+    assert.ok(!/config\.json/.test(found), found);
+
+    // Промпт: раздел режима создателя есть, язык — по-прежнему последней строкой.
+    const prompt = buildSystemPrompt({ provider: 'openai', model: 'm', workdir: copy, creatorActive: true });
+    assert.match(prompt, /Режим создателя: рабочая папка — копия твоего собственного кода/);
+    assert.match(prompt.split('\n').at(-1), /всегда отвечай по-русски/);
+    assert.ok(!/Режим создателя/.test(buildSystemPrompt({ provider: 'openai', model: 'm', workdir: copy })));
+  });
+
+  await check('режим создателя: перенос в основную версию — только закоммиченное, после тестов, fast-forward', async () => {
+    const creator = require('../src/core/creator');
+    const { execFileSync } = require('node:child_process');
+    const g = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', windowsHide: true });
+    const mainRepo = path.join(TMP_ROOT, 'creator-main');
+    const copyRepo = path.join(TMP_ROOT, 'creator-clone');
+    fs.mkdirSync(mainRepo, { recursive: true });
+    g(mainRepo, 'init', '-q');
+    for (const dir of [mainRepo]) {
+      g(dir, 'config', 'user.email', 'test@example.invalid');
+      g(dir, 'config', 'user.name', 'test');
+    }
+    fs.writeFileSync(path.join(mainRepo, 'a.txt'), 'one\n');
+    g(mainRepo, 'add', '.');
+    g(mainRepo, 'commit', '-q', '-m', 'first');
+    execFileSync('git', ['clone', '-q', mainRepo, copyRepo], { windowsHide: true });
+    g(copyRepo, 'config', 'user.email', 'test@example.invalid');
+    g(copyRepo, 'config', 'user.name', 'test');
+    const passing = async () => ({ ok: true, out: '' });
+
+    let r = await creator.transfer(copyRepo, { appRoot: mainRepo, runTests: passing });
+    assert.ok(r.ok && r.count === 0 && /нечего/.test(r.message), JSON.stringify(r));
+
+    fs.writeFileSync(path.join(copyRepo, 'a.txt'), 'two\n');
+    r = await creator.transfer(copyRepo, { appRoot: mainRepo, runTests: passing });
+    assert.ok(!r.ok && /незакоммиченные правки/.test(r.error), JSON.stringify(r));
+
+    g(copyRepo, 'commit', '-q', '-am', 'second');
+    r = await creator.transfer(copyRepo, { appRoot: mainRepo, runTests: async () => ({ ok: false, out: 'FAIL' }) });
+    assert.ok(!r.ok && /Тесты копии не прошли/.test(r.error) && r.details === 'FAIL', JSON.stringify(r));
+    assert.strictEqual(fs.readFileSync(path.join(mainRepo, 'a.txt'), 'utf8').trim(), 'one', 'перенос без тестов');
+
+    const status = [];
+    r = await creator.transfer(copyRepo, { appRoot: mainRepo, runTests: passing, onStatus: (m) => status.push(m) });
+    assert.ok(r.ok && r.count === 1, JSON.stringify(r));
+    assert.strictEqual(fs.readFileSync(path.join(mainRepo, 'a.txt'), 'utf8').trim(), 'two'); // git может вернуть CRLF
+    assert.ok(status.some((m) => /тесты копии/i.test(m)), status.join(' | '));
+  });
+
   await check('профили: смена без перезапуска — следующий запрос уходит на новый профиль, история цела', async () => {
     const other = await startFakeLlm({ chunkDelayMs: 20, models: ['local-model'] });
     try {

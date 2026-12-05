@@ -17,6 +17,7 @@ const I18N = require('../i18n/i18n');
 const tr = I18N.tr;
 const profiles = require('../core/profiles');
 const autostart = require('../core/autostart');
+const creator = require('../core/creator');
 const { Session } = require('../core/session');
 const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
@@ -32,7 +33,8 @@ let win = null;
 let config = loadConfig();
 I18N.setLang(config.language); // язык меню, диалогов и сообщений ядра
 // Настройки, по которым идут запросы: активный профиль провайдера поверх обычных полей.
-const live = () => profiles.effectiveConfig(config);
+// Профиль поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0).
+const live = () => creator.creatorConfig(profiles.effectiveConfig(config));
 let session = new Session();
 let mcp = new McpManager();
 let agent = null;
@@ -305,7 +307,8 @@ ipcMain.handle('config:get', () => {
     apiKey: config.apiKey ? '••••••••' : '',
     hasKey: !!config.apiKey,
     profiles: profiles.maskProfiles(config.profiles), // ключи профилей в окно не уходят
-    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName },
+    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive },
+    creatorSuggest: creator.suggestRepo(),
   };
 });
 
@@ -315,11 +318,63 @@ ipcMain.handle('config:set', async (_e, patch) => {
   // Профили меняются только своими командами (profiles:*) — с проверкой и без ключей в окне.
   delete clean.profiles;
   delete clean.activeProfile;
+  if ('creatorRepo' in clean) {
+    try {
+      clean.creatorRepo = creator.checkCreatorRepo(clean.creatorRepo);
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  }
+  if (clean.creatorMode && !(clean.creatorRepo ?? config.creatorRepo)) {
+    return { ok: false, error: tr('Режим создателя: укажите папку копии d3m3nk0') };
+  }
   config = saveConfig(clean);
   I18N.setLang(config.language);
   await buildAgent({ history: agent?.history || [] });
   const cur = live();
   return { ok: true, workdir: cur.workdir, model: cur.model, provider: cur.provider };
+});
+
+/* ----------------------------- режим создателя ----------------------------- */
+
+const creatorRepoOrError = () => {
+  const cur = live();
+  if (!cur.creatorActive) throw new Error(tr('Режим создателя выключен'));
+  return cur.creatorRepo;
+};
+
+ipcMain.handle('creator:start', async () => {
+  try {
+    const pid = await creator.startCopy(creatorRepoOrError());
+    return { ok: true, pid };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('creator:stop', async () => ({ ok: true, stopped: await creator.stopCopy() }));
+
+ipcMain.handle('creator:transfer', async () => {
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — перенесите после ответа') };
+  try {
+    const repo = creatorRepoOrError();
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'question',
+      buttons: [tr('Перенести'), tr('Отмена')],
+      defaultId: 1,
+      cancelId: 1,
+      message: tr('Перенести правки копии в основную версию?'),
+      detail: tr('Сначала пройдут тесты копии. Основная версия: {app}. Копия: {repo}', { app: creator.APP_ROOT, repo }),
+    });
+    if (response !== 0) return { ok: false, cancelled: true, error: tr('Отменено') };
+    return await creator.transfer(repo, { onStatus: (message) => emit({ type: 'info', message }) });
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+app.on('will-quit', () => {
+  creator.stopCopy();
 });
 
 /* ------------------------- профили провайдеров (Пункт 11) ------------------------ */

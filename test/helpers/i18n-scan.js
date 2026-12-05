@@ -34,6 +34,8 @@ const FILES = [
   'src/core/mcp.js',
   'src/core/session.js',
   'src/core/tools.js',
+  'src/core/autostart.js',
+  'src/core/creator.js',
 ];
 
 // Русские литералы, которые намеренно не переводятся.

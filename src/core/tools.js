@@ -16,7 +16,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache']);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache', '.d3m3nk0']);
 
 // Картинки для view_image. Отправляем модели не больше IMAGE_MAX_SEND
 // (у Anthropic предел 5 МБ на картинку); в окне большие уменьшаются до

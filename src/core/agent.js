@@ -19,6 +19,7 @@ const { runTurn, estimateMessagesTokens } = require('./providers');
 const { runWithRetry } = require('./resilience');
 const { isAlwaysAllowed, suggestRule, sameRule } = require('./permissions');
 const { isDangerous } = require('./dangerous');
+const { creatorBlock } = require('./creator');
 const { toolSchemas, runTool } = require('./tools');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
 const I18N = require('../i18n/i18n');
@@ -96,6 +97,17 @@ function buildSystemPrompt(config) {
   ];
   if (rules) {
     lines.push('', t('Правила проекта из рабочей папки (выполняй их всегда):'), '', rules);
+  }
+  if (config.creatorActive) {
+    lines.push(
+      '',
+      t('Режим создателя: рабочая папка — копия твоего собственного кода (d3m3nk0). Пользователь просит доработать тебя самого.'),
+      t('- Правила разработки — в AGENTS.md и docs/DEVELOPMENT.md этой папки; прочитай их перед первой правкой.'),
+      t('- Одна правка за раз. После правки запусти npm test и npm run test:regression; «готово» — только если оба прошли.'),
+      t('- Папки .d3m3nk0 (настройки и ключи) закрыты, git push и разрушительные git-команды запрещены.'),
+      t('- Коммить (git add, git commit) только с согласия пользователя: перенос в основную версию берёт только закоммиченное.'),
+      t('- Чтобы увидеть правку, пользователь перезапускает копию кнопкой в «Настройки → Режим создателя».'),
+    );
   }
   // Последней строкой: язык выбран в настройках и важнее правил проекта,
   // которые могут быть написаны на другом языке или требовать другой.
@@ -362,6 +374,13 @@ class Agent {
 
         const results = [];
         for (const call of toolUses) {
+          // Режим создателя: ключи и опасные git-команды закрыты — не спрашиваем, а отказываем.
+          const blocked = this.config.creatorActive ? creatorBlock(call.name, call.input, this.config.workdir) : null;
+          if (blocked) {
+            results.push({ type: 'tool_result', id: call.id, content: blocked, is_error: true });
+            this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: false, output: blocked });
+            continue;
+          }
           // Для опасного вызова «Разрешать всегда» не предлагаем: правило
           // всё равно не сработает — гейт спрашивает раньше правил.
           const danger = isDangerous(call.name, call.input, this.config.workdir);

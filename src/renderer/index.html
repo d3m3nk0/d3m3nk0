@@ -77,6 +77,7 @@
             <button type="button" data-tab="model">Модель и ключ</button>
             <button type="button" data-tab="profiles">Профили провайдеров</button>
             <button type="button" data-tab="work">Работа и доступ</button>
+            <button type="button" data-tab="creator">Режим создателя</button>
             <button type="button" data-tab="appearance">Внешний вид</button>
             <div class="sv2-sep"></div>
             <button type="button" data-tab="plugins">Плагины</button>
@@ -185,6 +186,27 @@
                 <p class="pane-note">Добавляется кнопкой «Разрешать всегда» в запросе доступа. Команды со склейкой (&amp;, |, &gt;…) всё равно спрашивают.</p>
                 <div id="always-list" class="plugin-list"></div>
               </div>
+            </section>
+
+            <section data-pane="creator" hidden>
+              <h3>Режим создателя</h3>
+              <p class="pane-note">Агент дорабатывает собственный код: правит отдельную копию d3m3nk0 (например, песочницу), а не запущенную программу. Перед «готово» он запускает тесты; папка настроек с ключами и git push ему закрыты, команды — только с подтверждением.</p>
+              <label>Режим
+                <select id="s-creator">
+                  <option value="off">Выключен — обычная работа</option>
+                  <option value="on">Включён — агент правит копию d3m3nk0</option>
+                </select>
+              </label>
+              <label>Папка копии d3m3nk0
+                <input id="s-creator-repo" placeholder="C:\…\d3m3nk0_sandbox" spellcheck="false" />
+              </label>
+              <p class="pane-note">Режим и папка применяются кнопкой «Сохранить». Кнопки ниже работают, когда режим уже включён.</p>
+              <div class="dialog-actions creator-actions">
+                <button type="button" id="creator-start">Запустить или перезапустить копию</button>
+                <button type="button" id="creator-stop" class="ghost">Остановить копию</button>
+                <button type="button" id="creator-transfer">Перенести в основную версию</button>
+              </div>
+              <div id="creator-status" class="pane-note" role="status"></div>
             </section>
 
             <section data-pane="appearance" hidden>

@@ -13,6 +13,7 @@ const { stdin, stdout } = require('node:process');
 const { loadConfig } = require('./src/core/config');
 const { effectiveConfig, findProfile } = require('./src/core/profiles');
 const { ensureServer } = require('./src/core/autostart');
+const { creatorConfig } = require('./src/core/creator');
 const I18N = require('./src/i18n/i18n');
 
 const { tr } = I18N;
@@ -23,7 +24,7 @@ const { Agent } = require('./src/core/agent');
 async function main() {
   // Активный профиль накладывается так же, как в окне: иначе CLI молча шёл бы
   // в модель из обычных настроек, а не в ту, что выбрана в «Профилях».
-  const config = effectiveConfig(loadConfig());
+  const config = creatorConfig(effectiveConfig(loadConfig()));
   I18N.setLang(config.language); // язык сообщений CLI и ядра — как в настройках
   // Сервер активного профиля не запущен, а файл запуска задан — поднимаем его.
   const raw = loadConfig();
