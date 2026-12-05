@@ -23,10 +23,11 @@ const { isDangerous } = require('../src/core/dangerous');
 const { needsApproval } = require('../src/core/agent');
 
 let failed = false;
+const SKIP = Symbol('skip');
 async function check(name, fn) {
   try {
-    await fn();
-    console.log(`ok   ${name}`);
+    const r = await fn();
+    console.log(`${r === SKIP ? 'skip' : 'ok  '} ${name}${r === SKIP ? ' (ссылку создать не удалось)' : ''}`);
   } catch (e) {
     console.log(`FAIL ${name}: ${e.message}`);
     failed = true;
@@ -66,18 +67,18 @@ async function main() {
   }
 
   await check('ссылка внутри рабочей папки не выводит наружу: read_file', async () => {
-    if (!linked) return;
+    if (!linked) return SKIP;
     await rejects(runTool('read_file', { path: 'link/secret.txt' }, ctx), /вне рабочей папки/);
   });
 
   await check('ссылка внутри рабочей папки не выводит наружу: write_file нового файла', async () => {
-    if (!linked) return;
+    if (!linked) return SKIP;
     await rejects(runTool('write_file', { path: 'link/new/evil.txt', content: 'x' }, ctx), /вне рабочей папки/);
     assert.ok(!fs.existsSync(path.join(outside, 'new', 'evil.txt')), 'файл записан снаружи');
   });
 
   await check('ссылка внутри рабочей папки не выводит наружу: list_dir', async () => {
-    if (!linked) return;
+    if (!linked) return SKIP;
     await rejects(runTool('list_dir', { path: 'link' }, ctx), /вне рабочей папки/);
   });
 
@@ -91,7 +92,7 @@ async function main() {
   });
 
   await check('рабочая папка сама за ссылкой — работает', async () => {
-    if (!linked) return;
+    if (!linked) return SKIP;
     const viaLink = path.join(TMP, 'work-link');
     linkDir(work, viaLink);
     assert.match(await runTool('read_file', { path: 'ok.txt' }, { workdir: viaLink, allowOutside: false }), /inside-data/);
@@ -116,8 +117,25 @@ async function main() {
     await rejects(runTool('list_dir', { path: path.join(HOME, 'sessions') }, yolo), /Доступ закрыт/);
   });
 
+  await check('поиск и список не показывают ключи и журналы, даже если начать с D3M3NK0_HOME', async () => {
+    fs.writeFileSync(path.join(HOME, 'config.json'), '{"apiKey":"FAKE-TEST-KEY"}');
+    fs.writeFileSync(path.join(HOME, 'sessions', 's.jsonl'), '{"apiKey":"FAKE-TEST-KEY"}');
+    fs.writeFileSync(path.join(HOME, 'other.txt'), 'apiKey here is fine');
+    const yolo = { workdir: work, allowOutside: true };
+    const grep = await runTool('grep_search', { pattern: 'apiKey', path: HOME }, yolo);
+    assert.doesNotMatch(grep, /FAKE-TEST-KEY|config\.json|s\.jsonl/, grep);
+    assert.match(grep, /other\.txt/);
+    const glob = await runTool('glob_search', { pattern: '**/*.json*', path: HOME }, yolo);
+    assert.doesNotMatch(glob, /config\.json|s\.jsonl/, glob);
+    const list = await runTool('list_dir', { path: HOME }, yolo);
+    assert.doesNotMatch(list, /config\.json|sessions/, list);
+    // .d3m3nk0 рабочей папки — тоже, при поиске из корня рабочей папки.
+    const inWork = await runTool('grep_search', { pattern: 'FAKE-TEST-KEY', path: '.' }, { workdir: work, allowOutside: false });
+    assert.doesNotMatch(inWork, /FAKE-TEST-KEY/, inWork);
+  });
+
   await check('ссылка на папку с ключами тоже закрыта', async () => {
-    if (!linked) return;
+    if (!linked) return SKIP;
     linkDir(path.join(work, '.d3m3nk0'), path.join(work, 'keys'));
     await rejects(runTool('read_file', { path: 'keys/config.json' }, ctx), /Доступ закрыт/);
   });

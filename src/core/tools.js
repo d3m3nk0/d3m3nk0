@@ -181,7 +181,8 @@ function resolvePath(input, ctx) {
   return abs;
 }
 
-async function* walk(dir, depth = 0, maxDepth = 8) {
+// skip(full) → true: элемент не показывать и в папку не заходить (папки с ключами).
+async function* walk(dir, depth = 0, maxDepth = 8, skip = null) {
   if (depth > maxDepth) return;
   let entries;
   try {
@@ -191,10 +192,11 @@ async function* walk(dir, depth = 0, maxDepth = 8) {
   }
   for (const e of entries) {
     const full = path.join(dir, e.name);
+    if (skip && skip(full)) continue;
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name)) continue;
       yield { type: 'dir', path: full, name: e.name };
-      yield* walk(full, depth + 1, maxDepth);
+      yield* walk(full, depth + 1, maxDepth, skip);
     } else if (e.isFile()) {
       yield { type: 'file', path: full, name: e.name };
     }
@@ -328,7 +330,7 @@ const tools = [
       const out = [];
       const base = path.relative(ctx.workdir, root) || '.';
       out.push(base + '/');
-      for await (const item of walk(root, 0, depth)) {
+      for await (const item of walk(root, 0, depth, (full) => !!secretReason(full, ctx))) {
         const rel = path.relative(root, item.path);
         const level = rel.split(path.sep).length;
         if (level > depth) continue;
@@ -352,7 +354,7 @@ const tools = [
       const root = resolvePath(input, ctx);
       const re = toGlobRegex(input.pattern);
       const hits = [];
-      for await (const item of walk(root)) {
+      for await (const item of walk(root, 0, 8, (full) => !!secretReason(full, ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (re.test(rel) || re.test(item.name)) hits.push(rel);
@@ -381,7 +383,7 @@ const tools = [
       const include = input.include ? toGlobRegex(input.include) : null;
       const max = Math.min(input.max_results || 100, 500);
       const out = [];
-      for await (const item of walk(root)) {
+      for await (const item of walk(root, 0, 8, (full) => !!secretReason(full, ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (include && !(include.test(rel) || include.test(item.name))) continue;

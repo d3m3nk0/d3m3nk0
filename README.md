@@ -323,10 +323,9 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
   `format`;
 - скачиванием и запуском одной командой: `curl … | iex`, `iwr … | sh`,
   `… | bash`;
-- записью вне рабочей папки в `C:\Windows`, `Program Files` и корень `C:\`.
-
-- PowerShell-формы тоже: сокращения `-r`/`-re`… и псевдонимы `ri`, `del`,
-  `rd` для `Remove-Item -Recurse`, установщики `irm … | iex` и
+- записью вне рабочей папки в `C:\Windows`, `Program Files` и корень `C:\`;
+- сокращениями и псевдонимами PowerShell: `-r`/`-re`… и `ri`, `del`, `rd`
+  вместо `Remove-Item -Recurse`, установщиками `irm … | iex` и
   `iex (New-Object Net.WebClient).DownloadString(…)`;
 - любой командой, где упомянута папка настроек `.d3m3nk0` (там ключи API).
 
