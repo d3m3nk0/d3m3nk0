@@ -739,6 +739,25 @@ async function main() {
   fs.mkdirSync(rulesDir, { recursive: true });
   const baseCfg = { provider: 'openai', model: 'fake' };
 
+  await check('язык: en — промпт по-английски, язык последней строкой (после правил); по умолчанию — русский', () => {
+    fs.writeFileSync(path.join(rulesDir, 'AGENTS.md'), '- Отвечай по-русски.\n');
+    try {
+      const en = buildSystemPrompt({ ...baseCfg, workdir: rulesDir, language: 'en' });
+      assert.match(en, /^You are d3m3nk0/);
+      assert.match(en, /Отвечай по-русски/, 'правила проекта потерялись');
+      assert.match(en.split('\n').at(-1), /always reply in English/, 'язык не последней строкой');
+      for (const cfg of [{}, { language: 'ru' }, { language: 'de' }]) {
+        const ru = buildSystemPrompt({ ...baseCfg, workdir: rulesDir, ...cfg });
+        assert.match(ru, /^Ты — d3m3nk0/, JSON.stringify(cfg));
+        assert.ok(!/English/.test(ru), `английский в русском промпте: ${JSON.stringify(cfg)}`);
+      }
+      const agent = new Agent({ config: { ...loadConfig(), ...baseCfg, workdir: rulesDir, mcpServers: {}, language: 'en' }, session: null, mcp: null });
+      assert.match(agent.system, /^You are d3m3nk0/, 'агент не взял язык из настроек');
+    } finally {
+      fs.rmSync(path.join(rulesDir, 'AGENTS.md'), { force: true });
+    }
+  });
+
   await check('AGENTS.md: без файла системный промпт без раздела правил', () => {
     const sys = buildSystemPrompt({ ...baseCfg, workdir: rulesDir });
     assert.ok(!/AGENTS\.md/.test(sys), 'раздел правил появился без файла');

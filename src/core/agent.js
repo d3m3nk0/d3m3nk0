@@ -67,8 +67,39 @@ function loadProjectRules(workdir) {
   return text;
 }
 
+/** Язык ответов и системного промпта: 'ru' (по умолчанию) или 'en'. */
+const LANGUAGES = ['ru', 'en'];
+const languageOf = (config) => (LANGUAGES.includes(config?.language) ? config.language : 'ru');
+
+function buildSystemPromptEn(config, rules) {
+  const lines = [
+    'You are d3m3nk0, a desktop agent for working with code.',
+    '',
+    'How to work:',
+    '- Understand the task first, then act. Do not invent file contents: read the files.',
+    '- To change files use edit_file (targeted replacement) or write_file (whole new version).',
+    '- After changes, check the result: run the tests, the build or the script itself with run_command.',
+    '- Keep answers short. The user sees tool output separately.',
+    '- If the task is ambiguous, ask one precise question instead of guessing.',
+    '- Do not run destructive commands unless explicitly asked.',
+    '',
+    'Environment:',
+    `- OS: ${process.platform} ${process.arch}`,
+    `- Working folder: ${config.workdir}`,
+    `- Model provider: ${config.provider}, model: ${config.model}`,
+  ];
+  if (rules) {
+    lines.push('', 'Project rules from the working folder (always follow them):', '', rules);
+  }
+  // Последней строкой: язык выбран в настройках и важнее правил проекта,
+  // которые могут быть написаны по-русски или требовать русский.
+  lines.push('', 'Language: always reply in English, even when the user or the project rules write in another language.');
+  return lines.join('\n');
+}
+
 function buildSystemPrompt(config) {
   const rules = loadProjectRules(config.workdir);
+  if (languageOf(config) === 'en') return buildSystemPromptEn(config, rules);
   const lines = [
     'Ты — d3m3nk0, десктопный агент для работы с кодом.',
     '',
@@ -435,4 +466,4 @@ class Agent {
   }
 }
 
-module.exports = { Agent, LoopGuard, buildSystemPrompt, loadProjectRules, projectRuleFiles, needsApproval, withoutImageData, RULES_FILES, RULES_MAX_CHARS };
+module.exports = { Agent, LoopGuard, buildSystemPrompt, LANGUAGES,loadProjectRules, projectRuleFiles, needsApproval, withoutImageData, RULES_FILES, RULES_MAX_CHARS };

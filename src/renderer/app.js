@@ -377,6 +377,7 @@ async function refreshConfig() {
   $('s-fallback').value = Array.isArray(cfg.fallbackModels) ? cfg.fallbackModels.join('\n') : '';
   $('s-workdir').value = cfg.workdir;
   $('s-permission').value = cfg.permissionMode;
+  $('s-language').value = cfg.language === 'en' ? 'en' : 'ru';
   alwaysDraft = Array.isArray(cfg.alwaysAllow) ? cfg.alwaysAllow.slice() : [];
   renderAlways();
   $('s-mcp').value = JSON.stringify(cfg.mcpServers || {}, null, 2);
@@ -1121,6 +1122,7 @@ $('save-settings').onclick = async (e) => {
     })(),
     workdir: $('s-workdir').value.trim(),
     permissionMode: $('s-permission').value,
+    language: $('s-language').value,
     alwaysAllow: alwaysDraft,
     mcpServers,
   };

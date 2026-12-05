@@ -41,6 +41,8 @@ const DEFAULTS = {
   // activeProfile — id или null (тогда обычные поля provider/baseUrl/model/apiKey выше).
   profiles: [],
   activeProfile: null,
+  // Язык ответов агента и его системного промпта: 'ru' | 'en' (agent.js).
+  language: 'ru',
 };
 
 function ensureHome() {
