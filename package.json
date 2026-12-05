@@ -7,12 +7,12 @@
   "scripts": {
     "start": "node scripts/launch.js app",
     "cli": "node scripts/launch.js cli",
-    "test": "node test/smoke.js && node test/unit.js",
+    "test": "node test/smoke.js && node test/security.js && node test/unit.js",
     "test:unit": "node test/unit.js",
     "test:mcp": "node test/mcp-smoke.js",
     "test:regression": "node test/regression.js",
     "test:window": "node test/window-attachments.js",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/unit.js test/regression.js"
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/unit.js test/regression.js"
   },
   "license": "MIT",
   "dependencies": {
