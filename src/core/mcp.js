@@ -1,4 +1,5 @@
 'use strict';
+const { tr } = require('../i18n/i18n');
 
 /**
  * MCP-клиент: подключает внешние серверы инструментов по stdio.
@@ -57,7 +58,7 @@ class McpManager {
     let timer;
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(
-        () => reject(new Error(`не ответил за ${Math.round(limitMs / 1000)} с (проверьте команду запуска)`)),
+        () => reject(new Error(tr('не ответил за {sec} с (проверьте команду запуска)', { sec: Math.round(limitMs / 1000) }))),
         limitMs,
       );
     });
@@ -127,12 +128,12 @@ class McpManager {
     const [, serverName, ...rest] = fullName.split('__');
     const toolName = rest.join('__');
     const entry = this.servers.get(serverName);
-    if (!entry) throw new Error(`MCP-сервер не подключён: ${serverName}`);
+    if (!entry) throw new Error(tr('MCP-сервер не подключён: {name}', { name: serverName }));
     const res = await entry.client.callTool({ name: toolName, arguments: input || {} });
     const parts = (res.content || [])
       .map((c) => (c.type === 'text' ? c.text : `[${c.type}]`))
       .filter(Boolean);
-    const text = parts.join('\n') || '(пустой ответ)';
+    const text = parts.join('\n') || tr('(пустой ответ)');
     if (res.isError) throw new Error(text);
     return text;
   }

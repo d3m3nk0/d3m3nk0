@@ -12,6 +12,9 @@ const readline = require('node:readline/promises');
 const { stdin, stdout } = require('node:process');
 const { loadConfig } = require('./src/core/config');
 const { effectiveConfig } = require('./src/core/profiles');
+const I18N = require('./src/i18n/i18n');
+
+const { tr } = I18N;
 const { Session } = require('./src/core/session');
 const { McpManager } = require('./src/core/mcp');
 const { Agent } = require('./src/core/agent');
@@ -20,6 +23,7 @@ async function main() {
   // Активный профиль накладывается так же, как в окне: иначе CLI молча шёл бы
   // в модель из обычных настроек, а не в ту, что выбрана в «Профилях».
   const config = effectiveConfig(loadConfig());
+  I18N.setLang(config.language); // язык сообщений CLI и ядра — как в настройках
   const mcp = new McpManager();
   const session = new Session();
   const rl = readline.createInterface({ input: stdin, output: stdout });
@@ -27,11 +31,11 @@ async function main() {
   const report = await mcp.connectAll(config.mcpServers);
   for (const r of report) {
     if (!r.ok) {
-      console.log(`MCP ${r.server}: ошибка — ${r.error}`);
+      console.log(tr('MCP {server}: ошибка — {error}', { server: r.server, error: r.error }));
       continue;
     }
     const kTokens = Math.ceil(r.tokens / 1000);
-    console.log(`MCP ${r.server}: ${r.tools} из ${r.total} инструментов (~${kTokens}k токенов)`);
+    console.log(tr('MCP {server}: {tools} из {total} инструментов (~{k}k токенов)', { server: r.server, tools: r.tools, total: r.total, k: kTokens }));
   }
 
   let printing = false;
@@ -51,7 +55,7 @@ async function main() {
     } else if (ev.type === 'tool_call_start') {
       // Модель начала вызов: аргументы ещё генерируются. Рассуждение
       // (assistant_reasoning) в терминал намеренно не печатаем.
-      stdout.write(`${printing ? '\n' : ''}▸ Вызываю инструмент: ${ev.name}…\n`);
+      stdout.write(`${printing ? '\n' : ''}${tr('▸ Вызываю инструмент: {name}…', { name: ev.name })}\n`);
       printing = false;
     } else if (ev.type === 'tool_start') {
       console.log(`→ ${ev.name} ${JSON.stringify(ev.input)}`);
@@ -61,10 +65,10 @@ async function main() {
       // Расход за ход. Прочерк — если провайдер usage не прислал.
       const u = ev.usage;
       const parts = u ? [`↑ ${u.input}`, `↓ ${u.output}`] : [];
-      if (u?.cacheRead) parts.push(`кэш ${u.cacheRead}`);
-      console.log(`  · токены: ${u ? parts.join(' · ') : '—'}`);
+      if (u?.cacheRead) parts.push(tr('кэш {n}', { n: u.cacheRead }));
+      console.log(`  · ${u ? tr('токены: {parts}', { parts: parts.join(' · ') }) : tr('токены: —')}`);
     } else if (ev.type === 'error') {
-      console.error(`\nОшибка: ${ev.message}`);
+      console.error(`\n${tr('Ошибка: {message}', { message: ev.message })}`);
     } else if (ev.type === 'guard_stop') {
       console.log(`\n⚠ ${ev.message}`);
     } else if (ev.type === 'info' && /повтор|переключаюсь|запасная|без вопроса/.test(ev.message)) {
@@ -89,7 +93,7 @@ async function main() {
   const askPermission = async ({ name, input }) => {
     let ans;
     try {
-      ans = await ask(`\nРазрешить ${name} ${JSON.stringify(input).slice(0, 200)}? [y/N] `);
+      ans = await ask(`\n${tr('Разрешить {name} {input}? [y/N] ', { name, input: JSON.stringify(input).slice(0, 200) })}`);
     } catch {
       return false; // вопрос отменён через Ctrl+C — считаем отказом
     }
@@ -122,9 +126,9 @@ async function main() {
   };
   rl.on('SIGINT', onInterrupt); // терминал: readline перехватывает Ctrl+C сам
   process.on('SIGINT', onInterrupt); // stdin не терминал (pipe)
-  const profileTag = config.activeProfileName ? ` · профиль «${config.activeProfileName}»` : '';
+  const profileTag = config.activeProfileName ? ` · ${tr('профиль «{name}»', { name: config.activeProfileName })}` : '';
   console.log(`d3m3nk0 · ${config.provider}/${config.model}${profileTag} · ${config.workdir}`);
-  console.log(`Сессия: ${session.id}\n`);
+  console.log(`${tr('Сессия: {id}', { id: session.id })}\n`);
 
   const once = process.argv.slice(2).join(' ').trim();
   if (once) {
@@ -146,7 +150,7 @@ async function main() {
     if (text === '/exit' || text === '/quit') break;
     if (text === '/new') {
       agent.loadHistory([]);
-      console.log('История очищена');
+      console.log(tr('История очищена'));
       continue;
     }
     await agent.send(text);

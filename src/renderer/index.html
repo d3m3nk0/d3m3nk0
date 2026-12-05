@@ -6,6 +6,8 @@
     <title>d3m3nk0</title>
     <link rel="stylesheet" href="../../node_modules/katex/dist/katex.min.css" />
     <link rel="stylesheet" href="style.css" />
+    <script src="../i18n/dict.js"></script>
+    <script src="../i18n/i18n.js"></script>
     <script src="look.js"></script>
   </head>
   <body>
@@ -41,6 +43,11 @@
           <span id="workdir-badge" class="badge path" title="Рабочая папка">—</span>
           <span id="mcp-badge" class="badge">MCP: 0</span>
         </div>
+        <select id="lang-switch" class="badge lang-switch" title="Язык интерфейса" aria-label="Язык интерфейса">
+          <option value="ru">RU</option>
+          <option value="en">EN</option>
+          <option value="fr">FR</option>
+        </select>
       </header>
 
       <section id="transcript" aria-live="polite"></section>
@@ -163,10 +170,11 @@
                   <option value="yolo">yolo — ничего не спрашивать</option>
                 </select>
               </label>
-              <label>Язык ответов агента
+              <label>Язык интерфейса и ответов агента
                 <select id="s-language">
                   <option value="ru">Русский</option>
                   <option value="en">English</option>
+                  <option value="fr">Français</option>
                 </select>
               </label>
               <div>

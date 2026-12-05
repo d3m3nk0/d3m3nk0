@@ -1,4 +1,5 @@
 'use strict';
+const { tr } = require('../i18n/i18n');
 
 /**
  * Вложения в чат: вставленный скриншот (Ctrl+V) или перетащенный файл.
@@ -49,8 +50,8 @@ function describe(workdir, abs, bytes) {
 /** Сохранить байты (вставленный скриншот). */
 async function saveBytes({ workdir, name, data }) {
   const buf = Buffer.from(data);
-  if (!buf.length) throw new Error('Пустое вложение');
-  if (buf.length > MAX_BYTES) throw new Error(`Вложение больше ${MAX_BYTES / 1048576} МБ`);
+  if (!buf.length) throw new Error(tr('Пустое вложение'));
+  if (buf.length > MAX_BYTES) throw new Error(tr('Вложение больше {mb} МБ', { mb: MAX_BYTES / 1048576 }));
   const dir = path.join(workdir, DIR);
   await fsp.mkdir(dir, { recursive: true });
   const abs = uniquePath(dir, safeName(name));
@@ -61,8 +62,8 @@ async function saveBytes({ workdir, name, data }) {
 /** Перетащенный файл: из рабочей папки — как есть, снаружи — копия во «Вложения». */
 async function attachFile({ workdir, src }) {
   const st = await fsp.stat(src);
-  if (!st.isFile()) throw new Error(`Это не файл: ${path.basename(src)}`);
-  if (st.size > MAX_BYTES) throw new Error(`Файл больше ${MAX_BYTES / 1048576} МБ: ${path.basename(src)}`);
+  if (!st.isFile()) throw new Error(tr('Это не файл: {name}', { name: path.basename(src) }));
+  if (st.size > MAX_BYTES) throw new Error(tr('Файл больше {mb} МБ: {name}', { mb: MAX_BYTES / 1048576, name: path.basename(src) }));
   const rel = path.relative(workdir, src);
   if (!rel.startsWith('..') && !path.isAbsolute(rel)) return describe(workdir, path.resolve(src), st.size);
   const dir = path.join(workdir, DIR);
@@ -81,13 +82,13 @@ const NOTE = {
 };
 
 function noteFor(kind) {
-  return NOTE[kind] || NOTE.file;
+  return tr(NOTE[kind] || NOTE.file);
 }
 
 /** Текст для сообщения: какие вложения и чем их открыть. */
 function attachmentNote(list) {
   if (!list?.length) return '';
-  return `\n\nВложения:\n${list.map((a) => `- ${a.rel} (${noteFor(a.kind)})`).join('\n')}`;
+  return `\n\n${tr('Вложения:')}\n${list.map((a) => `- ${a.rel} (${noteFor(a.kind)})`).join('\n')}`;
 }
 
 module.exports = { saveBytes, attachFile, attachmentNote, noteFor, kindOf, safeName, DIR, MAX_BYTES };

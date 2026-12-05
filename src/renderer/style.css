@@ -294,6 +294,11 @@ header {
 }
 .badge.path { font-family: var(--font-code); }
 
+/* Переключатель языка справа в шапке. */
+.lang-switch { margin-left: auto; background: transparent; cursor: pointer; font: inherit; font-size: 11.5px; }
+.lang-switch:hover { color: var(--text); border-color: var(--line-strong); background: var(--panel-2); }
+.lang-switch option { background: var(--panel); color: var(--text); }
+
 .badge-btn { background: transparent; cursor: pointer; font: inherit; font-size: 11.5px; }
 .badge-btn::after { content: ' ▾'; }
 .badge-btn:hover { color: var(--text); border-color: var(--line-strong); background: var(--panel-2); }

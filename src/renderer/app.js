@@ -21,6 +21,57 @@ const el = (tag, cls, text) => {
   return node;
 };
 
+/* ------------------------------- язык окна ------------------------------- */
+
+// Перевод: src/i18n (window.I18N). tr('русский текст', { переменные }).
+const tr = (ru, vars) => window.I18N.tr(ru, vars);
+
+// Статичный текст разметки: запоминаем русские оригиналы один раз и при смене
+// языка переводим их заново. Динамические части перерисовываются отдельно.
+const STATIC_TEXT = [];
+(function collectStatic() {
+  const cyr = /[А-Яа-яЁё]/;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.parentElement?.closest('#transcript, #sessions, #permission-area, script, style')) continue;
+    const ru = n.nodeValue.trim();
+    if (ru && cyr.test(ru)) STATIC_TEXT.push({ node: n, ru, raw: n.nodeValue });
+  }
+  // Подсказки этих двух бейджей окно задаёт само (модель с адресом, путь).
+  for (const node of document.querySelectorAll('[placeholder], [title], [aria-label]')) {
+    if (node.id === 'model-badge' || node.id === 'workdir-badge') continue;
+    for (const attr of ['placeholder', 'title', 'aria-label']) {
+      const ru = node.getAttribute(attr);
+      if (ru && cyr.test(ru)) STATIC_TEXT.push({ node, attr, ru });
+    }
+  }
+})();
+
+function translateStatic() {
+  for (const item of STATIC_TEXT) {
+    if (item.attr) item.node.setAttribute(item.attr, tr(item.ru));
+    else item.node.nodeValue = item.raw.replace(item.ru, tr(item.ru));
+  }
+  document.documentElement.lang = window.I18N.getLang();
+}
+
+const langSwitch = $('lang-switch');
+
+/**
+ * Применить язык окна: статичный текст переводится сразу. Возвращает true,
+ * если язык сменился (тогда вызывающий перерисовывает динамические части).
+ */
+function applyLanguage(lang) {
+  const before = window.I18N.getLang();
+  const now = window.I18N.setLang(lang);
+  langSwitch.value = now;
+  const first = !document.documentElement.dataset.langReady;
+  document.documentElement.dataset.langReady = '1';
+  if (now === before && !first) return false;
+  translateStatic();
+  return now !== before;
+}
+
 const scrollDown = () => {
   transcript.scrollTop = transcript.scrollHeight;
 };
@@ -79,18 +130,17 @@ function addAssistant(text, usage) {
 
 /** «токены: ↑ 1 234 · ↓ 567 · кэш 900»; без usage от провайдера — прочерк. */
 function usageText(u) {
-  if (!u) return 'токены: —';
+  if (!u) return tr('токены: —');
   const parts = [`↑ ${fmt(u.input)}`, `↓ ${fmt(u.output)}`];
-  if (u.cacheRead) parts.push(`кэш ${fmt(u.cacheRead)}`);
-  if (u.cacheWrite) parts.push(`в кэш ${fmt(u.cacheWrite)}`);
-  return `токены: ${parts.join(' · ')}`;
+  if (u.cacheRead) parts.push(tr('кэш {n}', { n: fmt(u.cacheRead) }));
+  if (u.cacheWrite) parts.push(tr('в кэш {n}', { n: fmt(u.cacheWrite) }));
+  return tr('токены: {parts}', { parts: parts.join(' · ') });
 }
 
 function addUsage(afterNode, usage) {
   const meta = el('div', 'msg-meta', usageText(usage));
   meta.title =
-    'Вход — история, правила и схемы инструментов; выход — ответ модели; ' +
-    'кэш — часть входа, прочитанная из кэша провайдера (дешевле обычного входа).';
+    tr('Вход — история, правила и схемы инструментов; выход — ответ модели; кэш — часть входа, прочитанная из кэша провайдера (дешевле обычного входа).');
   afterNode.after(meta);
   return meta;
 }
@@ -115,7 +165,7 @@ const pendingTools = new Map(); // id вызова -> строка «Вызыв�
 function ensureReasoning() {
   if (!currentReasoning) {
     const box = el('details', 'reasoning');
-    box.append(el('summary', null, 'Рассуждение'));
+    box.append(el('summary', null, tr('Рассуждение')));
     currentReasoning = el('div', 'reasoning-body', '');
     box.append(currentReasoning);
     transcript.append(box);
@@ -128,7 +178,7 @@ function endReasoning() {
 }
 
 function addPendingTool(id, name) {
-  const line = el('div', 'msg pending-tool', `▸ Вызываю инструмент: ${name}…`);
+  const line = el('div', 'msg pending-tool', tr('▸ Вызываю инструмент: {name}…', { name }));
   line.dataset.name = name;
   pendingTools.set(id, line);
   transcript.append(line);
@@ -162,7 +212,7 @@ function renderPhase() {
     return;
   }
   const sec = Math.floor((Date.now() - phase.since) / 1000);
-  hint.textContent = sec >= 1 ? `${phase.text} ${sec} с` : phase.text;
+  hint.textContent = sec >= 1 ? tr('{text} {sec} с', { text: phase.text, sec }) : phase.text;
 }
 
 function setPhase(text) {
@@ -183,7 +233,7 @@ function addToolCard(id, name, input) {
 
   const head = el('div', 'tool-head');
   head.append(el('span', 'tool-name', name));
-  const status = el('span', 'tool-status', 'выполняется…');
+  const status = el('span', 'tool-status', tr('выполняется…'));
   head.append(status);
   card.append(head);
 
@@ -193,7 +243,7 @@ function addToolCard(id, name, input) {
   }
 
   const details = el('details');
-  details.append(el('summary', null, 'вывод'));
+  details.append(el('summary', null, tr('вывод')));
   const out = el('pre', 'tool-output', '');
   details.append(out);
   card.append(details);
@@ -206,22 +256,22 @@ function addToolCard(id, name, input) {
 function updateToolCard(id, ok, output, image) {
   const c = toolCards.get(id);
   if (!c) return;
-  c.status.textContent = ok ? 'готово' : 'ошибка';
+  c.status.textContent = ok ? tr('готово') : tr('ошибка');
   c.status.classList.add(ok ? 'ok' : 'err');
-  c.out.textContent = output || '(пусто)';
+  c.out.textContent = output || tr('(пусто)');
   c.details.open = !ok;
   // view_image: показать, что именно увидела модель. В старых сессиях
   // данных картинки нет (в журнал она не пишется) — только подпись.
   if (image) {
     if (image.data && /^image\/(png|jpeg|gif|webp)$/.test(image.media_type)) {
       const img = el('img', 'tool-image');
-      img.alt = image.path || 'картинка';
+      img.alt = image.path || tr('картинка');
       img.src = `data:${image.media_type};base64,${image.data}`;
       img.onclick = () => img.classList.toggle('big');
-      img.title = 'Клик — крупнее';
+      img.title = tr('Клик — крупнее');
       c.card.insertBefore(img, c.details);
     } else {
-      c.card.insertBefore(el('div', 'tool-image-note', `🖼 ${image.path || 'картинка'} (в истории не хранится)`), c.details);
+      c.card.insertBefore(el('div', 'tool-image-note', `🖼 ${tr('{path} (в истории не хранится)', { path: image.path || tr('картинка') })}`), c.details);
     }
   }
   scrollDown();
@@ -229,18 +279,18 @@ function updateToolCard(id, ok, output, image) {
 
 function showPermission(req) {
   const box = el('div', 'perm');
-  box.append(el('div', 'perm-title', `Запрос доступа: ${req.name}`));
+  box.append(el('div', 'perm-title', tr('Запрос доступа: {name}', { name: req.name })));
   box.append(el('pre', null, JSON.stringify(req.input, null, 2)));
 
   const actions = el('div', 'perm-actions');
-  const deny = el('button', 'ghost', 'Отклонить');
-  const allow = el('button', null, 'Разрешить');
+  const deny = el('button', 'ghost', tr('Отклонить'));
+  const allow = el('button', null, tr('Разрешить'));
   actions.append(deny);
   // «Разрешать всегда» предлагается не всегда: команда со склейкой (&, |, >…)
   // спрашивает каждый раз — правило на неё не создаётся.
   if (req.always) {
-    const always = el('button', 'ghost', `Разрешать всегда: ${req.always}`);
-    always.title = 'Такие вызовы больше не будут спрашивать. Отменить — Настройки → Работа и доступ';
+    const always = el('button', 'ghost', tr('Разрешать всегда: {rule}', { rule: req.always }));
+    always.title = tr('Такие вызовы больше не будут спрашивать. Отменить — Настройки → Работа и доступ');
     always.onclick = () => {
       window.d3.replyPermission(req.id, true, true);
       box.remove();
@@ -270,7 +320,7 @@ function showEmptyState() {
   // заметка «Готов к работе» дорисовалась бы под ним.
   if (transcript.querySelector('.msg.user, .msg.assistant')) return;
   const box = el('div', 'empty');
-  box.append(el('h3', null, 'Готов к работе'));
+  box.append(el('h3', null, tr('Готов к работе')));
   const list = el('ul');
   const modeText = {
     ask: 'Правки файлов и команды спрашивают подтверждение (режим ask).',
@@ -283,7 +333,7 @@ function showEmptyState() {
     'MCP-серверы подключаются в настройках и приносят свои инструменты.',
     'Модель меняется кликом по её названию вверху.',
   ]) {
-    list.append(el('li', null, line));
+    list.append(el('li', null, tr(line)));
   }
   box.append(list);
   transcript.append(box);
@@ -328,18 +378,18 @@ function renderAlways() {
   const list = $('always-list');
   list.replaceChildren();
   if (!alwaysDraft.length) {
-    list.append(el('div', 'pane-note', 'Пока ничего: агент спрашивает про каждую команду.'));
+    list.append(el('div', 'pane-note', tr('Пока ничего: агент спрашивает про каждую команду.')));
     return;
   }
   alwaysDraft.forEach((r, i) => {
     const row = el('div', 'plugin');
     const text = el('div', 'plugin-text');
     text.append(el('div', 'plugin-name', r.tool === 'run_command' ? r.program : r.tool));
-    text.append(el('div', 'plugin-sub', r.tool === 'run_command' ? 'команда без вопроса' : 'инструмент без вопроса'));
+    text.append(el('div', 'plugin-sub', tr(r.tool === 'run_command' ? 'команда без вопроса' : 'инструмент без вопроса')));
     const del = el('button', 'ghost icon-btn', '✕');
     del.type = 'button';
-    del.title = 'Снова спрашивать';
-    del.setAttribute('aria-label', `Убрать правило ${r.program || r.tool}`);
+    del.title = tr('Снова спрашивать');
+    del.setAttribute('aria-label', tr('Убрать правило {rule}', { rule: r.program || r.tool }));
     del.onclick = () => {
       alwaysDraft.splice(i, 1);
       renderAlways();
@@ -353,14 +403,16 @@ let mcpToolsKnown = false;
 async function refreshConfig() {
   const cfg = await window.d3.getConfig();
   currentConfig = cfg;
+  // Язык — первым: ниже тексты уже на нём.
+  const langChanged = applyLanguage(cfg.language);
   // Шапка — по действующим настройкам: активный профиль поверх «Модель и ключ».
   const cur = cfg.live || cfg;
   $('model-badge').textContent = `${cur.profile || cur.provider} · ${cur.model}`;
-  $('model-badge').title = `Сменить модель${cur.baseUrl ? `\n${cur.baseUrl}` : ''}`;
+  $('model-badge').title = `${tr('Сменить модель')}${cur.baseUrl ? `\n${cur.baseUrl}` : ''}`;
   const note = $('model-profile-note');
   note.hidden = !cur.profile;
   note.textContent = cur.profile
-    ? `Сейчас активен профиль «${cur.profile}». Поля ниже используются, когда в «Профилях провайдеров» выбрано «Без профиля».`
+    ? tr('Сейчас активен профиль «{profile}». Поля ниже используются, когда в «Профилях провайдеров» выбрано «Без профиля».', { profile: cur.profile })
     : '';
   $('workdir-badge').textContent = cfg.workdir;
   $('workdir-badge').title = cfg.workdir;
@@ -377,11 +429,30 @@ async function refreshConfig() {
   $('s-fallback').value = Array.isArray(cfg.fallbackModels) ? cfg.fallbackModels.join('\n') : '';
   $('s-workdir').value = cfg.workdir;
   $('s-permission').value = cfg.permissionMode;
-  $('s-language').value = cfg.language === 'en' ? 'en' : 'ru';
+  $('s-language').value = window.I18N.getLang();
   alwaysDraft = Array.isArray(cfg.alwaysAllow) ? cfg.alwaysAllow.slice() : [];
   renderAlways();
   $('s-mcp').value = JSON.stringify(cfg.mcpServers || {}, null, 2);
+  if (langChanged) await rerenderForLanguage();
 }
+
+/** После смены языка: перерисовать то, что окно строит само (чат, списки, меню). */
+async function rerenderForLanguage() {
+  await refreshSessions();
+  await refreshProfile();
+  if (!busy) renderHistory(await window.d3.history());
+  if ($('settings').open) {
+    renderLook();
+    if (!$('settings').querySelector('[data-pane="plugins"]').hidden) renderPlugins();
+  }
+}
+
+langSwitch.onchange = async () => {
+  if (busy) return;
+  await window.d3.setConfig({ language: langSwitch.value });
+  await refreshConfig();
+  addInfo(tr('Язык: {name}', { name: window.I18N.LANG_NAMES[window.I18N.getLang()] }));
+};
 
 /**
  * Переименование прямо в списке: кнопка сессии меняется на поле ввода.
@@ -392,8 +463,8 @@ function startRename(btn, s) {
   const field = el('input', 'session-rename');
   field.value = s.name || s.title || '';
   field.maxLength = 80;
-  field.setAttribute('aria-label', 'Новое имя сессии');
-  field.title = 'Enter — сохранить, Esc — отмена';
+  field.setAttribute('aria-label', tr('Новое имя сессии'));
+  field.title = tr('Enter — сохранить, Esc — отмена');
   btn.replaceWith(field);
   field.focus();
   field.select();
@@ -403,14 +474,14 @@ function startRename(btn, s) {
     if (done) return;
     if (save && !field.value.trim()) {
       field.classList.add('invalid');
-      field.placeholder = 'Имя не может быть пустым';
+      field.placeholder = tr('Имя не может быть пустым');
       field.value = '';
       return false;
     }
     done = true;
     if (save) {
       const res = await window.d3.renameSession(s.id, field.value);
-      if (!res.ok) addError(`Не переименовано: ${res.error}`);
+      if (!res.ok) addError(tr('Не переименовано: {error}', { error: res.error }));
     }
     refreshSessions();
     return true;
@@ -435,7 +506,7 @@ async function refreshSessions() {
   for (const s of list) {
     // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
     const btn = el('button', 'session', s.name || s.title || s.id);
-    btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\nПравый клик — переименовать, закрепить или удалить`;
+    btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\n${tr('Правый клик — переименовать, закрепить или удалить')}`;
     btn.dataset.id = s.id;
     if (s.pinned) btn.classList.add('pinned');
     if (s.current) btn.classList.add('active');
@@ -444,7 +515,7 @@ async function refreshSessions() {
       renderHistory(res.messages);
       for (const b of box.children) b.classList.remove('active');
       btn.classList.add('active');
-      addInfo(`Сессия ${s.id} загружена`);
+      addInfo(tr('Сессия {id} загружена', { id: s.id }));
     };
     btn.oncontextmenu = async (e) => {
       e.preventDefault();
@@ -458,9 +529,9 @@ async function refreshSessions() {
       if (res.action === 'delete') {
         if (res.wasCurrent) {
           renderHistory([]);
-          addInfo(`Сессия удалена, начата новая ${res.newId}`);
+          addInfo(tr('Сессия удалена, начата новая {id}', { id: res.newId }));
         } else {
-          addInfo('Сессия перемещена в Корзину');
+          addInfo(tr('Сессия перемещена в Корзину'));
         }
       }
       refreshSessions();
@@ -483,18 +554,18 @@ window.d3.onEvent((ev) => {
     case 'assistant_reasoning': {
       const body = ensureReasoning();
       body.textContent += ev.text;
-      setPhase('модель думает…');
+      setPhase(tr('модель думает…'));
       scrollDown();
       break;
     }
     case 'stream_open':
-      setPhase('модель думает…');
+      setPhase(tr('модель думает…'));
       break;
     case 'tool_call_start':
       endAssistant(); // текст после вызова пойдёт новым пузырём
       endReasoning();
       addPendingTool(ev.id, ev.name);
-      setPhase(`▸ Вызываю инструмент: ${ev.name}…`);
+      setPhase(tr('▸ Вызываю инструмент: {name}…', { name: ev.name }));
       break;
     case 'assistant_message': {
       const text = (ev.message.blocks || [])
@@ -516,7 +587,7 @@ window.d3.onEvent((ev) => {
     case 'tool_start':
       removePendingTool(ev.id, ev.name); // строку ожидания сменяет обычная карточка
       addToolCard(ev.id, ev.name, ev.input);
-      setPhase(`выполняется ${ev.name}…`);
+      setPhase(tr('выполняется {name}…', { name: ev.name }));
       break;
     case 'tool_end':
       removePendingTool(ev.id, ev.name); // вызов отклонён — карточки не было
@@ -524,7 +595,7 @@ window.d3.onEvent((ev) => {
       break;
     case 'turn_start':
       endReasoning(); // у каждого шага свой блок рассуждения
-      setPhase('ждём ответ сервера…');
+      setPhase(tr('ждём ответ сервера…'));
       break;
     case 'info':
       addInfo(ev.message);
@@ -541,7 +612,7 @@ window.d3.onEvent((ev) => {
       break;
     case 'mcp_status':
       mcpToolsKnown = true;
-      $('mcp-badge').textContent = `MCP: ${ev.servers.reduce((n, s) => n + s.tools, 0)} инстр.`;
+      $('mcp-badge').textContent = tr('MCP: {n} инстр.', { n: ev.servers.reduce((n, s) => n + s.tools, 0) });
       break;
     case 'idle':
       endAssistant(); // после «Стоп» следующий ответ не должен приклеиться к прерванному
@@ -563,6 +634,7 @@ function setBusy(value) {
   sendBtn.disabled = value;
   stopBtn.hidden = !value;
   input.disabled = value;
+  langSwitch.disabled = value; // смена языка пересобирает агента: только между ответами
   if (!value) input.focus();
 }
 
@@ -591,7 +663,7 @@ function renderAttachments() {
     chip.append(el('span', 'chip-name', a.name.replace(/^\d{8}-\d{6}-/, '')));
     const x = el('button', 'ghost icon-btn', '✕');
     x.type = 'button';
-    x.setAttribute('aria-label', `Убрать вложение ${a.name}`);
+    x.setAttribute('aria-label', tr('Убрать вложение {name}', { name: a.name }));
     x.onclick = () => {
       pending.splice(i, 1);
       renderAttachments();
@@ -603,7 +675,7 @@ function renderAttachments() {
 
 async function addAttachment(promise) {
   const res = await promise;
-  if (!res.ok) return addError(`Вложение не добавлено: ${res.error}`);
+  if (!res.ok) return addError(tr('Вложение не добавлено: {error}', { error: res.error }));
   pending.push(res);
   renderAttachments();
 }
@@ -617,7 +689,7 @@ input.addEventListener('paste', (e) => {
     if (p) addAttachment(window.d3.attachFile(p));
     else {
       const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-      f.arrayBuffer().then((buf) => addAttachment(window.d3.attachBytes(f.name && f.name !== 'image.png' ? f.name : `скриншот.${ext}`, new Uint8Array(buf))));
+      f.arrayBuffer().then((buf) => addAttachment(window.d3.attachBytes(f.name && f.name !== 'image.png' ? f.name : `${tr('скриншот')}.${ext}`, new Uint8Array(buf))));
     }
   }
 });
@@ -645,13 +717,13 @@ async function send() {
   if ((!typed && !pending.length) || busy) return;
   // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
   // поэтому текст для модели собирается здесь из готовых строк, без своей таблицы.
-  const text = (typed || 'Посмотри вложения.') + (pending.length ? `\n\nВложения:\n${pending.map((a) => `- ${a.rel} (${a.note || 'файл — read_file'})`).join('\n')}` : '');
+  const text = (typed || tr('Посмотри вложения.')) + (pending.length ? `\n\n${tr('Вложения:')}\n${pending.map((a) => `- ${a.rel} (${a.note || tr('файл — read_file')})`).join('\n')}` : '');
   pending = [];
   renderAttachments();
   input.value = '';
   addUser(text);
   setBusy(true);
-  setPhase('ждём ответ сервера…');
+  setPhase(tr('ждём ответ сервера…'));
   try {
     await window.d3.send(text);
   } catch (e) {
@@ -673,7 +745,7 @@ input.addEventListener('keydown', (e) => {
 $('new-session').onclick = async () => {
   const res = await window.d3.newSession();
   renderHistory([]);
-  addInfo(`Новая сессия ${res.id}`);
+  addInfo(tr('Новая сессия {id}', { id: res.id }));
   refreshSessions();
 };
 
@@ -688,7 +760,7 @@ $('model-badge').onclick = async () => {
   }
   if (res.model) {
     await refreshConfig();
-    addInfo(`Модель: ${res.model}`);
+    addInfo(tr('Модель: {model}', { model: res.model }));
   }
 };
 
@@ -741,14 +813,14 @@ function setProvStatus(text, kind = '') {
 function renderProviderProfiles({ profiles, active }) {
   provActive = active || null;
   const sel = $('prov-active');
-  sel.replaceChildren(new Option('— Без профиля: настройки «Модель и ключ» —', ''));
+  sel.replaceChildren(new Option(tr('— Без профиля: настройки «Модель и ключ» —'), ''));
   for (const p of profiles) sel.append(new Option(`${p.name} — ${p.model}`, p.id));
   sel.value = provActive || '';
 
   const list = $('prov-list');
   list.replaceChildren();
   if (!profiles.length) {
-    list.append(el('div', 'pane-note', 'Профилей пока нет. Добавьте первый ниже.'));
+    list.append(el('div', 'pane-note', tr('Профилей пока нет. Добавьте первый ниже.')));
     return;
   }
   for (const p of profiles) {
@@ -756,23 +828,23 @@ function renderProviderProfiles({ profiles, active }) {
     row.dataset.id = p.id;
     row.append(el('div', 'plugin-icon', (p.name.trim()[0] || '?').toUpperCase()));
     const text = el('div', 'plugin-text');
-    text.append(el('div', 'plugin-name', p.name + (p.id === provActive ? ' · активен' : '')));
+    text.append(el('div', 'plugin-name', p.name + (p.id === provActive ? ` · ${tr('активен')}` : '')));
     const limits = [
-      Number.isInteger(p.contextBudget) ? `бюджет ${p.contextBudget.toLocaleString('ru-RU')}` : '',
-      Number.isInteger(p.maxResponseTokens) ? `ответ ${p.maxResponseTokens.toLocaleString('ru-RU')}` : '',
+      Number.isInteger(p.contextBudget) ? tr('бюджет {n}', { n: fmt(p.contextBudget) }) : '',
+      Number.isInteger(p.maxResponseTokens) ? tr('ответ {n}', { n: fmt(p.maxResponseTokens) }) : '',
     ].filter(Boolean);
-    text.append(el('div', 'plugin-sub', [p.model, p.baseUrl, p.hasKey ? 'ключ задан' : 'без ключа', ...limits].join(' · ')));
+    text.append(el('div', 'plugin-sub', [p.model, p.baseUrl, p.hasKey ? tr('ключ задан') : tr('без ключа'), ...limits].join(' · ')));
     const del = el('button', 'ghost icon-btn', '✕');
     del.type = 'button';
-    del.title = p.id === provActive ? 'Активный профиль: сначала выберите другой' : 'Удалить профиль';
-    del.setAttribute('aria-label', `Удалить профиль ${p.name}`);
+    del.title = p.id === provActive ? tr('Активный профиль: сначала выберите другой') : tr('Удалить профиль');
+    del.setAttribute('aria-label', tr('Удалить профиль {name}', { name: p.name }));
     del.disabled = p.id === provActive;
     del.onclick = async () => {
-      if (!confirm(`Удалить профиль «${p.name}»? Ключ из него тоже будет удалён.`)) return;
+      if (!confirm(tr('Удалить профиль «{name}»? Ключ из него тоже будет удалён.', { name: p.name }))) return;
       const res = await window.d3.deleteProfile(p.id);
       if (!res.ok) return setProvStatus(res.error, 'err');
       renderProviderProfiles(res);
-      setProvStatus(`Профиль «${p.name}» удалён`, 'ok');
+      setProvStatus(tr('Профиль «{name}» удалён', { name: p.name }), 'ok');
     };
     row.append(text, del);
     list.append(row);
@@ -783,19 +855,21 @@ $('prov-active').onchange = async () => {
   const sel = $('prov-active');
   const id = sel.value || null;
   sel.disabled = true;
-  setProvStatus(id ? 'Проверяю сервер профиля…' : 'Переключаю…');
+  setProvStatus(id ? tr('Проверяю сервер профиля…') : tr('Переключаю…'));
   const res = await window.d3.activateProfile(id);
   sel.disabled = false;
   renderProviderProfiles(res);
   if (!res.ok) {
-    setProvStatus(`Профиль не включён: ${res.error}`, 'err');
+    setProvStatus(tr('Профиль не включён: {error}', { error: res.error }), 'err');
     return;
   }
-  const what = res.live?.profile ? `профиль «${res.live.profile}» (${res.live.model})` : `настройки «Модель и ключ» (${res.live?.model})`;
-  setProvStatus(`Активно: ${what}.${res.warning ? ` ${res.warning}.` : ''} Применится к следующему запросу.`, res.warning ? 'warn' : 'ok');
+  const what = res.live?.profile
+    ? tr('профиль «{name}» ({model})', { name: res.live.profile, model: res.live.model })
+    : tr('настройки «Модель и ключ» ({model})', { model: res.live?.model });
+  setProvStatus(`${tr('Активно: {what}.', { what })}${res.warning ? ` ${res.warning}.` : ''} ${tr('Применится к следующему запросу.')}`, res.warning ? 'warn' : 'ok');
   await refreshConfig();
   await refreshProfile();
-  addInfo(`Подключение: ${what}`);
+  addInfo(tr('Подключение: {what}', { what }));
 };
 
 $('prov-add-btn').onclick = async () => {
@@ -817,7 +891,7 @@ $('prov-add-btn').onclick = async () => {
   err.hidden = true;
   for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response']) $(id).value = '';
   renderProviderProfiles(res);
-  setProvStatus('Профиль добавлен. Выберите его в списке «Активный профиль», чтобы включить.', 'ok');
+  setProvStatus(tr('Профиль добавлен. Выберите его в списке «Активный профиль», чтобы включить.'), 'ok');
 };
 for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response']) $(id).addEventListener('input', () => ($('prov-error').hidden = true));
 
@@ -840,7 +914,7 @@ async function renderPlugins() {
 
   const names = Object.keys(mcpDraft).filter((n) => n.toLowerCase().includes(q));
   if (!names.length) {
-    list.append(el('div', 'pane-note', Object.keys(mcpDraft).length ? 'Ничего не найдено.' : 'Плагинов пока нет. Добавьте первый ниже.'));
+    list.append(el('div', 'pane-note', tr(Object.keys(mcpDraft).length ? 'Ничего не найдено.' : 'Плагинов пока нет. Добавьте первый ниже.')));
     return;
   }
 
@@ -856,11 +930,11 @@ async function renderPlugins() {
     text.append(el('div', 'plugin-name', name));
 
     let line;
-    if (changed) line = enabled ? 'включится после сохранения' : 'выключится после сохранения';
-    else if (!enabled) line = 'выключен';
-    else if (st?.state === 'ok') line = `подключён · ${st.tools} из ${st.total} инструментов`;
-    else if (st?.state === 'error') line = `ошибка: ${st.error}`;
-    else line = 'подключается…';
+    if (changed) line = tr(enabled ? 'включится после сохранения' : 'выключится после сохранения');
+    else if (!enabled) line = tr('выключен');
+    else if (st?.state === 'ok') line = tr('подключён · {tools} из {total} инструментов', { tools: st.tools, total: st.total });
+    else if (st?.state === 'error') line = tr('ошибка: {error}', { error: st.error });
+    else line = tr('подключается…');
     const sub = el('div', 'plugin-sub', line);
     if (!changed && st?.state === 'error' && enabled) sub.classList.add('err');
     if (!changed && st?.state === 'ok' && enabled) sub.classList.add('ok');
@@ -872,7 +946,7 @@ async function renderPlugins() {
     sw.type = 'checkbox';
     sw.className = 'switch';
     sw.setAttribute('role', 'switch');
-    sw.setAttribute('aria-label', `Плагин ${name}`);
+    sw.setAttribute('aria-label', tr('Плагин {name}', { name }));
     sw.checked = enabled;
     sw.onchange = () => {
       if (sw.checked) delete mcpDraft[name].disabled;
@@ -883,10 +957,10 @@ async function renderPlugins() {
 
     const del = el('button', 'ghost icon-btn', '✕');
     del.type = 'button';
-    del.title = 'Удалить плагин';
-    del.setAttribute('aria-label', `Удалить плагин ${name}`);
+    del.title = tr('Удалить плагин');
+    del.setAttribute('aria-label', tr('Удалить плагин {name}', { name }));
     del.onclick = () => {
-      if (!confirm(`Удалить плагин «${name}» из настроек? Сама программа на диске останется.`)) return;
+      if (!confirm(tr('Удалить плагин «{name}» из настроек? Сама программа на диске останется.', { name }))) return;
       delete mcpDraft[name];
       syncMcpJson();
       renderPlugins();
@@ -905,9 +979,9 @@ $('pa-add').onclick = () => {
   const args = $('pa-args').value.split('\n').map((s) => s.trim()).filter(Boolean);
   const err = $('pa-error');
   let msg = '';
-  if (!PLUGIN_NAME.test(name)) msg = 'Имя: только латиница, цифры, «-» и «_» (без двойного «__»).';
-  else if (mcpDraft[name]) msg = `Плагин «${name}» уже есть.`;
-  else if (!command) msg = 'Укажите команду запуска.';
+  if (!PLUGIN_NAME.test(name)) msg = tr('Имя: только латиница, цифры, «-» и «_» (без двойного «__»).');
+  else if (mcpDraft[name]) msg = tr('Плагин «{name}» уже есть.', { name });
+  else if (!command) msg = tr('Укажите команду запуска.');
   err.textContent = msg;
   err.hidden = !msg;
   if (msg) return;
@@ -925,12 +999,12 @@ $('s-mcp').addEventListener('change', () => {
   const err = $('mcp-json-error');
   try {
     const parsed = JSON.parse($('s-mcp').value || '{}');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('нужен объект { "имя": {...} }');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(tr('нужен объект { "имя": {...} }'));
     mcpDraft = parsed;
     err.hidden = true;
     renderPlugins();
   } catch (e) {
-    err.textContent = `JSON с ошибкой: ${e.message}`;
+    err.textContent = tr('JSON с ошибкой: {error}', { error: e.message });
     err.hidden = false;
   }
 });
@@ -938,24 +1012,23 @@ $('s-mcp').addEventListener('change', () => {
 /* ------------------------------ внешний вид ------------------------------- */
 
 // Всё хранение и применение — в look.js (window.Look); здесь только меню.
-const PREVIEW = [
-  "Пример ответа: **жирный**, *курсив*, `код в строке`.",
-  "",
-  "```python",
-  "def area(d):",
-  "    # площадь круга, мм²",
-  "    return 3.1416 * d ** 2 / 4  # S = πd²/4",
-  "",
-  "print(area(50), \"мм²\")",
-  "```",
+const preview = () => [
+  tr('Пример ответа: **жирный**, *курсив*, `код в строке`.'),
+  '',
+  '```python',
+  'def area(d):',
+  `    # ${tr('площадь круга, мм²')}`,
+  '    return 3.1416 * d ** 2 / 4  # S = πd²/4',
+  '',
+  `print(area(50), "${tr('мм²')}")`,
+  '```',
 ].join('\n');
 
 function fillSelect(id, key, look) {
   const sel = $(id);
-  if (!sel.options.length) {
-    for (const o of window.Look.OPTIONS[key]) sel.append(new Option(o.label, o.value));
-    sel.onchange = () => renderLook(window.Look.set(key, sel.value));
-  }
+  // Подписи пересоздаются каждый раз: язык окна мог смениться.
+  sel.replaceChildren(...window.Look.OPTIONS[key].map((o) => new Option(tr(o.label), o.value)));
+  sel.onchange = () => renderLook(window.Look.set(key, sel.value));
   sel.value = look[key];
 }
 
@@ -964,7 +1037,7 @@ function renderLook(look = window.Look.load()) {
   theme.replaceChildren();
   const icons = { system: '🖥', light: '☀', dark: '☾' };
   for (const o of window.Look.OPTIONS.theme) {
-    const b = el('button', 'seg-btn', `${icons[o.value]}  ${o.label}`);
+    const b = el('button', 'seg-btn', `${icons[o.value]}  ${tr(o.label)}`);
     b.type = 'button';
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(look.theme === o.value));
@@ -979,16 +1052,16 @@ function renderLook(look = window.Look.load()) {
     const b = el('button', 'swatch');
     b.type = 'button';
     b.style.background = dark ? o.dark : o.light;
-    b.title = o.label;
+    b.title = tr(o.label);
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-label', o.label);
+    b.setAttribute('aria-label', tr(o.label));
     b.setAttribute('aria-checked', String(look.accent === o.value));
     if (look.accent === o.value) b.classList.add('on');
     b.onclick = () => renderLook(window.Look.set('accent', o.value));
     sw.append(b);
   }
   for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
-  window.Markdown.renderMarkdownInto($('look-preview'), PREVIEW);
+  window.Markdown.renderMarkdownInto($('look-preview'), preview());
 }
 
 $('look-reset').onclick = () => renderLook(window.Look.reset());
@@ -1003,9 +1076,9 @@ async function refreshProfile() {
   $('app-version').textContent = info.versionShort || ''; // из package.json, через главный процесс
   $('pf-name').textContent = info.name;
   $('pf-avatar').textContent = (info.name.trim()[0] || '?').toUpperCase();
-  $('pf-sub').textContent = info.hasKey ? info.provider : `${info.provider} · нет ключа`;
+  $('pf-sub').textContent = info.hasKey ? info.provider : `${info.provider} · ${tr('нет ключа')}`;
   $('pf-sub').classList.toggle('warn', !info.hasKey);
-  $('pm-head').textContent = info.hasKey ? `Модель через ${info.provider} по API-ключу` : 'API-ключ не задан';
+  $('pm-head').textContent = info.hasKey ? tr('Модель через {provider} по API-ключу', { provider: info.provider }) : tr('API-ключ не задан');
   return info;
 }
 
@@ -1041,20 +1114,20 @@ function showInfo(title, rows, note) {
   body.replaceChildren();
   const table = el('table', 'kv');
   for (const [k, v] of rows) {
-    const tr = el('tr');
-    tr.append(el('td', null, k));
+    const row = el('tr');
+    row.append(el('td', null, k));
     const td = el('td');
     if (v instanceof Node) td.append(v);
     else td.textContent = v;
-    tr.append(td);
-    table.append(tr);
+    row.append(td);
+    table.append(row);
   }
   body.append(table);
   if (note) body.append(el('p', 'info-note', note));
   $('info-dialog').showModal();
 }
 
-const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
+const fmt = (n) => Number(n || 0).toLocaleString(window.I18N.locale());
 
 profileMenu.addEventListener('click', async (e) => {
   const item = e.target.closest('.pop-item');
@@ -1071,29 +1144,29 @@ profileMenu.addEventListener('click', async (e) => {
     fill.style.width = `${share}%`;
     bar.append(fill);
     const ctx = el('div');
-    ctx.append(el('div', null, `~${fmt(u.contextTokens)} из ${fmt(u.budget)} токенов (${share}%)`), bar);
+    ctx.append(el('div', null, tr('~{used} из {budget} токенов ({share}%)', { used: fmt(u.contextTokens), budget: fmt(u.budget), share })), bar);
     showInfo(
-      'Использование',
+      tr('Использование'),
       [
-        ['Модель', u.model],
-        ['Подключение', u.provider],
-        ['Сессия', u.sessionId],
-        ['Сообщений в истории', fmt(u.messages)],
-        ['Контекст следующего запроса', ctx],
+        [tr('Модель'), u.model],
+        [tr('Подключение'), u.provider],
+        [tr('Сессия'), u.sessionId],
+        [tr('Сообщений в истории'), fmt(u.messages)],
+        [tr('Контекст следующего запроса'), ctx],
       ],
-      'Это оценка размера текущего разговора. Сколько запросов осталось на бесплатном ключе, смотрите в кабинете провайдера (для NVIDIA — build.nvidia.com).',
+      tr('Это оценка размера текущего разговора. Сколько запросов осталось на бесплатном ключе, смотрите в кабинете провайдера (для NVIDIA — build.nvidia.com).'),
     );
   } else if (act === 'workdir' || act === 'help') {
     const res = await window.d3.openPlace(act);
-    if (!res.ok) addError(`Не удалось открыть: ${res.error || act}`);
+    if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error || act }));
   } else if (act === 'about') {
     const info = await window.d3.appInfo();
-    showInfo('О программе', [
+    showInfo(tr('О программе'), [
       ['d3m3nk0', info.version],
       ['Electron', info.electron],
       ['Node.js', info.node],
-      ['Подключение', info.hasKey ? `${info.provider}, ключ задан` : `${info.provider}, ключа нет`],
-    ], 'Десктопный агент для работы с кодом. Аккаунта нет: модель подключена по API-ключу из настроек.');
+      [tr('Подключение'), `${info.provider}, ${info.hasKey ? tr('ключ задан') : tr('ключа нет')}`],
+    ], tr('Десктопный агент для работы с кодом. Аккаунта нет: модель подключена по API-ключу из настроек.'));
   }
 });
 
@@ -1105,7 +1178,7 @@ $('save-settings').onclick = async (e) => {
   } catch (err) {
     selectTab('plugins');
     $('s-mcp').closest('details').open = true;
-    $('mcp-json-error').textContent = `JSON с ошибкой: ${err.message}`;
+    $('mcp-json-error').textContent = tr('JSON с ошибкой: {error}', { error: err.message });
     $('mcp-json-error').hidden = false;
     return;
   }
@@ -1130,7 +1203,7 @@ $('save-settings').onclick = async (e) => {
   $('settings').close();
   await refreshConfig();
   await refreshProfile();
-  addInfo('Настройки сохранены');
+  addInfo(tr('Настройки сохранены'));
 };
 
 /* ------------------------- ширина боковой панели ------------------------- */

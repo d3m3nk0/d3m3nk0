@@ -1,4 +1,5 @@
 'use strict';
+const { tr } = require('../i18n/i18n');
 
 /**
  * Провайдеры моделей.
@@ -49,16 +50,16 @@ async function endpointRequest(url, init) {
     const detail = cause ? cause.code || cause.message || String(cause) : e.message;
     // Опечатка в Base URL — не «нет сети»: fetch даже не пробовал соединиться.
     if (/Failed to parse URL|Invalid URL/i.test(e.message) || cause?.code === 'ERR_INVALID_URL') {
-      throw new Error(`Неверный адрес сервера: ${url} — проверьте Base URL в настройках или профиле`);
+      throw new Error(tr('Неверный адрес сервера: {url} — проверьте Base URL в настройках или профиле', { url }));
     }
     const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(url);
     const hint =
       detail === 'SELF_SIGNED_CERT_IN_CHAIN'
-        ? ' — TLS перехватывает прокси или антивирус; запустите через npm start или с NODE_USE_SYSTEM_CA=1'
+        ? ` — ${tr('TLS перехватывает прокси или антивирус; запустите через npm start или с NODE_USE_SYSTEM_CA=1')}`
         : local && detail === 'ECONNREFUSED'
-          ? ' — сервер модели на этом компьютере не запущен?'
+          ? ` — ${tr('сервер модели на этом компьютере не запущен?')}`
           : '';
-    throw new Error(`Сеть недоступна: ${url} (${detail})${hint}`);
+    throw Object.assign(new Error(tr('Сеть недоступна: {url} ({detail})', { url, detail }) + hint), { code: 'D3_NETWORK' });
   }
 }
 
@@ -83,7 +84,7 @@ async function* sseEvents(res) {
     complete = true;
   } catch (e) {
     if (e.name === 'AbortError') throw e; // «Стоп» пользователя — не обрыв
-    throw new Error(`соединение оборвано посреди ответа (${e.message})`);
+    throw Object.assign(new Error(tr('соединение оборвано посреди ответа ({error})', { error: e.message })), { code: 'D3_NETWORK' });
   } finally {
     // Потребитель вышел раньше (например, после [DONE]) — закрываем соединение.
     if (!complete) reader.cancel().catch(() => {});
@@ -202,7 +203,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
         if (ev.usage) usage = { ...(usage || {}), ...ev.usage };
         if (ev.delta && ev.delta.stop_reason) stopReason = ev.delta.stop_reason;
       } else if (ev.type === 'error') {
-        throw new Error(ev.error?.message || 'Ошибка потока Anthropic');
+        throw new Error(ev.error?.message || tr('Ошибка потока Anthropic'));
       }
     }
   }
@@ -300,10 +301,10 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
       res = await request({ ...body, stream: false, stream_options: undefined });
     } else {
       // 404 про модель (у Ollama — «model … not found»): подсказать, что поправить.
-      const hint = status === 404 && /model/i.test(errText) ? ` — модель «${config.model}» не найдена на сервере, проверьте название` : '';
-      throw new Error(`OpenAI-совместимый API ${status}${hint}: ${errText.slice(0, 800)}`);
+      const hint = status === 404 && /model/i.test(errText) ? ` — ${tr('модель «{model}» не найдена на сервере, проверьте название', { model: config.model })}` : '';
+      throw new Error(tr('OpenAI-совместимый API {status}: {text}', { status: `${status}${hint}`, text: errText.slice(0, 800) }));
     }
-    if (!res.ok) throw new Error(`OpenAI-совместимый API ${res.status}: ${(await res.text()).slice(0, 800)}`);
+    if (!res.ok) throw new Error(tr('OpenAI-совместимый API {status}: {text}', { status: res.status, text: (await res.text()).slice(0, 800) }));
   }
 
   onOpen?.(); // сервер ответил — дальше ждём уже не сеть, а генерацию
@@ -375,7 +376,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
 function openAIWhole(raw, onText, onToolStart, onReasoning) {
   const data = safeJson(raw, null);
   const choice = data?.choices?.[0];
-  if (!choice) throw new Error(`OpenAI-совместимый API: неожиданный ответ: ${String(raw).slice(0, 300)}`);
+  if (!choice) throw new Error(tr('OpenAI-совместимый API: неожиданный ответ: {text}', { text: String(raw).slice(0, 300) }));
   const msg = choice.message || {};
   const reasoning = msg.reasoning_content || msg.reasoning;
   if (reasoning) onReasoning?.(reasoning);

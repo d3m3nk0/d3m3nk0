@@ -1,5 +1,7 @@
 'use strict';
 
+const { tr } = require('../i18n/i18n');
+
 /**
  * Встроенные инструменты агента.
  *
@@ -41,13 +43,13 @@ function parsePages(spec, total) {
   const set = new Set();
   for (const part of String(spec).split(',')) {
     const m = part.trim().match(/^(\d+)\s*(?:[-–]\s*(\d+))?$/);
-    if (!m) throw new Error(`Не понял страницы «${part.trim()}». Пример: "1-5, 8"`);
+    if (!m) throw new Error(tr('Не понял страницы «{part}». Пример: "1-5, 8"', { part: part.trim() }));
     const a = Number(m[1]);
     // «1-3» у PDF из одной страницы — не ошибка: отдаём то, что есть.
     const b = Math.min(m[2] ? Number(m[2]) : a, total);
-    if (a < 1 || a > total || a > b) throw new Error(`Страница ${a} вне документа (в нём ${total} стр.)`);
+    if (a < 1 || a > total || a > b) throw new Error(tr('Страница {page} вне документа (в нём {total} стр.)', { page: a, total }));
     for (let n = a; n <= b; n++) set.add(n);
-    if (set.size > PDF_MAX_PAGES) throw new Error(`За раз можно не больше ${PDF_MAX_PAGES} страниц — разбейте на части`);
+    if (set.size > PDF_MAX_PAGES) throw new Error(tr('За раз можно не больше {max} страниц — разбейте на части', { max: PDF_MAX_PAGES }));
   }
   return [...set].sort((x, y) => x - y);
 }
@@ -67,7 +69,7 @@ function pagesLabel(list) {
 function truncate(text, max = MAX_OUTPUT) {
   if (text.length <= max) return text;
   const head = text.slice(0, max);
-  return `${head}\n\n[...обрезано: показано ${max} из ${text.length} символов]`;
+  return `${head}\n\n${tr('[...обрезано: показано {max} из {len} символов]', { max, len: text.length })}`;
 }
 
 /**
@@ -77,11 +79,11 @@ function truncate(text, max = MAX_OUTPUT) {
  */
 function parseRegion(region) {
   if (!Array.isArray(region) || region.length !== 4 || !region.every((v) => Number.isFinite(Number(v)))) {
-    throw new Error('region — массив из четырёх чисел: [x, y, ширина, высота] в пикселях');
+    throw new Error(tr('region — массив из четырёх чисел: [x, y, ширина, высота] в пикселях'));
   }
   const [x, y, width, height] = region.map((v) => Math.round(Number(v)));
-  if (width <= 0 || height <= 0) throw new Error('region: ширина и высота должны быть больше нуля');
-  if (x < 0 || y < 0) throw new Error('region: x и y не могут быть отрицательными');
+  if (width <= 0 || height <= 0) throw new Error(tr('region: ширина и высота должны быть больше нуля'));
+  if (x < 0 || y < 0) throw new Error(tr('region: x и y не могут быть отрицательными'));
   return { x, y, width, height };
 }
 
@@ -99,11 +101,12 @@ const CROP_UPSCALE_MAX = 3;
  *  - маленький фрагмент → scale > 1 и размер на выходе outWidth × outHeight.
  */
 function cropPlan(region, { width, height }) {
-  if (!(width > 0 && height > 0)) throw new Error('Не удалось прочитать размер картинки');
+  if (!(width > 0 && height > 0)) throw new Error(tr('Не удалось прочитать размер картинки'));
   if (region.x >= width || region.y >= height) {
     throw new Error(
-      `region начинается за краем картинки: она ${width}×${height} px, а x=${region.x}, y=${region.y}. ` +
-        `Допустимо x от 0 до ${width - 1}, y от 0 до ${height - 1}.`,
+      tr('region начинается за краем картинки: она {w}×{h} px, а x={x}, y={y}. Допустимо x от 0 до {maxX}, y от 0 до {maxY}.', {
+        w: width, h: height, x: region.x, y: region.y, maxX: width - 1, maxY: height - 1,
+      }),
     );
   }
   const w = Math.min(region.width, width - region.x);
@@ -128,8 +131,9 @@ function resolvePath(input, ctx) {
   const outside = rel.startsWith('..') || path.isAbsolute(rel);
   if (outside && !ctx.allowOutside) {
     throw new Error(
-      `Путь вне рабочей папки: ${abs}. Рабочая папка: ${ctx.workdir}. ` +
-        `Разрешите доступ вне неё в настройках, если это действительно нужно.`
+      tr('Путь вне рабочей папки: {path}. Рабочая папка: {workdir}. Разрешите доступ вне неё в настройках, если это действительно нужно.', {
+        path: abs, workdir: ctx.workdir,
+      })
     );
   }
   return abs;
@@ -208,7 +212,7 @@ const tools = [
       const limit = input.limit || 2000;
       const slice = lines.slice(offset - 1, offset - 1 + limit);
       const numbered = slice.map((l, i) => `${String(offset + i).padStart(5)}: ${l}`).join('\n');
-      const note = slice.length < lines.length - (offset - 1) ? `\n[...строки ${offset}-${offset + slice.length - 1} из ${lines.length}]` : '';
+      const note = slice.length < lines.length - (offset - 1) ? `\n${tr('[...строки {from}-{to} из {total}]', { from: offset, to: offset + slice.length - 1, total: lines.length })}` : '';
       return truncate(numbered + note);
     },
   },
@@ -227,7 +231,7 @@ const tools = [
       const file = resolvePath(input, ctx);
       await fsp.mkdir(path.dirname(file), { recursive: true });
       await fsp.writeFile(file, input.content ?? '', 'utf8');
-      return `Записан ${file} (${Buffer.byteLength(input.content ?? '', 'utf8')} байт)`;
+      return tr('Записан {file} ({bytes} байт)', { file, bytes: Buffer.byteLength(input.content ?? '', 'utf8') });
     },
   },
   {
@@ -249,12 +253,12 @@ const tools = [
       const file = resolvePath(input, ctx);
       // Пустой old_string «находится» везде: с replace_all он разрезал бы файл
       // по каждой букве, поэтому такой вызов отвергаем сразу.
-      if (!String(input.old_string ?? '')) throw new Error('old_string пуст — нечего заменять');
+      if (!String(input.old_string ?? '')) throw new Error(tr('old_string пуст — нечего заменять'));
       const text = await fsp.readFile(file, 'utf8');
       const count = text.split(input.old_string).length - 1;
-      if (count === 0) throw new Error('old_string не найден в файле');
+      if (count === 0) throw new Error(tr('old_string не найден в файле'));
       if (count > 1 && !input.replace_all) {
-        throw new Error(`old_string встречается ${count} раз; уточни фрагмент или включи replace_all`);
+        throw new Error(tr('old_string встречается {count} раз; уточни фрагмент или включи replace_all', { count }));
       }
       // Замена функцией, а не строкой: в new_string символы $& $` $' $1 — это
       // шаблоны String.replace, и код вроде "цена: $&" молча превратился бы
@@ -263,7 +267,7 @@ const tools = [
         ? text.split(input.old_string).join(input.new_string)
         : text.replace(input.old_string, () => input.new_string);
       await fsp.writeFile(file, next, 'utf8');
-      return `Изменён ${file}: заменено ${input.replace_all ? count : 1} вхождений`;
+      return tr('Изменён {file}: заменено {n} вхождений', { file, n: input.replace_all ? count : 1 });
     },
   },
   {
@@ -312,7 +316,7 @@ const tools = [
         if (re.test(rel) || re.test(item.name)) hits.push(rel);
         if (hits.length >= 500) break;
       }
-      if (!hits.length) return 'Совпадений нет';
+      if (!hits.length) return tr('Совпадений нет');
       return truncate(hits.sort().join('\n'));
     },
   },
@@ -352,11 +356,11 @@ const tools = [
         for (let i = 0; i < lines.length; i++) {
           if (re.test(lines[i])) {
             out.push(`${rel}:${i + 1}: ${lines[i].trim().slice(0, 300)}`);
-            if (out.length >= max) return truncate(out.join('\n') + `\n[...достигнут предел ${max}]`);
+            if (out.length >= max) return truncate(out.join('\n') + `\n${tr('[...достигнут предел {max}]', { max })}`);
           }
         }
       }
-      return out.length ? truncate(out.join('\n')) : 'Совпадений нет';
+      return out.length ? truncate(out.join('\n')) : tr('Совпадений нет');
     },
   },
   {
@@ -399,11 +403,11 @@ const tools = [
         });
         child.on('error', (e) => {
           clearTimeout(timer);
-          resolve(`Не удалось запустить команду: ${e.message}`);
+          resolve(tr('Не удалось запустить команду: {error}', { error: e.message }));
         });
         child.on('close', (code) => {
           clearTimeout(timer);
-          const parts = [`exit code: ${code}${killed ? ' (таймаут)' : ''}`];
+          const parts = [`exit code: ${code}${killed ? ` ${tr('(таймаут)')}` : ''}`];
           if (stdout.trim()) parts.push(`stdout:\n${truncate(stdout.trim())}`);
           if (stderr.trim()) parts.push(`stderr:\n${truncate(stderr.trim())}`);
           resolve(parts.join('\n'));
@@ -428,7 +432,7 @@ const tools = [
     },
     async run(input, ctx) {
       const abs = resolvePath(input, ctx);
-      if (path.extname(abs).toLowerCase() !== '.pdf') throw new Error(`Это не PDF: ${path.basename(abs)}`);
+      if (path.extname(abs).toLowerCase() !== '.pdf') throw new Error(tr('Это не PDF: {name}', { name: path.basename(abs) }));
       const data = new Uint8Array(await fsp.readFile(abs));
       const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
       const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: true, verbosity: 0 });
@@ -437,19 +441,19 @@ const tools = [
         const total = doc.numPages;
         const list = parsePages(input.pages, total);
         const rel = path.relative(ctx.workdir, abs) || path.basename(abs);
-        const parts = [`PDF ${rel}: ${total} стр. Показаны страницы ${pagesLabel(list)}.`];
+        const parts = [tr('PDF {file}: {total} стр. Показаны страницы {pages}.', { file: rel, total, pages: pagesLabel(list) })];
         for (const n of list) {
-          if (ctx.signal?.aborted) throw new Error('прервано');
+          if (ctx.signal?.aborted) throw new Error(tr('прервано'));
           const content = await (await doc.getPage(n)).getTextContent();
           let text = '';
           for (const it of content.items) text += (it.str || '') + (it.hasEOL ? '\n' : ' ');
           text = text.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-          parts.push(`--- страница ${n} ---\n${text || '(текста нет — скан или рисунок; используй view_image)'}`);
+          parts.push(`${tr('--- страница {n} ---', { n })}\n${text || tr('(текста нет — скан или рисунок; используй view_image)')}`);
         }
         const last = list[list.length - 1];
         if (last < total) {
           const next = `${last + 1}-${Math.min(total, last + PDF_DEFAULT_PAGES)}`;
-          parts.push(`[Дальше есть ещё страницы. Продолжить: read_pdf с pages "${next}"]`);
+          parts.push(tr('[Дальше есть ещё страницы. Продолжить: read_pdf с pages "{next}"]', { next }));
         }
         return truncate(parts.join('\n\n'));
       } finally {
@@ -483,17 +487,17 @@ const tools = [
       const abs = resolvePath(input, ctx);
       const ext = path.extname(abs).toLowerCase();
       const mediaType = IMAGE_TYPES[ext];
-      if (!mediaType) throw new Error(`Не картинка или формат не поддержан: ${ext || 'без расширения'}. Можно: ${Object.keys(IMAGE_TYPES).join(', ')}`);
+      if (!mediaType) throw new Error(tr('Не картинка или формат не поддержан: {ext}. Можно: {allowed}', { ext: ext || tr('без расширения'), allowed: Object.keys(IMAGE_TYPES).join(', ') }));
       const stat = await fsp.stat(abs);
-      if (!stat.isFile()) throw new Error(`Это не файл: ${abs}`);
-      if (stat.size > IMAGE_MAX_READ) throw new Error(`Картинка слишком большая: ${Math.round(stat.size / 1048576)} МБ (предел ${IMAGE_MAX_READ / 1048576} МБ)`);
+      if (!stat.isFile()) throw new Error(tr('Это не файл: {name}', { name: abs }));
+      if (stat.size > IMAGE_MAX_READ) throw new Error(tr('Картинка слишком большая: {mb} МБ (предел {max} МБ)', { mb: Math.round(stat.size / 1048576), max: IMAGE_MAX_READ / 1048576 }));
 
       let region = null;
       if (input.region !== undefined) {
         region = parseRegion(input.region);
         // nativeImage есть только в Electron: в CLI честно говорим, а не режем наугад.
         if (!ctx.cropImage) {
-          throw new Error('Обрезка (region) доступна только в окне агента: в CLI нет графической библиотеки. Открой окно или посмотри картинку целиком.');
+          throw new Error(tr('Обрезка (region) доступна только в окне агента: в CLI нет графической библиотеки. Открой окно или посмотри картинку целиком.'));
         }
       }
 
@@ -503,35 +507,35 @@ const tools = [
       if (region) {
         // cropImage (main.js) считает план через cropPlan: за краем — бросает ошибку с размером.
         const cropped = await ctx.cropImage(data, region);
-        if (!cropped) throw new Error('Не удалось обрезать: файл не читается как картинка.');
+        if (!cropped) throw new Error(tr('Не удалось обрезать: файл не читается как картинка.'));
         data = cropped.data;
         type = cropped.mediaType || 'image/png';
         const r = cropped.rect || region;
         note =
-          `, фрагмент x=${r.x}, y=${r.y}, ${r.width}×${r.height} из картинки ${cropped.imageWidth}×${cropped.imageHeight}` +
-          (cropped.clamped ? ' (region выходил за край — обрезан по краю)' : '') +
-          (cropped.scale > 1 ? `, увеличен до ${cropped.width}×${cropped.height}` : '');
+          tr(', фрагмент x={x}, y={y}, {w}×{h} из картинки {iw}×{ih}', { x: r.x, y: r.y, w: r.width, h: r.height, iw: cropped.imageWidth, ih: cropped.imageHeight }) +
+          (cropped.clamped ? tr(' (region выходил за край — обрезан по краю)') : '') +
+          (cropped.scale > 1 ? tr(', увеличен до {w}×{h}', { w: cropped.width, h: cropped.height }) : '');
       }
       // В окне Electron большие картинки уменьшаются (nativeImage); в CLI — как есть.
       const resized = ctx.resizeImage ? await ctx.resizeImage(data, { maxSide: IMAGE_MAX_SIDE, maxBytes: IMAGE_SHRINK_BYTES }) : null;
       if (resized) {
         data = resized.data;
         type = resized.mediaType;
-        note += `, уменьшена до ${resized.width}×${resized.height}`;
+        note += tr(', уменьшена до {w}×{h}', { w: resized.width, h: resized.height });
       }
       if (data.length > IMAGE_MAX_SEND) {
         throw new Error(
-          `Картинка ${Math.round(data.length / 1048576)} МБ — больше ${IMAGE_MAX_SEND / 1048576} МБ, модели её не отправить. Уменьшите её или откройте агента в окне (там картинки уменьшаются сами).`,
+          tr('Картинка {mb} МБ — больше {max} МБ, модели её не отправить. Уменьшите её или откройте агента в окне (там картинки уменьшаются сами).', { mb: Math.round(data.length / 1048576), max: IMAGE_MAX_SEND / 1048576 }),
         );
       }
       const rel = path.relative(ctx.workdir, abs) || path.basename(abs);
       return {
         // Модели нужно однозначно: изображение — это файл, который она открыла сама,
         // а не вставка пользователя; пользователь видит то же превью в окне.
-        text:
-          `Файл ${rel} открыт (${Math.round(data.length / 1024)} КБ${note}). Его изображение передано тебе вместе с этим ` +
-          `результатом — ты его видишь. Пользователь видит ту же картинку в карточке инструмента. ` +
-          `Мелкий текст читай осторожно: если не уверен в цифрах или буквах, так и скажи, не додумывай.`,
+        text: tr(
+          'Файл {file} открыт ({kb} КБ{note}). Его изображение передано тебе вместе с этим результатом — ты его видишь. Пользователь видит ту же картинку в карточке инструмента. Мелкий текст читай осторожно: если не уверен в цифрах или буквах, так и скажи, не додумывай.',
+          { file: rel, kb: Math.round(data.length / 1024), note },
+        ),
         image: { media_type: type, data: data.toString('base64'), path: rel, bytes: data.length },
       };
     },
@@ -550,7 +554,7 @@ function toolSchemas(extra = []) {
 
 async function runTool(name, input, ctx, extra = []) {
   const tool = byName.get(name) || extra.find((t) => t.name === name);
-  if (!tool) throw new Error(`Неизвестный инструмент: ${name}`);
+  if (!tool) throw new Error(tr('Неизвестный инструмент: {name}', { name }));
   return await tool.run(input, ctx);
 }
 

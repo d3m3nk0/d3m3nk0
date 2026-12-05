@@ -12,6 +12,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { loadConfig, saveConfig } = require('../core/config');
+const I18N = require('../i18n/i18n');
+
+const tr = I18N.tr;
 const profiles = require('../core/profiles');
 const { Session } = require('../core/session');
 const { McpManager, describePlugins } = require('../core/mcp');
@@ -26,6 +29,7 @@ if (process.env.D3M3NK0_SCREENSHOT) app.disableHardwareAcceleration();
 
 let win = null;
 let config = loadConfig();
+I18N.setLang(config.language); // язык меню, диалогов и сообщений ядра
 // Настройки, по которым идут запросы: активный профиль провайдера поверх обычных полей.
 const live = () => profiles.effectiveConfig(config);
 let session = new Session();
@@ -120,15 +124,15 @@ async function doBuildAgent({ history = [] } = {}) {
   mcpReport = report;
   for (const r of report) {
     if (!r.ok) {
-      emit({ type: 'info', message: `MCP ${r.server}: ошибка — ${r.error}` });
+      emit({ type: 'info', message: tr('MCP {server}: ошибка — {error}', { server: r.server, error: r.error }) });
       continue;
     }
     const kTokens = Math.ceil(r.tokens / 1000);
     emit({
       type: 'info',
       message:
-        `MCP ${r.server}: ${r.tools} из ${r.total} инструментов (~${kTokens}k токенов)` +
-        (kTokens > 40 ? ' — много, ограничьте набор через "tools" в настройках' : ''),
+        tr('MCP {server}: {tools} из {total} инструментов (~{k}k токенов)', { server: r.server, tools: r.tools, total: r.total, k: kTokens }) +
+        (kTokens > 40 ? ` — ${tr('много, ограничьте набор через "tools" в настройках')}` : ''),
     });
   }
   agent = new Agent({
@@ -299,6 +303,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   delete clean.profiles;
   delete clean.activeProfile;
   config = saveConfig(clean);
+  I18N.setLang(config.language);
   await buildAgent({ history: agent?.history || [] });
   const cur = live();
   return { ok: true, workdir: cur.workdir, model: cur.model, provider: cur.provider };
@@ -320,7 +325,7 @@ ipcMain.handle('profiles:save', (_e, raw) => {
 });
 
 ipcMain.handle('profiles:delete', (_e, id) => {
-  if (id && id === config.activeProfile) return { ok: false, error: 'Это активный профиль — сначала выберите другой' };
+  if (id && id === config.activeProfile) return { ok: false, error: tr('Это активный профиль — сначала выберите другой') };
   config = saveConfig({ profiles: (config.profiles || []).filter((p) => p.id !== id) });
   return { ok: true, ...profilesView() };
 });
@@ -332,16 +337,16 @@ ipcMain.handle('profiles:delete', (_e, id) => {
  * Применяется к следующему запросу без перезапуска: история и MCP остаются.
  */
 ipcMain.handle('profiles:activate', async (_e, id) => {
-  if (agent?.busy) return { ok: false, error: 'Агент сейчас отвечает — смените профиль после ответа', ...profilesView() };
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — смените профиль после ответа'), ...profilesView() };
   let warning = null;
   if (id) {
     const p = profiles.findProfile(config, id);
-    if (!p) return { ok: false, error: 'Профиль не найден', ...profilesView() };
+    if (!p) return { ok: false, error: tr('Профиль не найден'), ...profilesView() };
     const probe = await profiles.probeProfile(p);
     if (!probe.ok) return { ok: false, error: probe.error, ...profilesView() };
     warning = probe.warning || null;
   }
-  if (agent?.busy) return { ok: false, error: 'Агент начал отвечать — смените профиль после ответа', ...profilesView() };
+  if (agent?.busy) return { ok: false, error: tr('Агент начал отвечать — смените профиль после ответа'), ...profilesView() };
   config = saveConfig({ activeProfile: id || null });
   agent?.updateConfig(live());
   const cur = live();
@@ -372,14 +377,14 @@ ipcMain.handle('model:menu', () => {
     template.push(
       { type: 'separator' },
       cur.activeProfileName
-        ? { label: `Профиль «${cur.activeProfileName}» — сменить…`, click: () => (choice = { openSettings: true, tab: 'profiles' }) }
-        : { label: 'Другая модель… (Настройки)', click: () => (choice = { openSettings: true }) },
+        ? { label: tr('Профиль «{name}» — сменить…', { name: cur.activeProfileName }), click: () => (choice = { openSettings: true, tab: 'profiles' }) }
+        : { label: tr('Другая модель… (Настройки)'), click: () => (choice = { openSettings: true }) },
     );
     Menu.buildFromTemplate(template).popup({
       window: win,
       callback: () => {
         if (!choice?.model || choice.model === cur.model) return resolve(choice || {});
-        if (agent?.busy) return resolve({ error: 'Агент сейчас работает. Остановите его и смените модель.' });
+        if (agent?.busy) return resolve({ error: tr('Агент сейчас работает. Остановите его и смените модель.') });
         config = saveConfig({ model: choice.model });
         agent?.setModel(config.model);
         resolve({ model: config.model });
@@ -396,7 +401,7 @@ function providerLabel(cfg) {
   } catch {
     return cfg.provider;
   }
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host)) return 'локальная модель';
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host)) return tr('локальная модель');
   const known = { nvidia: 'NVIDIA', anthropic: 'Anthropic', openrouter: 'OpenRouter', deepseek: 'DeepSeek', openai: 'OpenAI' };
   const hit = Object.keys(known).find((k) => host.includes(k));
   return hit ? known[hit] : host;
@@ -449,7 +454,7 @@ ipcMain.handle('attach:bytes', async (_e, { name, data }) => {
 
 ipcMain.handle('attach:file', async (_e, src) => {
   try {
-    if (typeof src !== 'string' || !path.isAbsolute(src)) throw new Error('нет пути к файлу');
+    if (typeof src !== 'string' || !path.isAbsolute(src)) throw new Error(tr('нет пути к файлу'));
     return { ok: true, ...withThumb(await attachments.attachFile({ workdir: config.workdir, src })) };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -504,10 +509,10 @@ ipcMain.handle('session:rename', (_e, { id, name }) => {
 
 ipcMain.handle('session:menu', async (_e, { id, pinned }) => {
   const choice = await popupMenu([
-    ['Переименовать…', 'rename'],
-    [pinned ? 'Открепить' : 'Закрепить', pinned ? 'unpin' : 'pin'],
+    [tr('Переименовать…'), 'rename'],
+    [tr(pinned ? 'Открепить' : 'Закрепить'), pinned ? 'unpin' : 'pin'],
     ['-'],
-    ['Удалить…', 'delete'],
+    [tr('Удалить…'), 'delete'],
   ]);
   if (!choice) return { action: null };
 
@@ -521,23 +526,23 @@ ipcMain.handle('session:menu', async (_e, { id, pinned }) => {
 
   const isCurrent = id === session.id;
   if (isCurrent && agent?.busy) {
-    return { action: null, error: 'Агент сейчас работает в этой сессии. Остановите его и повторите.' };
+    return { action: null, error: tr('Агент сейчас работает в этой сессии. Остановите его и повторите.') };
   }
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning',
-    buttons: ['Удалить', 'Отмена'],
+    buttons: [tr('Удалить'), tr('Отмена')],
     defaultId: 1,
     cancelId: 1,
-    title: 'Удалить сессию',
-    message: 'Удалить эту сессию?',
-    detail: 'Журнал сессии будет перемещён в Корзину Windows, оттуда его можно восстановить.',
+    title: tr('Удалить сессию'),
+    message: tr('Удалить эту сессию?'),
+    detail: tr('Журнал сессии будет перемещён в Корзину Windows, оттуда его можно восстановить.'),
   });
   if (response !== 0) return { action: null };
 
   try {
     await Session.remove(id, { trash: (file) => shell.trashItem(file) });
   } catch (e) {
-    return { action: null, error: `Не удалось удалить: ${e.message || e}` };
+    return { action: null, error: tr('Не удалось удалить: {error}', { error: e.message || e }) };
   }
   if (isCurrent) {
     session = new Session();
@@ -558,6 +563,9 @@ ipcMain.handle('session:load', async (_e, id) => {
   await buildAgent({ history: loaded.messages });
   return { id, messages: loaded.messages };
 });
+
+// История текущей сессии — чтобы окно перерисовало чат на новом языке.
+ipcMain.handle('agent:history', () => agent?.history || []);
 
 ipcMain.handle('agent:send', async (_e, text) => {
   // Если стартовая сборка ещё идёт, buildAgent() дождётся её, а не начнёт новую.

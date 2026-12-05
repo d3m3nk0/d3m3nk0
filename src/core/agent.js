@@ -21,6 +21,9 @@ const { isAlwaysAllowed, suggestRule, sameRule } = require('./permissions');
 const { isDangerous } = require('./dangerous');
 const { toolSchemas, runTool } = require('./tools');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
+const I18N = require('../i18n/i18n');
+
+const { tr } = I18N;
 
 const MAX_STEPS = 40;
 const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_search', 'view_image', 'read_pdf']);
@@ -62,62 +65,43 @@ function loadProjectRules(workdir) {
   if (!found.length) return '';
   let text = found.map((f) => `## ${f.name}\n\n${f.text}`).join('\n\n');
   if (text.length > RULES_MAX_CHARS) {
-    text = `${text.slice(0, RULES_MAX_CHARS)}\n[…правила обрезаны: длиннее ${RULES_MAX_CHARS} символов]`;
+    text = `${text.slice(0, RULES_MAX_CHARS)}\n${tr('[…правила обрезаны: длиннее {max} символов]', { max: RULES_MAX_CHARS })}`;
   }
   return text;
 }
 
-/** Язык ответов и системного промпта: 'ru' (по умолчанию) или 'en'. */
-const LANGUAGES = ['ru', 'en'];
+/** Язык ответов, системного промпта и интерфейса: 'ru' (по умолчанию), 'en', 'fr'. */
+const LANGUAGES = I18N.LANGS;
 const languageOf = (config) => (LANGUAGES.includes(config?.language) ? config.language : 'ru');
 
-function buildSystemPromptEn(config, rules) {
+function buildSystemPrompt(config) {
+  const lang = languageOf(config);
+  const t = (ru, vars) => I18N.t(lang, ru, vars);
+  const rules = loadProjectRules(config.workdir);
   const lines = [
-    'You are d3m3nk0, a desktop agent for working with code.',
+    t('Ты — d3m3nk0, десктопный агент для работы с кодом.'),
     '',
-    'How to work:',
-    '- Understand the task first, then act. Do not invent file contents: read the files.',
-    '- To change files use edit_file (targeted replacement) or write_file (whole new version).',
-    '- After changes, check the result: run the tests, the build or the script itself with run_command.',
-    '- Keep answers short. The user sees tool output separately.',
-    '- If the task is ambiguous, ask one precise question instead of guessing.',
-    '- Do not run destructive commands unless explicitly asked.',
+    t('Как работать:'),
+    t('- Сначала пойми задачу, потом действуй. Не выдумывай содержимое файлов — читай их.'),
+    t('- Для правок используй edit_file (точечная замена) или write_file (новая версия целиком).'),
+    t('- После изменений проверяй результат: запускай тесты, сборку или сам скрипт через run_command.'),
+    t('- Держи ответы короткими. Пользователь видит вывод инструментов отдельно.'),
+    t('- Если задача неоднозначна — задай один точный вопрос вместо догадок.'),
+    t('- Не выполняй разрушительных команд без явной просьбы.'),
     '',
-    'Environment:',
-    `- OS: ${process.platform} ${process.arch}`,
-    `- Working folder: ${config.workdir}`,
-    `- Model provider: ${config.provider}, model: ${config.model}`,
+    t('Окружение:'),
+    t('- ОС: {os}', { os: `${process.platform} ${process.arch}` }),
+    t('- Рабочая папка: {dir}', { dir: config.workdir }),
+    t('- Провайдер модели: {provider}, модель: {model}', { provider: config.provider, model: config.model }),
   ];
   if (rules) {
-    lines.push('', 'Project rules from the working folder (always follow them):', '', rules);
+    lines.push('', t('Правила проекта из рабочей папки (выполняй их всегда):'), '', rules);
   }
   // Последней строкой: язык выбран в настройках и важнее правил проекта,
-  // которые могут быть написаны по-русски или требовать русский.
-  lines.push('', 'Language: always reply in English, even when the user or the project rules write in another language.');
-  return lines.join('\n');
-}
-
-function buildSystemPrompt(config) {
-  const rules = loadProjectRules(config.workdir);
-  if (languageOf(config) === 'en') return buildSystemPromptEn(config, rules);
-  const lines = [
-    'Ты — d3m3nk0, десктопный агент для работы с кодом.',
-    '',
-    'Как работать:',
-    '- Сначала пойми задачу, потом действуй. Не выдумывай содержимое файлов — читай их.',
-    '- Для правок используй edit_file (точечная замена) или write_file (новая версия целиком).',
-    '- После изменений проверяй результат: запускай тесты, сборку или сам скрипт через run_command.',
-    '- Держи ответы короткими. Пользователь видит вывод инструментов отдельно.',
-    '- Если задача неоднозначна — задай один точный вопрос вместо догадок.',
-    '- Не выполняй разрушительных команд без явной просьбы.',
-    '',
-    'Окружение:',
-    `- ОС: ${process.platform} ${process.arch}`,
-    `- Рабочая папка: ${config.workdir}`,
-    `- Провайдер модели: ${config.provider}, модель: ${config.model}`,
-  ];
-  if (rules) {
-    lines.push('', 'Правила проекта из рабочей папки (выполняй их всегда):', '', rules);
+  // которые могут быть написаны на другом языке или требовать другой.
+  // Для русского строки нет: так было всегда, поведение не меняется.
+  if (lang !== 'ru') {
+    lines.push('', t('Язык: всегда отвечай по-русски, даже если пользователь или правила проекта пишут на другом языке.'));
   }
   return lines.join('\n');
 }
@@ -154,14 +138,14 @@ class LoopGuard {
       if (result && LoopGuard.failed(call, result)) {
         this.errorStreak += 1;
         this.lastError = `${call.name}: ${String(result.content || '').replace(/\s+/g, ' ').slice(0, 160)}`;
-        if (this.errorStreak >= this.maxErrors) return `${this.errorStreak} неудачных вызова подряд (последний — ${this.lastError})`;
+        if (this.errorStreak >= this.maxErrors) return tr('{n} неудачных вызова подряд (последний — {last})', { n: this.errorStreak, last: this.lastError });
       } else if (result) {
         this.errorStreak = 0;
       }
       const key = `${call.name} ${JSON.stringify(call.input || {})}`;
       const n = (this.seen.get(key) || 0) + 1;
       this.seen.set(key, n);
-      if (n >= this.maxRepeats) return `${call.name} вызван ${n} раза с одними и теми же параметрами — похоже, хожу по кругу`;
+      if (n >= this.maxRepeats) return tr('{name} вызван {n} раза с одними и теми же параметрами — похоже, хожу по кругу', { name: call.name, n });
     }
     return null;
   }
@@ -212,7 +196,7 @@ class Agent {
     if (rules.some((r) => sameRule(r, rule))) return;
     this.config = { ...this.config, alwaysAllow: [...rules, rule] };
     this.onConfigChange({ alwaysAllow: this.config.alwaysAllow });
-    this.emit({ type: 'info', message: `Теперь без вопроса: ${label}. Отменить — Настройки → Работа и доступ.` });
+    this.emit({ type: 'info', message: tr('Теперь без вопроса: {label}. Отменить — Настройки → Работа и доступ.', { label }) });
   }
 
   /** Сменить модель на лету: история и MCP остаются, промпт пересобирается. */
@@ -226,7 +210,7 @@ class Agent {
    * Только между запросами — посреди ответа отказ, модель не меняется на ходу.
    */
   updateConfig(next) {
-    if (this.busy) throw new Error('Агент сейчас отвечает — смените профиль после ответа');
+    if (this.busy) throw new Error(tr('Агент сейчас отвечает — смените профиль после ответа'));
     this.config = { ...next };
     this.system = buildSystemPrompt(this.config);
   }
@@ -286,7 +270,7 @@ class Agent {
       this.warnedSmallBudget = true;
       this.emit({
         type: 'info',
-        message: `Бюджет контекста мал: промпт и инструменты (~${base} токенов) не оставляют места истории при ${limit} на запрос. Увеличьте бюджет или выключите лишние плагины.`,
+        message: tr('Бюджет контекста мал: промпт и инструменты (~{base} токенов) не оставляют места истории при {limit} на запрос. Увеличьте бюджет или выключите лишние плагины.', { base, limit }),
       });
     }
 
@@ -307,14 +291,14 @@ class Agent {
     if (dropped) {
       this.messages.unshift({
         role: 'user',
-        blocks: [{ type: 'text', text: `[Ранняя часть разговора сокращена: убрано ${dropped} сообщений из ${before}.]` }],
+        blocks: [{ type: 'text', text: tr('[Ранняя часть разговора сокращена: убрано {dropped} сообщений из {before}.]', { dropped, before }) }],
       });
-      this.emit({ type: 'info', message: `Контекст сокращён: убрано ${dropped} сообщений` });
+      this.emit({ type: 'info', message: tr('Контекст сокращён: убрано {n} сообщений', { n: dropped }) });
     }
   }
 
   async send(text, { signal } = {}) {
-    if (this.busy) throw new Error('Агент уже работает над предыдущим запросом');
+    if (this.busy) throw new Error(tr('Агент уже работает над предыдущим запросом'));
     this.busy = true;
     this.controller = new AbortController();
     const sig = signal || this.controller.signal;
@@ -360,7 +344,7 @@ class Agent {
           },
         });
         if (result.model !== this.config.model) {
-          this.emit({ type: 'info', message: `Ответила запасная модель: ${result.model}` });
+          this.emit({ type: 'info', message: tr('Ответила запасная модель: {model}', { model: result.model }) });
         }
 
         streamed = ''; // ответ получен целиком и сохраняется ниже
@@ -391,9 +375,9 @@ class Agent {
           const approved = answer === true || answer === 'always';
 
           if (!approved) {
-            const denied = { type: 'tool_result', id: call.id, content: 'Пользователь отклонил вызов инструмента.', is_error: true };
+            const denied = { type: 'tool_result', id: call.id, content: tr('Пользователь отклонил вызов инструмента.'), is_error: true };
             results.push(denied);
-            this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: false, output: 'отклонено пользователем' });
+            this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: false, output: tr('отклонено пользователем') });
             continue;
           }
 
@@ -412,7 +396,7 @@ class Agent {
               ? await this.mcp.call(call.name, call.input)
               : await runTool(call.name, call.input || {}, ctx);
           } catch (e) {
-            output = `Ошибка инструмента: ${e.message}`;
+            output = tr('Ошибка инструмента: {error}', { error: e.message });
             isError = true;
           }
           // view_image возвращает { text, image }: картинка едет модели отдельным блоком.
@@ -431,17 +415,17 @@ class Agent {
         // остановиться и спросить пользователя, а не пробовать двадцать вариантов.
         const stop = guard.check(toolUses, results);
         if (stop) {
-          const note = { role: 'assistant', blocks: [{ type: 'text', text: `[Остановлено защитой от метаний: ${stop}]` }] };
+          const note = { role: 'assistant', blocks: [{ type: 'text', text: tr('[Остановлено защитой от метаний: {reason}]', { reason: stop }) }] };
           this.messages.push(note);
           this.session?.append({ kind: 'message', message: note });
-          this.emit({ type: 'guard_stop', message: `Остановился: ${stop}. Подскажите, что делать дальше.` });
+          this.emit({ type: 'guard_stop', message: tr('Остановился: {reason}. Подскажите, что делать дальше.', { reason: stop }) });
           break;
         }
       }
     } catch (e) {
       const aborted = e.name === 'AbortError';
-      if (streamed) this.savePartial(streamed, aborted ? 'прервано пользователем' : `прервано: ${e.message || e}`);
-      if (aborted) this.emit({ type: 'info', message: 'Остановлено пользователем' });
+      if (streamed) this.savePartial(streamed, aborted ? tr('прервано пользователем') : tr('прервано: {error}', { error: e.message || e }));
+      if (aborted) this.emit({ type: 'info', message: tr('Остановлено пользователем') });
       else this.emit({ type: 'error', message: String(e.message || e) });
     } finally {
       this.busy = false;

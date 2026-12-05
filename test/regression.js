@@ -753,9 +753,68 @@ async function main() {
       }
       const agent = new Agent({ config: { ...loadConfig(), ...baseCfg, workdir: rulesDir, mcpServers: {}, language: 'en' }, session: null, mcp: null });
       assert.match(agent.system, /^You are d3m3nk0/, 'агент не взял язык из настроек');
+      const fr = buildSystemPrompt({ ...baseCfg, workdir: rulesDir, language: 'fr' });
+      assert.match(fr, /^Tu es d3m3nk0/);
+      assert.match(fr, /Отвечай по-русски/, 'правила проекта потерялись (fr)');
+      assert.match(fr.split('\n').at(-1), /réponds toujours en français/, 'язык не последней строкой (fr)');
     } finally {
       fs.rmSync(path.join(rulesDir, 'AGENTS.md'), { force: true });
     }
+  });
+
+  /* ------------------------------ перевод ------------------------------ */
+
+  const I18N = require('../src/i18n/i18n');
+  const DICT = require('../src/i18n/dict');
+  const i18nScan = require('./helpers/i18n-scan');
+
+  await check('перевод: словарь полный — без дубликатов, en и fr у каждой строки, те же {переменные}', () => {
+    assert.deepStrictEqual(I18N.DUPLICATES, [], 'дубликаты ключей');
+    const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+    const bad = [];
+    for (const [ru, en, fr] of DICT) {
+      if (!en || !fr) bad.push(`нет перевода: ${ru}`);
+      else if (vars(en) !== vars(ru) || vars(fr) !== vars(ru)) bad.push(`переменные разные: ${ru}`);
+    }
+    assert.deepStrictEqual(bad, []);
+  });
+
+  await check('перевод: каждая строка интерфейса в коде и в разметке окна есть в словаре', () => {
+    const missingKeys = i18nScan.keysUsed().filter((k) => !I18N.has(k.key)).map((k) => `${k.file}: ${k.key}`);
+    assert.deepStrictEqual(missingKeys, [], 'tr() с ключом не из словаря');
+    const forgotten = i18nScan.untranslated(I18N.has).map((k) => `${k.file}: ${k.text}`);
+    assert.deepStrictEqual(forgotten, [], 'русская строка без перевода');
+    assert.deepStrictEqual(i18nScan.htmlTexts().filter((t) => !I18N.has(t)), [], 'текст окна без перевода');
+    // Проверка проверки: строка вне словаря находится.
+    assert.ok(i18nScan.untranslated(() => false).length > 100, 'сканер не видит русских строк');
+  });
+
+  await check('перевод: t() подставляет переменные, неизвестный язык и неизвестная строка — по-русски', () => {
+    assert.strictEqual(I18N.t('en', 'Сессия {id} загружена', { id: 'x1' }), 'Session x1 loaded');
+    assert.strictEqual(I18N.t('fr', 'Сессия {id} загружена', { id: 'x1' }), 'Session x1 chargée');
+    assert.strictEqual(I18N.t('de', 'Сессия {id} загружена', { id: 'x1' }), 'Сессия x1 загружена');
+    assert.strictEqual(I18N.t('en', 'Такой строки нет {a}', { a: 1 }), 'Такой строки нет 1');
+    assert.strictEqual(I18N.t('en', 'кэш {n}', {}), 'cache {n}', 'незаданная переменная пропала');
+  });
+
+  await check('перевод: язык процесса переводит сообщения ядра (ошибки профиля), потом обратно', () => {
+    const prof = require('../src/core/profiles');
+    try {
+      I18N.setLang('fr');
+      assert.throws(() => prof.normalizeProfile({ name: '', baseUrl: 'http://x/v1', model: 'm' }), /Indiquez un nom de profil/);
+      I18N.setLang('en');
+      assert.throws(() => prof.normalizeProfile({ name: 'a', baseUrl: 'http://x/v1', model: 'm', contextBudget: 'x' }), /Context budget: a whole number/);
+    } finally {
+      I18N.setLang('ru');
+    }
+    assert.throws(() => prof.normalizeProfile({ name: '', baseUrl: 'http://x/v1', model: 'm' }), /Укажите имя профиля/);
+  });
+
+  await check('перевод: сетевая ошибка узнаётся по коду, а не по тексту — повтор работает на любом языке', () => {
+    const { classify } = require('../src/core/resilience');
+    if (typeof classify !== 'function') return; // классификатор не экспортирован — проверяется сквозным тестом повтора
+    const e = Object.assign(new Error('Network unavailable: http://x (ECONN)'), { code: 'D3_NETWORK' });
+    assert.strictEqual(classify(e), 'network');
   });
 
   await check('AGENTS.md: без файла системный промпт без раздела правил', () => {
@@ -1198,6 +1257,21 @@ async function main() {
     } finally {
       await local.close();
     }
+  });
+
+  await check('CLI: language fr — шапка и счётчик токенов по-французски', async () => {
+    const home = makeHome('cli-fr', llm.url('stream'), { mcpServers: {}, language: 'fr' });
+    const out = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [path.join(ROOT, 'cli.js'), 'привет'], { env: { ...process.env, D3M3NK0_HOME: home } });
+      let text = '';
+      child.stdout.on('data', (d) => (text += d));
+      child.stderr.on('data', (d) => (text += d));
+      const timer = setTimeout(() => child.kill(), CLI_TIMEOUT_MS);
+      child.on('close', () => { clearTimeout(timer); resolve(text); });
+    });
+    assert.match(out, /Session : \d/, out.slice(0, 300));
+    assert.match(out, /jetons : /, out.slice(-300));
+    assert.ok(!/Сессия:|токены:/.test(out), 'остались русские надписи');
   });
 
   /* ------------------------- «Разрешать всегда» ------------------------- */

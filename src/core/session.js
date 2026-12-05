@@ -1,4 +1,5 @@
 'use strict';
+const { tr } = require('../i18n/i18n');
 
 /**
  * Сессии: append-only журнал в ~/.d3m3nk0/sessions/<id>.jsonl.
@@ -58,7 +59,7 @@ function cleanManualName(raw) {
     .trim()
     .slice(0, MANUAL_NAME_MAX)
     .trim();
-  if (!name) throw new Error('Имя сессии не может быть пустым');
+  if (!name) throw new Error(tr('Имя сессии не может быть пустым'));
   return name;
 }
 
@@ -93,7 +94,7 @@ const PINNED_FILE = path.join(SESSIONS_DIR, 'pinned.json');
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 
 function checkId(id) {
-  if (typeof id !== 'string' || !ID_RE.test(id)) throw new Error(`Недопустимый id сессии: ${id}`);
+  if (typeof id !== 'string' || !ID_RE.test(id)) throw new Error(tr('Недопустимый id сессии: {id}', { id }));
   return id;
 }
 
@@ -180,7 +181,7 @@ class Session {
    */
   static rename(id, rawName) {
     const file = Session.fileOf(id);
-    if (!fs.existsSync(file)) throw new Error(`Сессия не найдена: ${id}`);
+    if (!fs.existsSync(file)) throw new Error(tr('Сессия не найдена: {id}', { id }));
     const name = cleanManualName(rawName);
     fs.appendFileSync(file, JSON.stringify({ ts: Date.now(), entry: { kind: 'meta', meta: { name, source: 'manual' } } }) + '\n', 'utf8');
     return name;

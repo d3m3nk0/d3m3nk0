@@ -1,4 +1,5 @@
 'use strict';
+const { tr } = require('../i18n/i18n');
 
 /**
  * Профили провайдеров (Пункт 11): несколько готовых подключений — например,
@@ -37,10 +38,10 @@ function checkBaseUrl(raw) {
   try {
     u = new URL(s);
   } catch {
-    throw new Error(`Неверный адрес сервера: «${s || 'пусто'}». Пример: http://localhost:11434/v1`);
+    throw new Error(tr('Неверный адрес сервера: «{url}». Пример: http://localhost:11434/v1', { url: s || tr('пусто') }));
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-    throw new Error(`Адрес сервера должен начинаться с http:// или https:// — сейчас «${s}»`);
+    throw new Error(tr('Адрес сервера должен начинаться с http:// или https:// — сейчас «{url}»', { url: s }));
   }
   return s.replace(/\/+$/, '');
 }
@@ -51,12 +52,12 @@ function checkBaseUrl(raw) {
  */
 function normalizeProfile(raw, existing = null) {
   const name = String(raw?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
-  if (!name) throw new Error('Укажите имя профиля');
+  if (!name) throw new Error(tr('Укажите имя профиля'));
   const provider = String(raw?.provider || 'openai');
-  if (!PROVIDERS.has(provider)) throw new Error(`Неизвестный тип провайдера: ${provider}`);
+  if (!PROVIDERS.has(provider)) throw new Error(tr('Неизвестный тип провайдера: {provider}', { provider }));
   const baseUrl = checkBaseUrl(raw?.baseUrl);
   const model = String(raw?.model ?? '').trim();
-  if (!model) throw new Error('Укажите модель (так, как её называет сервер)');
+  if (!model) throw new Error(tr('Укажите модель (так, как её называет сервер)'));
   const apiKey = String(raw?.apiKey ?? '').trim();
   const { contextBudget, maxResponseTokens } = parseLimits(raw);
   return { id: existing?.id || raw?.id || newId(), name, provider, baseUrl, model, apiKey, contextBudget, maxResponseTokens };
@@ -72,7 +73,7 @@ const RESPONSE_MIN = 256;
 function intOrNull(v, label) {
   if (v === undefined || v === null || String(v).trim() === '') return null;
   const n = Number(String(v).replace(/[\s_]/g, ''));
-  if (!Number.isInteger(n)) throw new Error(`${label}: нужно целое число токенов`);
+  if (!Number.isInteger(n)) throw new Error(tr('{label}: нужно целое число токенов', { label: tr(label) }));
   return n;
 }
 
@@ -80,13 +81,13 @@ function parseLimits(raw) {
   const contextBudget = intOrNull(raw?.contextBudget, 'Бюджет контекста');
   const maxResponseTokens = intOrNull(raw?.maxResponseTokens, 'Длина ответа');
   if (contextBudget != null && (contextBudget < BUDGET_MIN || contextBudget > BUDGET_MAX)) {
-    throw new Error(`Бюджет контекста: от ${BUDGET_MIN} до ${BUDGET_MAX} токенов`);
+    throw new Error(tr('Бюджет контекста: от {min} до {max} токенов', { min: BUDGET_MIN, max: BUDGET_MAX }));
   }
   if (maxResponseTokens != null && maxResponseTokens < RESPONSE_MIN) {
-    throw new Error(`Длина ответа: не меньше ${RESPONSE_MIN} токенов`);
+    throw new Error(tr('Длина ответа: не меньше {min} токенов', { min: RESPONSE_MIN }));
   }
   if (contextBudget != null && maxResponseTokens != null && maxResponseTokens > contextBudget / 2) {
-    throw new Error('Длина ответа больше половины бюджета контекста — на сам запрос почти не останется места');
+    throw new Error(tr('Длина ответа больше половины бюджета контекста — на сам запрос почти не останется места'));
   }
   return { contextBudget, maxResponseTokens };
 }
@@ -148,21 +149,21 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
   try {
     res = await fetch(url, { headers, signal: ctl.signal });
   } catch (e) {
-    if (ctl.signal.aborted) return { ok: false, error: `Сервер ${profile.baseUrl} не ответил за ${Math.round(timeoutMs / 1000)} с` };
+    if (ctl.signal.aborted) return { ok: false, error: tr('Сервер {url} не ответил за {sec} с', { url: profile.baseUrl, sec: Math.round(timeoutMs / 1000) }) };
     const detail = e.cause?.code || e.cause?.message || e.message;
     const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(profile.baseUrl);
     return {
       ok: false,
-      error: `Сервер не отвечает: ${profile.baseUrl} (${detail})${local ? ' — программа модели на этом компьютере запущена?' : ''}`,
+      error: tr('Сервер не отвечает: {url} ({detail})', { url: profile.baseUrl, detail }) + (local ? ` — ${tr('программа модели на этом компьютере запущена?')}` : ''),
     };
   } finally {
     clearTimeout(timer);
   }
-  if (res.status === 401 || res.status === 403) return { ok: false, error: `Сервер отклонил ключ (${res.status}) — проверьте ключ в профиле` };
+  if (res.status === 401 || res.status === 403) return { ok: false, error: tr('Сервер отклонил ключ ({status}) — проверьте ключ в профиле', { status: res.status }) };
   if (res.status === 404 || res.status === 405) {
-    return { ok: true, warning: 'Сервер не отдаёт список моделей — название модели не проверено' };
+    return { ok: true, warning: tr('Сервер не отдаёт список моделей — название модели не проверено') };
   }
-  if (!res.ok) return { ok: false, error: `Сервер ответил ${res.status} на проверку: ${(await res.text()).slice(0, 200)}` };
+  if (!res.ok) return { ok: false, error: tr('Сервер ответил {status} на проверку: {text}', { status: res.status, text: (await res.text()).slice(0, 200) }) };
   let ids = [];
   try {
     const data = await res.json();
@@ -170,11 +171,11 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
       .map((m) => m?.id || m?.name)
       .filter((x) => typeof x === 'string');
   } catch {
-    return { ok: true, warning: 'Сервер ответил, но список моделей не разобран — название модели не проверено' };
+    return { ok: true, warning: tr('Сервер ответил, но список моделей не разобран — название модели не проверено') };
   }
   if (ids.length && !ids.includes(profile.model)) {
-    const shown = ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` и ещё ${ids.length - 10}` : '');
-    return { ok: false, error: `Модель «${profile.model}» не найдена на сервере. Есть: ${shown}` };
+    const shown = ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` ${tr('и ещё {n}', { n: ids.length - 10 })}` : '');
+    return { ok: false, error: tr('Модель «{model}» не найдена на сервере. Есть: {shown}', { model: profile.model, shown }) };
   }
   return { ok: true, models: ids.length };
 }

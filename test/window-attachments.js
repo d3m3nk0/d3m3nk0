@@ -551,6 +551,46 @@ async function main() {
       }
     });
 
+    await check('язык: RU → FR → EN → RU в шапке — кнопки, подсказки, меню, история и config.json', async () => {
+      const ui = () =>
+        evaluate(`({
+          send: document.getElementById('send').textContent,
+          placeholder: document.getElementById('input').placeholder,
+          newSession: document.getElementById('new-session').textContent,
+          settingsTab: document.querySelector('[data-tab="work"]').textContent,
+          lang: document.documentElement.lang,
+          bubbles: [...document.querySelectorAll('#transcript .msg.info')].map((n) => n.textContent),
+        })`);
+      const pick = async (lang) => {
+        await evaluate(`(async () => {
+          const s = document.getElementById('lang-switch');
+          s.value = '${lang}';
+          await s.onchange();
+        })()`);
+        return ui();
+      };
+      const fr = await pick('fr');
+      assert.deepStrictEqual([fr.send, fr.newSession, fr.settingsTab, fr.lang], ['Envoyer', '+ Nouvelle session', 'Travail et accès', 'fr']);
+      assert.match(fr.placeholder, /^Décrivez la tâche/);
+      assert.ok(fr.bubbles.includes('Langue : Français'), fr.bubbles.join(' | '));
+      assert.strictEqual(JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8')).language, 'fr', 'язык не сохранён');
+      // Все разделы настроек (и скрытые) — без русского текста, кроме названия языка «Русский»
+      // и данных пользователя: имена профилей из проверки выше («Локальная модель», «Не запущен»).
+      const leftovers = await evaluate(`(async () => {
+        await openSettings('appearance');
+        const d = document.getElementById('settings');
+        const texts = [d.textContent, ...[...d.querySelectorAll('[placeholder],[title],[aria-label]')]
+          .flatMap((n) => ['placeholder', 'title', 'aria-label'].map((a) => n.getAttribute(a) || ''))];
+        d.close();
+        return texts.join('\\n').replace(/Русский|[ЛН]?(Локальная модель|Не запущен)/g, '').match(/[А-Яа-яЁё][^\\n]{0,40}/g) || [];
+      })()`);
+      assert.deepStrictEqual(leftovers, [], 'русский текст в настройках на французском: ' + JSON.stringify(leftovers));
+      const en = await pick('en');
+      assert.deepStrictEqual([en.send, en.newSession, en.settingsTab], ['Send', '+ New session', 'Work and access']);
+      const ru = await pick('ru');
+      assert.deepStrictEqual([ru.send, ru.newSession, ru.settingsTab, ru.lang], ['Отправить', '+ Новая сессия', 'Работа и доступ', 'ru']);
+    });
+
     await check('в консоли окна нет ошибок (CSP, обработчики)', async () => {
       const errors = cdp.events
         .filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'))

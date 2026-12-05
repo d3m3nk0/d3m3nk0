@@ -8,8 +8,18 @@
 
 ![Интерфейс d3m3nk0](docs/screenshot.png)
 
+**Interface in English, French and Russian:** switch with `RU / EN / FR` in the top-right corner
+of the window. The agent then replies in the same language.
+**Interface en anglais, français et russe :** sélecteur `RU / EN / FR` en haut à droite de la
+fenêtre ; l’agent répond dans la même langue.
+
 ## Что уже работает
 
+- **Три языка: русский, английский, французский** (`src/i18n/`). Переключатель
+  `RU / EN / FR` в шапке окна или «Настройки → Работа и доступ». Меняется весь
+  интерфейс (окно, меню, диалоги, CLI, сообщения об ошибках), системный промпт и
+  язык ответов модели. Сохраняется в `config.json` (`language`). Словарь —
+  `src/i18n/dict.js`, тест проверяет, что у каждой строки есть оба перевода.
 - Два провайдера: **Anthropic** (`/v1/messages`) и любой **OpenAI-совместимый**
   endpoint (OpenRouter, DeepSeek, LM Studio, Ollama).
 - Устойчивость (`src/core/resilience.js`): модель молчит дольше 60 с (настройка) или
@@ -386,6 +396,7 @@ src/core/session.js     журнал сессий
 src/main/main.js        Electron main: окно, IPC
 src/main/preload.js     мост в рендерер
 src/renderer/           интерфейс
+src/i18n/               перевод ru/en/fr: словарь (dict.js) и tr() для окна, CLI и ядра
 scripts/launch.js       запуск окна и CLI с системными сертификатами
 scripts/session-tokens.js        замер токенов сессии
 scripts/clean-test-sessions.js   чистка тестовых сессий

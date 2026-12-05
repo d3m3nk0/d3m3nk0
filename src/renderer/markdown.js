@@ -391,18 +391,18 @@ function buildBlocks(blocks, parent, hooks) {
       const head = document.createElement('div');
       head.className = 'code-head';
       const lang = document.createElement('span');
-      lang.textContent = b.lang || 'код';
+      lang.textContent = b.lang || window.I18N.tr('код');
       const copy = document.createElement('button');
       copy.className = 'ghost copy';
-      copy.textContent = 'Копировать';
+      copy.textContent = window.I18N.tr('Копировать');
       copy.onclick = async () => {
         try {
           await navigator.clipboard.writeText(b.text);
-          copy.textContent = 'Скопировано';
+          copy.textContent = window.I18N.tr('Скопировано');
         } catch {
-          copy.textContent = 'Не вышло';
+          copy.textContent = window.I18N.tr('Не вышло');
         }
-        setTimeout(() => (copy.textContent = 'Копировать'), 1500);
+        setTimeout(() => (copy.textContent = window.I18N.tr('Копировать')), 1500);
       };
       head.append(lang, copy);
       const pre = document.createElement('pre');

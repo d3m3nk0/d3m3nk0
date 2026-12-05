@@ -1,4 +1,5 @@
 'use strict';
+const { tr } = require('../i18n/i18n');
 
 /**
  * Устойчивость запросов к модели: ограничение ожидания, повтор и запасные модели.
@@ -36,6 +37,8 @@ function classify(err) {
   const msg = String(err?.message || err);
   if (/API 429\b/.test(msg) || /rate.?limit|too many requests/i.test(msg)) return 'busy';
   if (/API 5\d\d\b/.test(msg)) return 'server';
+  // Свои сетевые ошибки помечены кодом: их текст переводится и по нему не узнать.
+  if (err?.code === 'D3_NETWORK') return 'network';
   if (/Сеть недоступна|соединение оборвано|ECONNRESET|ETIMEDOUT|ECONNREFUSED|fetch failed|socket hang up/i.test(msg)) return 'network';
   return null;
 }
@@ -64,7 +67,7 @@ function sleep(ms, signal) {
 }
 
 function abortError() {
-  const e = new Error('Прервано пользователем');
+  const e = new Error(tr('Прервано пользователем'));
   e.name = 'AbortError';
   return e;
 }
@@ -133,16 +136,16 @@ async function runWithRetry({ runTurn, opts, config, signal, onInfo = () => {} }
       } catch (e) {
         if (signal?.aborted) throw e.name === 'AbortError' ? e : abortError(); // «Стоп»
         const kind = timedOut ? 'timeout' : classify(e);
-        const err = timedOut ? new Error(`модель ${model} молчала дольше ${Math.round(waitedMs / 1000)} с`) : e;
+        const err = timedOut ? new Error(tr('модель {model} молчала дольше {sec} с', { model, sec: Math.round(waitedMs / 1000) })) : e;
         lastErr = err;
         if (!kind || shown) throw err;
         if (attempt === 0 && kind !== 'timeout') {
-          onInfo(`${model}: ${LABEL[kind]} — повтор через ${Math.round(delay / 100) / 10} с`);
+          onInfo(tr('{model}: {label} — повтор через {sec} с', { model, label: tr(LABEL[kind]), sec: Math.round(delay / 100) / 10 }));
           await sleep(delay, signal);
           continue;
         }
         const next = models[mi + 1];
-        if (next) onInfo(`${model}: ${LABEL[kind]} — переключаюсь на ${next}`);
+        if (next) onInfo(tr('{model}: {label} — переключаюсь на {next}', { model, label: tr(LABEL[kind]), next }));
         break;
       } finally {
         clearTimeout(timer);
@@ -151,7 +154,7 @@ async function runWithRetry({ runTurn, opts, config, signal, onInfo = () => {} }
     }
   }
   const tried = models.join(', ');
-  throw new Error(`Ни одна модель не ответила (${tried}). Последняя ошибка: ${lastErr?.message || 'нет'}`);
+  throw new Error(tr('Ни одна модель не ответила ({tried}). Последняя ошибка: {error}', { tried, error: lastErr?.message || tr('нет') }));
 }
 
 module.exports = { runWithRetry, fallbackModels, classify, NVIDIA_FAST_MODELS, DEFAULT_RESPONSE_MS };
