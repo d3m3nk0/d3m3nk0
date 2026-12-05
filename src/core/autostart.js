@@ -22,8 +22,12 @@ const START_TIMEOUT_MS = 300000; // большая модель читается
 const POLL_MS = 2000;
 const QUICK_PROBE_MS = 3000;
 
-/** Запустить файл сервера в отдельном свёрнутом окне, не дожидаясь его. */
-function launchServer(file) {
+/**
+ * Запустить файл сервера в отдельном свёрнутом окне, не дожидаясь его.
+ * onError(e) — запуск не удался (нет прав, не исполняемый файл): ждать
+ * ответа сервера тогда бессмысленно.
+ */
+function launchServer(file, onError = () => {}) {
   const cwd = path.dirname(file);
   let child;
   if (process.platform === 'win32') {
@@ -38,7 +42,7 @@ function launchServer(file) {
   } else {
     child = spawn(file, [], { cwd, detached: true, stdio: 'ignore' });
   }
-  child.on('error', () => {}); // ошибку покажет ожидание: сервер так и не ответит
+  child.on('error', (e) => onError(e));
   child.unref();
 }
 
@@ -70,14 +74,19 @@ async function ensureServer(profile, opts = {}) {
     if (!fs.existsSync(file)) return { ok: false, error: tr('Файл запуска сервера не найден: {file}', { file }) };
     onStatus(tr('Запускаю сервер модели: {file}', { file: path.basename(file) }));
     const t0 = Date.now();
+    let spawnError = null;
     try {
-      launch(file);
+      launch(file, (e) => {
+        spawnError = e;
+      });
     } catch (e) {
       return { ok: false, error: tr('Не удалось запустить сервер модели: {error}', { error: e.message }) };
     }
     let last = first;
     while (Date.now() - t0 < timeoutMs) {
       await sleep(pollMs);
+      // Процесс не запустился — не ждём пять минут ответа, которого не будет.
+      if (spawnError) return { ok: false, error: tr('Не удалось запустить сервер модели: {error}', { error: spawnError.message }) };
       last = await probe(profile, { timeoutMs: probeTimeoutMs });
       if (last.ok) {
         onStatus(tr('Сервер модели готов за {sec} с', { sec: Math.round((Date.now() - t0) / 1000) }));
