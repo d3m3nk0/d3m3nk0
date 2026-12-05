@@ -59,13 +59,23 @@ async function saveBytes({ workdir, name, data }) {
   return describe(workdir, abs, buf.length);
 }
 
+/**
+ * Путь относительно рабочей папки остаётся внутри неё: не «..» и не «../…».
+ * Проверяем первый сегмент, а не начало строки: папка «..data» — внутри.
+ */
+function isInside(rel) {
+  if (path.isAbsolute(rel)) return false;
+  const first = rel.split(/[\\/]/)[0];
+  return first !== '..';
+}
+
 /** Перетащенный файл: из рабочей папки — как есть, снаружи — копия во «Вложения». */
 async function attachFile({ workdir, src }) {
   const st = await fsp.stat(src);
   if (!st.isFile()) throw new Error(tr('Это не файл: {name}', { name: path.basename(src) }));
   if (st.size > MAX_BYTES) throw new Error(tr('Файл больше {mb} МБ: {name}', { mb: MAX_BYTES / 1048576, name: path.basename(src) }));
   const rel = path.relative(workdir, src);
-  if (!rel.startsWith('..') && !path.isAbsolute(rel)) return describe(workdir, path.resolve(src), st.size);
+  if (isInside(rel)) return describe(workdir, path.resolve(src), st.size);
   const dir = path.join(workdir, DIR);
   await fsp.mkdir(dir, { recursive: true });
   const abs = uniquePath(dir, safeName(path.basename(src)));
@@ -91,4 +101,4 @@ function attachmentNote(list) {
   return `\n\n${tr('Вложения:')}\n${list.map((a) => `- ${a.rel} (${noteFor(a.kind)})`).join('\n')}`;
 }
 
-module.exports = { saveBytes, attachFile, attachmentNote, noteFor, kindOf, safeName, DIR, MAX_BYTES };
+module.exports = { saveBytes, attachFile, isInside, attachmentNote, noteFor, kindOf, safeName, DIR, MAX_BYTES };

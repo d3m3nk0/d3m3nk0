@@ -124,11 +124,51 @@ function cropPlan(region, { width, height }) {
   };
 }
 
+/** Лежит ли target внутри dir (или совпадает с ней). */
+function isWithin(dir, target) {
+  const rel = path.relative(dir, target);
+  return rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel));
+}
+
+/**
+ * Настоящий путь с раскрытыми ссылками (symlink, junction в Windows).
+ * Файла может ещё не быть (write_file): раскрываем ближайшую существующую
+ * папку-предка и дописываем остаток пути.
+ */
+function realPath(abs) {
+  let head = abs;
+  const tail = [];
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(head), ...tail);
+    } catch {
+      const up = path.dirname(head);
+      if (up === head) return abs;
+      tail.unshift(path.basename(head));
+      head = up;
+    }
+  }
+}
+
+/**
+ * Папки с ключами и журналами: .d3m3nk0 рабочей папки, config.json и sessions
+ * в D3M3NK0_HOME. Встроенные инструменты в них не ходят ни в каком режиме —
+ * агенту незачем читать собственные ключи, а прочитанное уходит модели.
+ */
+function secretReason(abs, ctx) {
+  const { CONFIG_FILE, SESSIONS_DIR } = require('./config');
+  const secrets = [path.join(ctx.workdir, '.d3m3nk0'), CONFIG_FILE, SESSIONS_DIR];
+  const real = realPath(abs);
+  const hit = secrets.some((s) => isWithin(s, abs) || isWithin(realPath(s), real));
+  return hit ? tr('Доступ закрыт: здесь настройки d3m3nk0 с ключами или журналы сессий ({path})', { path: abs }) : null;
+}
+
 function resolvePath(input, ctx) {
   const raw = input && input.path ? input.path : '.';
   const abs = path.isAbsolute(raw) ? path.normalize(raw) : path.resolve(ctx.workdir, raw);
-  const rel = path.relative(ctx.workdir, abs);
-  const outside = rel.startsWith('..') || path.isAbsolute(rel);
+  // Сравниваем и как написано, и с раскрытыми ссылками: ссылка внутри рабочей
+  // папки на чужую папку (ln -s, mklink /J) не должна выводить наружу.
+  const outside = !isWithin(ctx.workdir, abs) || !isWithin(realPath(ctx.workdir), realPath(abs));
   if (outside && !ctx.allowOutside) {
     throw new Error(
       tr('Путь вне рабочей папки: {path}. Рабочая папка: {workdir}. Разрешите доступ вне неё в настройках, если это действительно нужно.', {
@@ -136,10 +176,13 @@ function resolvePath(input, ctx) {
       })
     );
   }
+  const secret = secretReason(abs, ctx);
+  if (secret) throw new Error(secret);
   return abs;
 }
 
-async function* walk(dir, depth = 0, maxDepth = 8) {
+// skip(full) → true: элемент не показывать и в папку не заходить (папки с ключами).
+async function* walk(dir, depth = 0, maxDepth = 8, skip = null) {
   if (depth > maxDepth) return;
   let entries;
   try {
@@ -149,10 +192,11 @@ async function* walk(dir, depth = 0, maxDepth = 8) {
   }
   for (const e of entries) {
     const full = path.join(dir, e.name);
+    if (skip && skip(full)) continue;
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name)) continue;
       yield { type: 'dir', path: full, name: e.name };
-      yield* walk(full, depth + 1, maxDepth);
+      yield* walk(full, depth + 1, maxDepth, skip);
     } else if (e.isFile()) {
       yield { type: 'file', path: full, name: e.name };
     }
@@ -187,6 +231,36 @@ function toGlobRegex(pattern) {
     }
   }
   return new RegExp(out + '$', 'i');
+}
+
+/**
+ * Завершить команду вместе с её потомками. Windows: taskkill /T убивает дерево
+ * (child.kill() гасит только cmd.exe). POSIX: сигнал всей группе процессов —
+ * run_command запускает оболочку с detached, она лидер своей группы.
+ */
+// Команды, которые ещё идут: на POSIX они в своей группе процессов и не
+// получат сигнал вместе с d3m3nk0 — при выходе гасим их сами.
+const running = new Set();
+process.once('exit', () => {
+  if (process.platform === 'win32') return; // там группа не отделялась: дерево гаснет с окном консоли
+  for (const child of running) killTree(child);
+});
+
+function killTree(child) {
+  if (!child.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill());
+    } else {
+      process.kill(-child.pid, 'SIGKILL');
+    }
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // уже завершился
+    }
+  }
 }
 
 const tools = [
@@ -286,7 +360,7 @@ const tools = [
       const out = [];
       const base = path.relative(ctx.workdir, root) || '.';
       out.push(base + '/');
-      for await (const item of walk(root, 0, depth)) {
+      for await (const item of walk(root, 0, depth, (full) => !!secretReason(full, ctx))) {
         const rel = path.relative(root, item.path);
         const level = rel.split(path.sep).length;
         if (level > depth) continue;
@@ -310,7 +384,7 @@ const tools = [
       const root = resolvePath(input, ctx);
       const re = toGlobRegex(input.pattern);
       const hits = [];
-      for await (const item of walk(root)) {
+      for await (const item of walk(root, 0, 8, (full) => !!secretReason(full, ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (re.test(rel) || re.test(item.name)) hits.push(rel);
@@ -339,7 +413,7 @@ const tools = [
       const include = input.include ? toGlobRegex(input.include) : null;
       const max = Math.min(input.max_results || 100, 500);
       const out = [];
-      for await (const item of walk(root)) {
+      for await (const item of walk(root, 0, 8, (full) => !!secretReason(full, ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (include && !(include.test(rel) || include.test(item.name))) continue;
@@ -380,6 +454,7 @@ const tools = [
     async run(input, ctx) {
       const cwd = input.cwd ? resolvePath({ path: input.cwd }, ctx) : ctx.workdir;
       const timeout = Math.min(input.timeout_ms || 60000, 600000);
+      if (ctx.signal?.aborted) return tr('Команда не запущена: прервано пользователем');
       return await new Promise((resolve) => {
         const isWin = process.platform === 'win32';
         const child = spawn(input.command, {
@@ -387,14 +462,48 @@ const tools = [
           shell: isWin ? true : '/bin/sh',
           windowsHide: true,
           env: process.env,
+          // Своя группа процессов (POSIX): по таймауту и «Стопу» гасим всю
+          // группу, а не только оболочку — иначе `sleep 60; …` живёт дальше,
+          // держит stdout открытым, и 'close' не приходит до его конца.
+          detached: !isWin,
         });
+        running.add(child);
         let stdout = '';
         let stderr = '';
         let killed = false;
+        let aborted = false;
+        let done = false;
+        const finish = (text) => {
+          if (done) return;
+          done = true;
+          running.delete(child);
+          clearTimeout(timer);
+          clearTimeout(grace);
+          ctx.signal?.removeEventListener('abort', onAbort);
+          resolve(text);
+        };
+        const report = (code) => {
+          const why = killed ? ` ${tr('(таймаут)')}` : aborted ? ` ${tr('(прервано пользователем)')}` : '';
+          const parts = [`exit code: ${code}${why}`];
+          if (stdout.trim()) parts.push(`stdout:\n${truncate(stdout.trim())}`);
+          if (stderr.trim()) parts.push(`stderr:\n${truncate(stderr.trim())}`);
+          return parts.join('\n');
+        };
+        let grace = null;
+        const stop = () => {
+          killTree(child);
+          // Потомок мог уйти из группы и держать трубы: не ждём его вечно.
+          grace = setTimeout(() => finish(report(null)), 2000);
+        };
         const timer = setTimeout(() => {
           killed = true;
-          child.kill();
+          stop();
         }, timeout);
+        const onAbort = () => {
+          aborted = true;
+          stop();
+        };
+        ctx.signal?.addEventListener('abort', onAbort, { once: true });
         child.stdout.on('data', (d) => {
           if (stdout.length < MAX_OUTPUT * 2) stdout += d.toString();
         });
@@ -402,16 +511,9 @@ const tools = [
           if (stderr.length < MAX_OUTPUT * 2) stderr += d.toString();
         });
         child.on('error', (e) => {
-          clearTimeout(timer);
-          resolve(tr('Не удалось запустить команду: {error}', { error: e.message }));
+          finish(tr('Не удалось запустить команду: {error}', { error: e.message }));
         });
-        child.on('close', (code) => {
-          clearTimeout(timer);
-          const parts = [`exit code: ${code}${killed ? ` ${tr('(таймаут)')}` : ''}`];
-          if (stdout.trim()) parts.push(`stdout:\n${truncate(stdout.trim())}`);
-          if (stderr.trim()) parts.push(`stderr:\n${truncate(stderr.trim())}`);
-          resolve(parts.join('\n'));
-        });
+        child.on('close', (code) => finish(report(code)));
       });
     },
   },

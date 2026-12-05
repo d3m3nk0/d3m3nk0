@@ -184,7 +184,7 @@ async function main() {
         { baseUrl: 'http://127.0.0.1:1/a', startCommand: file },
         {
           probe: notRunning,
-          launch: (f, onError) => setImmediate(() => typeof onError === 'function' && onError(Object.assign(new Error('spawn EACCES'), { code: 'EACCES' }))),
+          launch: (f, { onError } = {}) => setImmediate(() => typeof onError === 'function' && onError(Object.assign(new Error('spawn EACCES'), { code: 'EACCES' }))),
           pollMs: 10,
           timeoutMs: 4000,
         },
@@ -201,7 +201,7 @@ async function main() {
       const file = path.join(TMP_ROOT, 'not-executable.sh');
       fs.writeFileSync(file, '#!/bin/sh\necho hi\n');
       fs.chmodSync(file, 0o644);
-      const err = await within(3000, new Promise((resolve) => launchServer(file, resolve)), 'launchServer');
+      const err = await within(3000, new Promise((resolve) => launchServer(file, { onError: resolve })), 'launchServer');
       assert.ok(err instanceof Error && /EACCES|ENOENT|EPERM/.test(err.code || err.message), String(err));
     });
   }

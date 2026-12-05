@@ -13,6 +13,25 @@
 
 const UNSAFE = /[&|;<>`\r\n]|\$\(/;
 
+/**
+ * Интерпретаторы и оболочки: в аргументах у них — любой код (`node -e`,
+ * `powershell -Command`, `cmd /c`, `python script.py`). Правило «на программу»
+ * для них разрешило бы что угодно, поэтому его не предлагаем и не применяем:
+ * такие команды всегда спрашивают.
+ */
+const INTERPRETERS = new Set([
+  'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'zsh', 'dash', 'fish', 'wsl', 'busybox',
+  'node', 'deno', 'bun', 'python', 'python3', 'py', 'pythonw', 'perl', 'ruby', 'php', 'lua',
+  'wscript', 'cscript', 'mshta', 'rundll32', 'regsvr32', 'env', 'sudo', 'runas', 'start', 'call', 'npx',
+]);
+
+/**
+ * Подкоманды git, которые теряют работу или уходят наружу: под правило
+ * «git» не подпадают, спрашивают каждый раз. `-c` / `--config-env` позволяют
+ * завести псевдоним (`git -c alias.p=push p`), поэтому тоже спрашиваем.
+ */
+const GIT_RISKY = /(?:^|\s)(?:push|reset|clean|rebase|filter-branch|filter-repo|gc|prune|reflog|update-ref|checkout|restore|switch|stash|rm|mv|branch|tag|remote|config|submodule|worktree|am|apply|cherry-pick|revert|merge|pull|fetch|clone|-c|--config-env(?:=\S*)?|--exec-path(?:=\S*)?|-C)(?=\s|$)/i;
+
 /** Первое слово команды: "C:\Program Files\x.exe" arg → c:\program files\x.exe */
 function programOf(command) {
   const m = String(command || '').match(/^\s*(?:"([^"]+)"|(\S+))/);
@@ -24,6 +43,34 @@ function isPlainCommand(command) {
   return !UNSAFE.test(String(command || ''));
 }
 
+/** Имя программы без папки и расширения: c:\\python\\python.exe → python */
+function baseProgram(program) {
+  const last = String(program || '').split('\\').pop();
+  return last.replace(/\.(exe|cmd|bat|com|ps1)$/i, '');
+}
+
+/** Интерпретатор или оболочка — правило на программу для них не годится. */
+function isInterpreter(program) {
+  return INTERPRETERS.has(baseProgram(program));
+}
+
+/** Аргументы команды после первого слова. */
+function argsOf(command) {
+  return String(command || '').replace(/^\s*(?:"[^"]+"|\S+)/, '');
+}
+
+/**
+ * Можно ли под правило «на программу» выполнить эту команду без вопроса.
+ * false — спрашивать: склейка, интерпретатор, рискованная подкоманда git.
+ */
+function coveredByProgramRule(command) {
+  if (!isPlainCommand(command)) return false;
+  const program = programOf(command);
+  if (!program || isInterpreter(program)) return false;
+  if (baseProgram(program) === 'git' && GIT_RISKY.test(argsOf(command))) return false;
+  return true;
+}
+
 /** Подходит ли вызов под одно из правил. */
 function isAlwaysAllowed(toolName, input, rules) {
   if (!Array.isArray(rules) || !rules.length) return false;
@@ -31,7 +78,7 @@ function isAlwaysAllowed(toolName, input, rules) {
     if (!r || r.tool !== toolName) continue;
     if (toolName !== 'run_command') return true;
     const cmd = input?.command;
-    if (r.program && isPlainCommand(cmd) && programOf(cmd) === r.program) return true;
+    if (r.program && coveredByProgramRule(cmd) && programOf(cmd) === r.program) return true;
   }
   return false;
 }
@@ -44,7 +91,7 @@ function suggestRule(toolName, input) {
   if (toolName === 'run_command') {
     const cmd = input?.command;
     const program = programOf(cmd);
-    if (!program || !isPlainCommand(cmd)) return null;
+    if (!program || !coveredByProgramRule(cmd)) return null;
     return { rule: { tool: 'run_command', program }, label: `команды «${program}»` };
   }
   return { rule: { tool: toolName }, label: `все вызовы ${toolName}` };
@@ -60,4 +107,4 @@ function sameRule(a, b) {
   return a && b && a.tool === b.tool && (a.program || '') === (b.program || '');
 }
 
-module.exports = { programOf, isPlainCommand, isAlwaysAllowed, suggestRule, ruleLabel, sameRule };
+module.exports = { programOf, isPlainCommand, isInterpreter, coveredByProgramRule, isAlwaysAllowed, suggestRule, ruleLabel, sameRule };

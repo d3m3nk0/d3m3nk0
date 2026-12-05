@@ -1,0 +1,154 @@
+'use strict';
+
+/**
+ * Тесты на остаток REVIEW.md (средняя и низкая важность), модель не нужна.
+ * Запуск: node test/review-rest.js (входит в npm test).
+ *
+ * Каждый тест падал до своего исправления:
+ *  11. «Разрешать всегда» на git/node/powershell разрешало git push --force и любой код;
+ *  14. разбор Markdown квадратичный на тексте с незакрытыми ** / __ / \( ;
+ *  17. вложение из папки «..data» внутри рабочей папки считалось внешним;
+ *  21. MCP-сервер с «__» в имени: вызов уходил не тому серверу;
+ *  23. автозапуск на Windows вклеивал путь в строку cmd («%…%» раскрывался).
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert');
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'd3m3nk0-review-rest-'));
+process.env.D3M3NK0_HOME = path.join(TMP, 'home'); // до require ядра: настоящие настройки не трогаем
+
+const perms = require('../src/core/permissions');
+const { needsApproval } = require('../src/core/agent');
+const { parseInline } = require('../src/renderer/markdown');
+const { attachFile } = require('../src/core/attachments');
+const { McpManager } = require('../src/core/mcp');
+const { launchServer } = require('../src/core/autostart');
+
+let failed = false;
+async function check(name, fn) {
+  try {
+    await fn();
+    console.log(`ok   ${name}`);
+  } catch (e) {
+    console.log(`FAIL ${name}: ${e.message}`);
+    failed = true;
+  }
+}
+
+async function main() {
+  /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
+
+  await check('разрешать всегда: для интерпретаторов и оболочек правило не предлагается и не действует', () => {
+    for (const command of ['node -e "1"', 'powershell -Command Get-Date', 'cmd /c dir', 'python script.py', 'C:\\Python\\python.exe a.py', 'bash -c ls', 'pwsh.exe -c x']) {
+      assert.strictEqual(perms.suggestRule('run_command', { command }), null, `предложено правило для ${command}`);
+      const program = perms.programOf(command);
+      // Правило могло остаться в настройках с прежних версий — всё равно спрашиваем.
+      assert.strictEqual(needsApproval('allow-edits', 'run_command', { command }, [{ tool: 'run_command', program }]), true, `без вопроса: ${command}`);
+    }
+  });
+
+  await check('разрешать всегда: правило «git» не покрывает push, reset, clean и псевдонимы через -c', () => {
+    const rule = perms.suggestRule('run_command', { command: 'git status' });
+    assert.deepStrictEqual(rule?.rule, { tool: 'run_command', program: 'git' });
+    const ask = (command) => needsApproval('allow-edits', 'run_command', { command }, [rule.rule]);
+    for (const ok of ['git status', 'git log --oneline -5', 'git diff', 'git show HEAD']) assert.strictEqual(ask(ok), false, `спросил на ${ok}`);
+    for (const bad of ['git push --force', 'git reset --hard HEAD~3', 'git clean -fdx', 'git -c alias.p=push p', 'git branch -D main', 'git checkout -- .', 'git -C ../other status']) {
+      assert.strictEqual(ask(bad), true, `без вопроса: ${bad}`);
+      assert.strictEqual(perms.suggestRule('run_command', { command: bad }), null, `предложено правило для ${bad}`);
+    }
+  });
+
+  await check('разрешать всегда: обычная программа по-прежнему разрешается правилом', () => {
+    const s = perms.suggestRule('run_command', { command: 'RDM\\outils\\generer.cmd --type torsion' });
+    assert.ok(s);
+    assert.strictEqual(needsApproval('allow-edits', 'run_command', { command: 'rdm/outils/GENERER.cmd --n 2' }, [s.rule]), false);
+  });
+
+  /* ---- 14. Markdown: линейное время на незакрытых метках ---- */
+
+  await check('Markdown: незакрытые **, __, \\(, \\[ и [ не дают квадратичного разбора', () => {
+    // До исправления 40 КБ «**a » разбирались ~0,5 с, 160 КБ — секунды.
+    for (const unit of ['**a ', '__a ', '\\( x ', '\\[ x ', '[ x ']) {
+      const text = unit.repeat(40000);
+      const t0 = process.hrtime.bigint();
+      const out = parseInline(text);
+      const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+      assert.ok(ms < 400, `${JSON.stringify(unit)}: ${Math.round(ms)} мс на ${text.length} символов`);
+      assert.ok(out.length === 1 && out[0].t === 'text' && out[0].v === text, `${JSON.stringify(unit)}: текст изменился`);
+    }
+  });
+
+  await check('Markdown: память о незакрытых метках не ломает обычный разбор', () => {
+    const types = (s) => parseInline(s).map((t) => t.t).join(',');
+    assert.strictEqual(types('** a **b**'), 'text,bold', 'после «** » (пробел) жирный дальше всё равно находится');
+    assert.strictEqual(types('**a и **b** c'), 'bold,text');
+    assert.strictEqual(types('$$ нет пары, а **жирный** есть'), 'text,bold,text');
+    assert.strictEqual(types('\\( x и \\(y\\)'), 'math', 'первая \\( закрывается дальше');
+    assert.strictEqual(types('\\(нет пары \\[a\\]'), 'text,math');
+    assert.strictEqual(types('__a__ и __b__'), 'bold,text,bold');
+    assert.strictEqual(types('$$a$$ и $$b'), 'math,text');
+    assert.strictEqual(types('[a [b](https://x.org) [c](javascript:x) [d](mailto:a@b.c)'), 'link,text,link');
+  });
+
+  /* ---- 17. Вложение из папки «..data» ---- */
+
+  await check('вложение из подпапки «..data» рабочей папки не копируется как внешнее', async () => {
+    const wd = path.join(TMP, 'wd');
+    fs.mkdirSync(path.join(wd, '..data'), { recursive: true });
+    const src = path.join(wd, '..data', 'отчёт.txt');
+    fs.writeFileSync(src, 'x');
+    const a = await attachFile({ workdir: wd, src });
+    assert.strictEqual(a.rel, path.join('..data', 'отчёт.txt'));
+    assert.ok(!fs.existsSync(path.join(wd, 'Вложения')), 'файл скопирован во «Вложения»');
+
+    const outside = path.join(TMP, 'снаружи.txt');
+    fs.writeFileSync(outside, 'y');
+    const b = await attachFile({ workdir: wd, src: outside });
+    assert.ok(b.rel.startsWith('Вложения'), `внешний файл не скопирован: ${b.rel}`);
+  });
+
+  /* ---- 21. MCP: «__» в имени сервера ---- */
+
+  await check('MCP: вызов доходит до сервера с «__» в имени и до инструмента с «__»', async () => {
+    const calls = [];
+    const fake = (server) => ({ callTool: async ({ name }) => (calls.push(`${server}:${name}`), { content: [{ type: 'text', text: 'ok' }] }) });
+    const m = new McpManager();
+    m.servers.set('my', { client: fake('my'), tools: [{ name: 'mcp__my__x', rawName: 'x' }] });
+    m.servers.set('my__srv', { client: fake('my__srv'), tools: [{ name: 'mcp__my__srv__open__file', rawName: 'open__file' }] });
+    assert.strictEqual(await m.call('mcp__my__srv__open__file', {}), 'ok');
+    assert.strictEqual(await m.call('mcp__my__x', {}), 'ok');
+    assert.deepStrictEqual(calls, ['my__srv:open__file', 'my:x']);
+    await assert.rejects(m.call('mcp__none__x', {}), /none/);
+  });
+
+  /* ---- 23. Автозапуск на Windows: путь не вклеивается в строку cmd ---- */
+
+  await check('автозапуск (Windows): путь с % и & передаётся через окружение, а не в строке cmd', () => {
+    const file = 'D:\\Модели\\100% & co\\start.bat';
+    let seen;
+    const spawnFn = (cmd, args, opts) => {
+      seen = { cmd, args, opts };
+      return { on() {}, unref() {} };
+    };
+    launchServer(file, { spawnFn, platform: 'win32' });
+    assert.strictEqual(seen.cmd, 'cmd.exe');
+    const line = seen.args.join(' ');
+    assert.ok(!line.includes('100%') && !line.includes('& co'), `путь в строке cmd: ${line}`);
+    assert.strictEqual(seen.opts.env.D3M3NK0_START_FILE, file);
+    assert.strictEqual(seen.opts.env.D3M3NK0_START_DIR, path.dirname(file));
+    assert.match(line, /"%D3M3NK0_START_FILE%"/);
+  });
+}
+
+main()
+  .catch((e) => {
+    console.log(`FAIL ${e.stack || e}`);
+    failed = true;
+  })
+  .finally(() => {
+    fs.rmSync(TMP, { recursive: true, force: true });
+    if (failed) process.exitCode = 1;
+  });

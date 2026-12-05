@@ -146,12 +146,34 @@ class McpManager {
     return [...this.servers.entries()].map(([name, s]) => ({ name, tools: s.tools.length }));
   }
 
+  /**
+   * Какой сервер и инструмент стоят за именем mcp__<server>__<tool>.
+   * Делить строку по «__» нельзя: «__» бывает и в имени сервера (my__srv),
+   * и в имени инструмента. Поэтому ищем среди известных инструментов, а если
+   * не нашли — берём сервер с самым длинным подходящим префиксом.
+   */
+  route(fullName) {
+    const name = String(fullName || '');
+    for (const [serverName, entry] of this.servers) {
+      const tool = entry.tools.find((t) => t.name === name);
+      if (tool) return { serverName, entry, tool };
+    }
+    let best = null;
+    for (const [serverName, entry] of this.servers) {
+      const prefix = `mcp__${serverName}__`;
+      if (name.startsWith(prefix) && (!best || serverName.length > best.serverName.length)) {
+        best = { serverName, entry, tool: { rawName: name.slice(prefix.length) } };
+      }
+    }
+    if (best) return best;
+    const [, serverName = ''] = name.split('__');
+    return { serverName, entry: null, tool: null };
+  }
+
   async call(fullName, input) {
-    const [, serverName, ...rest] = fullName.split('__');
-    const toolName = rest.join('__');
-    const entry = this.servers.get(serverName);
+    const { serverName, entry, tool } = this.route(fullName);
     if (!entry) throw new Error(tr('MCP-сервер не подключён: {name}', { name: serverName }));
-    const res = await entry.client.callTool({ name: toolName, arguments: input || {} });
+    const res = await entry.client.callTool({ name: tool.rawName, arguments: input || {} });
     const parts = (res.content || [])
       .map((c) => (c.type === 'text' ? c.text : `[${c.type}]`))
       .filter(Boolean);

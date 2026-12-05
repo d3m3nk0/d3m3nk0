@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Как устроен агент
+    url: https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/ARCHITECTURE.md
+    about: Модули, путь запроса, где хранятся сессии и настройки.

@@ -35,6 +35,10 @@ function fallbackModels(config) {
 /** Вид сбоя: можно ли повторить. null — ошибка не сетевая (повтор не поможет). */
 function classify(err) {
   const msg = String(err?.message || err);
+  // Код HTTP (providers.js кладёт его в err.status) надёжнее текста: текст переводится.
+  const status = Number(err?.status);
+  if (status === 429) return 'busy';
+  if (status >= 500 && status <= 599) return 'server';
   if (/API 429\b/.test(msg) || /rate.?limit|too many requests/i.test(msg)) return 'busy';
   if (/API 5\d\d\b/.test(msg)) return 'server';
   // Свои сетевые ошибки помечены кодом: их текст переводится и по нему не узнать.

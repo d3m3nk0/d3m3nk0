@@ -620,6 +620,8 @@ window.d3.onEvent((ev) => {
       $('mcp-badge').textContent = tr('MCP: {n} инстр.', { n: ev.servers.reduce((n, s) => n + s.tools, 0) });
       break;
     case 'idle':
+      // Ход окончен (в том числе «Стопом»): незакрытые запросы доступа больше никто не ждёт.
+      permissionArea.replaceChildren();
       endAssistant(); // после «Стоп» следующий ответ не должен приклеиться к прерванному
       endReasoning();
       clearPendingTools();
