@@ -6,23 +6,55 @@
 
 ## Не выпущено
 
-### В ревью (открытые pull request, в `main` не слиты)
+### Изменено
 
-- **CI** — GitHub Actions: зависимости, тесты на каждый push и PR, бейдж
-  статуса в README ([PR #1](https://github.com/d3m3nk0/d3m3nk0/pull/1)).
-- **Безопасность и документация** — проверка границ рабочей папки, ключей и
-  опасных команд, `SECURITY_NOTES.md`, обновлённый README
-  ([PR #2](https://github.com/d3m3nk0/d3m3nk0/pull/2)).
-- **Ревью кода** — `docs/REVIEW.md` со списком проблем и исправление пяти
-  ошибок с тестами ([PR #3](https://github.com/d3m3nk0/d3m3nk0/pull/3)).
-- **Тесты** — модульные проверки ядра и отчёт о покрытии
-  ([PR #4](https://github.com/d3m3nk0/d3m3nk0/pull/4)).
+- Новый `docs/screenshot.png` для README: снят в облаке под Xvfb с поддельной
+  моделью и демо-папкой, без имени пользователя и личных путей.
+
+## 0.3.2 — 05.12.2026
+
+Версия журнала: в `package.json` по-прежнему 0.3.1. В скобках — коммит
+слияния pull request в `main`.
+
+### Добавлено
+
+- **CI** — GitHub Actions: зависимости и тесты на каждый push и PR, бейдж
+  статуса в README ([PR #1](https://github.com/d3m3nk0/d3m3nk0/pull/1), c6844d0).
+- **Тесты** — модульные проверки ядра (`test/unit.js`) и отчёт о покрытии
+  `npm run test:coverage` ([PR #4](https://github.com/d3m3nk0/d3m3nk0/pull/4), 1cf80d4).
+
+### Безопасность
+
+- Проверка границ рабочей папки, ключей и опасных команд, `SECURITY_NOTES.md`
+  ([PR #2](https://github.com/d3m3nk0/d3m3nk0/pull/2), a093352).
+- «Разрешать всегда» больше не действует для интерпретаторов и оболочек, а
+  правило на `git` не покрывает рискованные подкоманды (push, reset, clean и
+  др.) ([PR #36](https://github.com/d3m3nk0/d3m3nk0/pull/36), b81ae37).
+- Патч-обновления зависимостей в `package-lock.json`, `cross-spawn` 7.1.2:
+  `npm audit` — 0 уязвимостей; отчёт `docs/DEPENDENCIES.md`
+  ([PR #33](https://github.com/d3m3nk0/d3m3nk0/pull/33), bb82e98).
+
+### Исправлено
+
+- Ревью кода: `docs/REVIEW.md` со списком проблем и исправление пяти ошибок с
+  тестами ([PR #3](https://github.com/d3m3nk0/d3m3nk0/pull/3), b133eee).
+- Остаток ревью: квадратичный разбор Markdown, вложения из подпапки `..data`,
+  маршрут MCP-инструментов с `__` в имени сервера, `%…%` в пути автозапуска
+  на Windows ([PR #36](https://github.com/d3m3nk0/d3m3nk0/pull/36), b81ae37).
+- Обработка ошибок: битый `config.json` больше не затирается умолчаниями
+  (копия `config.json.broken-…`), проверка профиля не зависает на молчащем
+  сервере, сбой автозапуска сервера модели виден сразу, к ошибке MCP
+  добавляется stderr сервера
+  ([PR #34](https://github.com/d3m3nk0/d3m3nk0/pull/34), da8084f).
 
 ### Документация
 
 - `docs/ARCHITECTURE.md` переписан под текущий код: модули, путь запроса от
   окна до модели, хранение сессий и настроек, схемы Mermaid.
-- `.github/CONTRIBUTING.md`, шаблоны issue и pull request, этот журнал.
+- `.github/CONTRIBUTING.md`, шаблоны issue и pull request, этот журнал
+  ([PR #35](https://github.com/d3m3nk0/d3m3nk0/pull/35), e9779e2).
+- README: что это, установка, запуск, структура папок, тесты
+  ([PR #2](https://github.com/d3m3nk0/d3m3nk0/pull/2)).
 
 ## 0.3.1 — 05.12.2026
 
