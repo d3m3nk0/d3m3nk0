@@ -444,6 +444,7 @@ class Agent {
             const ctx = {
               workdir: this.config.workdir,
               allowOutside: this.config.permissionMode === 'yolo',
+              envPassthrough: this.config.envPassthrough,
               signal: sig,
               resizeImage: this.imageResizer,
               cropImage: this.imageCropper,

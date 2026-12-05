@@ -6,6 +6,14 @@
 
 ## Не выпущено
 
+### Безопасность
+
+- `run_command` и MCP-серверы получают только белый список переменных
+  окружения: системные (`PATH`, `SystemRoot`, `ComSpec`, `TEMP`, `APPDATA`…),
+  `envPassthrough` из `config.json` (имена с `KEY`/`TOKEN`/`SECRET`/`PASSW`… не
+  проходят) и для MCP — его `env` из конфига. Ключи API из окружения дочерним
+  процессам больше не видны (issue #6).
+
 ### Изменено
 
 - Новый `docs/screenshot.png` для README: снят в облаке под Xvfb с поддельной

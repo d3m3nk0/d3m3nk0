@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { childEnv } = require('./child-env');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache', '.d3m3nk0']);
@@ -461,7 +462,8 @@ const tools = [
           cwd,
           shell: isWin ? true : '/bin/sh',
           windowsHide: true,
-          env: process.env,
+          // Только белый список переменных: ключи из окружения команде не видны (issue #6).
+          env: childEnv({ passthrough: ctx.envPassthrough }),
           // Своя группа процессов (POSIX): по таймауту и «Стопу» гасим всю
           // группу, а не только оболочку — иначе `sleep 60; …` живёт дальше,
           // держит stdout открытым, и 'close' не приходит до его конца.

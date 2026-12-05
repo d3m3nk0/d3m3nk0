@@ -123,7 +123,7 @@ function buildAgent(opts) {
 async function doBuildAgent({ history = [] } = {}) {
   agent?.abort();
   await mcp.closeAll();
-  const report = await mcp.connectAll(config.mcpServers);
+  const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
   mcpReport = report;
   for (const r of report) {
     if (!r.ok) {
