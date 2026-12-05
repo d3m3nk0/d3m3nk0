@@ -16,6 +16,14 @@ const { McpManager } = require('../src/core/mcp');
 
 const README = path.join(__dirname, '..', 'README.md');
 
+/** %ИМЯ% → значение переменной окружения: в README нет путей конкретного компьютера. */
+function expandEnv(value) {
+  if (typeof value === 'string') return value.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (m, name) => process.env[name] ?? m);
+  if (Array.isArray(value)) return value.map(expandEnv);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, expandEnv(v)]));
+  return value;
+}
+
 /** Достаёт первый ```json-блок, в котором упоминается "rea". */
 function readmeMcpConfig() {
   const text = fs.readFileSync(README, 'utf8');
@@ -23,7 +31,7 @@ function readmeMcpConfig() {
   for (const block of blocks) {
     if (!block.includes('"rea"')) continue;
     try {
-      return JSON.parse(block);
+      return expandEnv(JSON.parse(block));
     } catch (e) {
       throw new Error(`JSON в README не разбирается: ${e.message}`);
     }

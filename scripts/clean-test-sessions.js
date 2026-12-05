@@ -17,6 +17,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { SESSIONS_DIR } = require('../src/core/config');
 
 /** Дословные формулировки тестовых прогонов — взяты из самих файлов сессий. */
@@ -38,7 +39,7 @@ const TEST_PROMPTS = new Set([
   // проверки усечения контекста
   'Прочитай файл src/core/providers.js через read_file и ответь одной фразой, что в нём.',
   'Не вызывая инструментов, по уже прочитанному: какая самая последняя строка файла providers.js? Процитируй её. И видел ли ты файл целиком?',
-  'Открой через REA бинарник C:\\Users\\ele8e\\d3m3nk0\\deepseek-harness-0.2.2-rc.5-win-x64.exe (open_binary) и вызови list_strings без лимита. Ответь одной фразой: сколько строк нашлось.',
+  `Открой через REA бинарник ${path.join(os.homedir(), 'd3m3nk0', 'deepseek-harness-0.2.2-rc.5-win-x64.exe')} (open_binary) и вызови list_strings без лимита. Ответь одной фразой: сколько строк нашлось.`,
   'Не вызывая инструментов, по уже полученному выводу list_strings: назови первые три строки из списка и скажи, видишь ли ты весь вывод или только часть.',
 ]);
 
