@@ -1,5 +1,7 @@
 # d3m3nk0
 
+[![CI](https://github.com/d3m3nk0/d3m3nk0/actions/workflows/ci.yml/badge.svg)](https://github.com/d3m3nk0/d3m3nk0/actions/workflows/ci.yml)
+
 Десктопный агент для работы с кодом: своя реализация того, что делает Claude Code.
 Модель + агентный цикл + инструменты + MCP + подтверждения действий.
 

@@ -1,0 +1,74 @@
+# Проверка на каждый push и pull request.
+# Без секретов и без вызова моделей: тесты подменяют модель (test/helpers/fake-llm.js).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Тесты (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      # Ядру и тестам npm test / test:regression Electron не нужен.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Установка зависимостей
+        run: npm ci --no-audit --no-fund
+      - name: Проверка синтаксиса (node --check)
+        shell: bash
+        run: git ls-files '*.js' '*.cjs' '*.mjs' | xargs -n 1 node --check
+      - name: Сборка
+        run: npm run build --if-present
+      - name: Линтер
+        run: npm run lint --if-present
+      - name: npm test
+        run: npm test
+      - name: npm run test:regression
+        run: npm run test:regression
+
+  window:
+    # Настоящее окно Electron на рабочем столе Windows-раннера.
+    name: Тест окна (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Установка зависимостей
+        run: npm ci --no-audit --no-fund
+      - name: npm run test:window
+        run: npm run test:window
+        env:
+          # Временные папки теста — в каталоге раннера, чтобы забрать снимок окна.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+      - name: Снимок окна
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: window-screenshot
+          path: ${{ runner.temp }}/d3m3nk0-window-*/window.png
+          if-no-files-found: ignore
