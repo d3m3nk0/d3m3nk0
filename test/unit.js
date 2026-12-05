@@ -32,6 +32,8 @@ async function check(name, fn) {
     results.push(`FAIL ${name}: ${e.stack || e.message}`);
     process.exitCode = 1;
   }
+  // Сразу, а не в конце: если проверка повиснет, видно, на какой.
+  console.log(results[results.length - 1]);
 }
 
 const made = [HOME];
@@ -1130,7 +1132,6 @@ async function main() {
   await testMarkdown();
   await testI18n();
 
-  console.log(results.join('\n'));
   const failed = results.filter((r) => r.startsWith('FAIL')).length;
   console.log(`\n${results.length - failed}/${results.length} проверок прошли`);
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
