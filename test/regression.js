@@ -750,6 +750,7 @@ async function main() {
         const ru = buildSystemPrompt({ ...baseCfg, workdir: rulesDir, ...cfg });
         assert.match(ru, /^Ты — d3m3nk0/, JSON.stringify(cfg));
         assert.ok(!/English/.test(ru), `английский в русском промпте: ${JSON.stringify(cfg)}`);
+        assert.match(ru.split('\n').at(-1), /всегда отвечай по-русски/, `язык не последней строкой: ${JSON.stringify(cfg)}`);
       }
       const agent = new Agent({ config: { ...loadConfig(), ...baseCfg, workdir: rulesDir, mcpServers: {}, language: 'en' }, session: null, mcp: null });
       assert.match(agent.system, /^You are d3m3nk0/, 'агент не взял язык из настроек');
@@ -757,6 +758,10 @@ async function main() {
       assert.match(fr, /^Tu es d3m3nk0/);
       assert.match(fr, /Отвечай по-русски/, 'правила проекта потерялись (fr)');
       assert.match(fr.split('\n').at(-1), /réponds toujours en français/, 'язык не последней строкой (fr)');
+      // Правило проекта «отвечай по-английски» не перебивает выбранный русский.
+      fs.writeFileSync(path.join(rulesDir, 'AGENTS.md'), '- Answer in English.\n');
+      const ruRules = buildSystemPrompt({ ...baseCfg, workdir: rulesDir, language: 'ru' });
+      assert.ok(ruRules.indexOf('Answer in English') > 0 && ruRules.indexOf('Answer in English') < ruRules.lastIndexOf('всегда отвечай по-русски'), 'язык не после правил');
     } finally {
       fs.rmSync(path.join(rulesDir, 'AGENTS.md'), { force: true });
     }
