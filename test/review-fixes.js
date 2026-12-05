@@ -7,7 +7,8 @@
  *
  * Каждый тест падал до своего исправления:
  *  1–2. run_command: таймаут и «Стоп» не завершали команду с потомками;
- *  3.   «Стоп», пока висит запрос доступа, не останавливал агента;
+ *  3.   «Стоп», пока висит запрос доступа, не останавливал агента (и при
+ *       нескольких вызовах в ходе выдавал себя за защиту от метаний);
  *  4.   вызов без результата в истории ломал каждый следующий запрос (400);
  *  5.   5xx (и 429 без слов «rate limit») не повторялись, когда интерфейс по-французски;
  *  6.   id сессии из окна мог вывести журнал из папки сессий.
@@ -74,7 +75,14 @@ function startServer() {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const sse = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
     const last = msgs[msgs.length - 1];
-    if (last?.role === 'user' && /команда/.test(String(last.content))) {
+    if (last?.role === 'user' && /три команды/.test(String(last.content))) {
+      const calls = [1, 2, 3].map((n) => ({
+        index: n - 1, id: `call_${n}`, type: 'function',
+        function: { name: 'run_command', arguments: JSON.stringify({ command: `echo ${n} > ran${n}.txt` }) },
+      }));
+      sse({ choices: [{ index: 0, delta: { tool_calls: calls } }] });
+      sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
+    } else if (last?.role === 'user' && /команда/.test(String(last.content))) {
       const fn = { name: 'run_command', arguments: JSON.stringify({ command: 'echo выполнено > ran.txt' }) };
       sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_cmd', type: 'function', function: fn }] } }] });
       sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
@@ -157,6 +165,28 @@ async function main() {
       const results = agent.history.flatMap((m) => m.blocks).filter((b) => b.type === 'tool_result');
       assert.strictEqual(results.length, 1, 'у вызова нет результата-отказа');
       assert.ok(results[0].is_error);
+    });
+
+    await check('«Стоп» при трёх вызовах в ходе: «Остановлено пользователем», а не защита от метаний', async () => {
+      const work = makeWork('perm3');
+      let agent;
+      // Пользователь жмёт «Стоп», пока висит карточка первого вызова, и не отвечает.
+      ({ agent } = makeAgent(srv.url, work, {
+        askPermission: () => {
+          agent.abort();
+          return new Promise(() => {});
+        },
+      }));
+      const events = [];
+      agent.emit = (e) => events.push(e);
+      await agent.send('выполни три команды');
+      assert.ok(!events.some((e) => e.type === 'guard_stop'), 'сработала защита от метаний');
+      assert.ok(events.some((e) => e.type === 'info' && /Остановлено пользователем/.test(e.message)), 'нет «Остановлено пользователем»');
+      const texts = agent.history.flatMap((m) => m.blocks).filter((b) => b.type === 'text').map((b) => b.text);
+      assert.ok(!texts.some((t) => /защитой от метаний/.test(t)), 'заметка защиты попала в историю');
+      const results = agent.history.flatMap((m) => m.blocks).filter((b) => b.type === 'tool_result');
+      assert.strictEqual(results.length, 3, 'не у каждого вызова есть результат');
+      for (const n of [1, 2, 3]) assert.ok(!fs.existsSync(path.join(work, `ran${n}.txt`)), `команда ${n} выполнилась`);
     });
 
     await check('вызов без результата в истории (окно закрыли посреди инструмента): следующий запрос проходит', async () => {
