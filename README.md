@@ -308,7 +308,7 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
 
 - системные переменные, без которых не работают оболочка, `npx` и `git`:
   `PATH`, `PATHEXT`, `SystemRoot`, `ComSpec`, `TEMP`/`TMP`, `USERPROFILE`,
-  `APPDATA`, `LOCALAPPDATA`, `ProgramFiles` и т. п. в Windows; `HOME`, `USER`,
+  `APPDATA`, `LOCALAPPDATA`, `ProgramFiles`, для видеокарты `DriverData` и `CUDA_PATH` и т. п. в Windows; `HOME`, `USER`,
   `SHELL`, `LANG`, `LC_*` в Linux/macOS;
 - имена из `envPassthrough` в `config.json` — то, что вы разрешили явно:
 

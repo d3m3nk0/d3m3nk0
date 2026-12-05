@@ -10,7 +10,8 @@
  *
  * Теперь передаётся только белый список:
  *   1. системные переменные, без которых не работают оболочка, npx, git
- *      (PATH, SystemRoot, ComSpec, PATHEXT, TEMP, USERPROFILE, APPDATA, HOME…);
+ *      (PATH, SystemRoot, ComSpec, PATHEXT, TEMP, USERPROFILE, APPDATA, HOME…)
+ *      и программы на видеокарте (DriverData, CUDA_PATH);
  *   2. имена из `envPassthrough` в config.json — явно разрешённые
  *      пользователем. Имя, похожее на ключ (KEY, TOKEN, SECRET, PASSWORD…),
  *      так не пропускается никогда;
@@ -37,10 +38,14 @@ const BASE_ALLOW = [
   'COMMONPROGRAMFILES', 'COMMONPROGRAMFILES(X86)', 'COMMONPROGRAMW6432',
   'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'PROCESSOR_LEVEL', 'PROCESSOR_REVISION',
   'NUMBER_OF_PROCESSORS', 'COMPUTERNAME', 'PSMODULEPATH',
+  // Windows: сеанс и защита поиска программ в текущей папке
+  'LOGONSERVER', 'SESSIONNAME', 'USERDOMAIN_ROAMINGPROFILE', 'NODEFAULTCURRENTDIRECTORYINEXEPATH',
+  // видеокарта: папка данных драйверов и CUDA Toolkit (нужны программам на GPU)
+  'DRIVERDATA', 'CUDA_PATH',
 ];
 const BASE_SET = new Set(BASE_ALLOW);
-// Локаль: LC_ALL, LC_CTYPE и т. п.
-const BASE_PREFIXES = ['LC_'];
+// Локаль: LC_ALL, LC_CTYPE и т. п.; версии CUDA: CUDA_PATH_V13_0 и т. п.
+const BASE_PREFIXES = ['LC_', 'CUDA_PATH_V'];
 
 // Имя похоже на секрет — через envPassthrough не пропускаем.
 const SECRET_NAME = /KEY|TOKEN|SECRET|PASSW|PASSPHRASE|CREDENTIAL|AUTH|COOKIE|PRIVATE/i;
