@@ -18,6 +18,24 @@ const { estimateTokens } = require('./providers');
 // Сколько ждать, пока сервер запустится и отдаст список инструментов.
 // REA с Ghidra стартует за секунды; 45 с — с большим запасом.
 const STARTUP_TIMEOUT_MS = 45000;
+// Сколько последних символов stderr сервера держать для текста ошибки.
+const STDERR_TAIL_CHARS = 2000;
+
+/**
+ * Читать stderr сервера, оставляя только хвост: раньше поток (stderr: 'pipe')
+ * никто не читал, и причина падения сервера при запуске терялась — в окне
+ * было только «Connection closed». Хвост добавляется к тексту ошибки.
+ */
+function tailStderr(stream, max = STDERR_TAIL_CHARS) {
+  const box = { text: '' };
+  if (!stream) return box;
+  stream.setEncoding?.('utf8');
+  stream.on('data', (chunk) => {
+    box.text = (box.text + chunk).slice(-max);
+  });
+  stream.on('error', () => {}); // поток закрылся вместе с процессом — читать больше нечего
+  return box;
+}
 
 class McpManager {
   constructor() {
@@ -51,6 +69,7 @@ class McpManager {
       cwd: cfg.cwd || process.cwd(),
       stderr: 'pipe',
     });
+    const stderr = tailStderr(transport.stderr);
     const client = new Client({ name: 'd3m3nk0', version: APP_VERSION }, { capabilities: {} });
     // Сервер, который запустился и молчит, иначе держал бы сборку агента вечно:
     // окно ждало бы «Сохранить» без конца. Предел — startupTimeoutMs в конфиге.
@@ -75,6 +94,9 @@ class McpManager {
       // Процесс сервера мог уже запуститься. В servers он ещё не попал,
       // поэтому closeAll() о нём не узнает — закрываем здесь.
       await client.close().catch(() => {});
+      // Причина обычно в stderr сервера (нет python, неверный путь) — добавляем хвост.
+      const tail = stderr.text.trim();
+      if (tail && e instanceof Error) e.message += `\nstderr: ${tail.slice(-500)}`;
       throw e;
     } finally {
       clearTimeout(timer);
@@ -94,7 +116,7 @@ class McpManager {
         description: t.description || '',
         input_schema: t.inputSchema || { type: 'object', properties: {} },
       }));
-    this.servers.set(name, { client, tools, total: (listed.tools || []).length });
+    this.servers.set(name, { client, tools, total: (listed.tools || []).length, stderr });
     return tools;
   }
 
@@ -195,4 +217,4 @@ function describePlugins(serversCfg = {}, report = []) {
   });
 }
 
-module.exports = { McpManager, describePlugins };
+module.exports = { McpManager, describePlugins, tailStderr };

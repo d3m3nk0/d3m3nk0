@@ -161,11 +161,24 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
   }
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
-  let res;
+  // Таймер живёт до конца чтения тела: сервер, который отдал заголовки и
+  // замолчал, иначе вешал бы проверку (и выбор профиля в окне) навсегда.
   try {
-    res = await fetch(url, { headers, signal: ctl.signal });
+    return await probeWith(url, headers, ctl.signal, profile);
   } catch (e) {
     if (ctl.signal.aborted) return { ok: false, error: tr('Сервер {url} не ответил за {sec} с', { url: profile.baseUrl, sec: Math.round(timeoutMs / 1000) }) };
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function probeWith(url, headers, signal, profile) {
+  let res;
+  try {
+    res = await fetch(url, { headers, signal });
+  } catch (e) {
+    if (signal.aborted) throw e;
     const detail = e.cause?.code || e.cause?.message || e.message;
     const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(profile.baseUrl);
     return {
@@ -173,11 +186,10 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
       reachable: false, // нет соединения: сервер не запущен (autostart.js может его поднять)
       error: tr('Сервер не отвечает: {url} ({detail})', { url: profile.baseUrl, detail }) + (local ? ` — ${tr('программа модели на этом компьютере запущена?')}` : ''),
     };
-  } finally {
-    clearTimeout(timer);
   }
   if (res.status === 401 || res.status === 403) return { ok: false, error: tr('Сервер отклонил ключ ({status}) — проверьте ключ в профиле', { status: res.status }) };
   if (res.status === 404 || res.status === 405) {
+    res.body?.cancel().catch(() => {}); // тело не нужно: не держим соединение
     return { ok: true, warning: tr('Сервер не отдаёт список моделей — название модели не проверено') };
   }
   if (!res.ok) return { ok: false, error: tr('Сервер ответил {status} на проверку: {text}', { status: res.status, text: (await res.text()).slice(0, 200) }) };
@@ -187,7 +199,8 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
     ids = (Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [])
       .map((m) => m?.id || m?.name)
       .filter((x) => typeof x === 'string');
-  } catch {
+  } catch (e) {
+    if (signal.aborted) throw e; // тело не дочитано за время проверки — это таймаут, а не «не разобран»
     return { ok: true, warning: tr('Сервер ответил, но список моделей не разобран — название модели не проверено') };
   }
   if (ids.length && !ids.includes(profile.model)) {

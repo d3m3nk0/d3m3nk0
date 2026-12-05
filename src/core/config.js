@@ -53,22 +53,64 @@ function ensureHome() {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 }
 
+// Последняя ошибка чтения config.json (null — файл прочитан или его ещё нет).
+let lastLoadError = null;
+const warned = new Set();
+
+/**
+ * Прочитать config.json. Нет файла — не ошибка (первый запуск). Битый JSON
+ * или файл не читается — ошибка, а не молчаливые настройки по умолчанию:
+ * иначе следующий saveConfig() записал бы умолчания поверх и стёр ключи и профили.
+ */
+function readSaved() {
+  let text;
+  try {
+    text = fs.readFileSync(CONFIG_FILE, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return { saved: {}, error: null };
+    return { saved: {}, error: e };
+  }
+  try {
+    const saved = JSON.parse(text);
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('config.json: ожидался объект JSON');
+    return { saved, error: null };
+  } catch (e) {
+    return { saved: {}, error: e };
+  }
+}
+
 function loadConfig() {
   ensureHome();
-  let saved = {};
-  try {
-    saved = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-  } catch {
-    saved = {};
+  const { saved, error } = readSaved();
+  lastLoadError = error;
+  if (error) {
+    const msg = `d3m3nk0: не удалось прочитать ${CONFIG_FILE} (${error.message}) — взяты настройки по умолчанию`;
+    if (!warned.has(msg)) {
+      warned.add(msg);
+      console.warn(msg);
+    }
   }
   return { ...DEFAULTS, ...saved, mcpServers: { ...DEFAULTS.mcpServers, ...(saved.mcpServers || {}) } };
+}
+
+/** Почему config.json не прочитан при последнем loadConfig(): текст или null. */
+function configLoadError() {
+  return lastLoadError ? String(lastLoadError.message || lastLoadError) : null;
 }
 
 function saveConfig(patch) {
   const next = { ...loadConfig(), ...patch };
   ensureHome();
+  // Битый файл не затираем молча: сначала копия рядом, её можно поправить руками.
+  if (lastLoadError && fs.existsSync(CONFIG_FILE)) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backup = `${CONFIG_FILE}.broken-${stamp}`;
+    fs.copyFileSync(CONFIG_FILE, backup);
+    console.warn(`d3m3nk0: прежний config.json сохранён как ${path.basename(backup)}`);
+    lastLoadError = null;
+  }
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2), 'utf8');
   return next;
 }
 
-module.exports = { HOME, CONFIG_FILE, SESSIONS_DIR, DEFAULTS, loadConfig, saveConfig, ensureHome };
+module.exports = { HOME, CONFIG_FILE, SESSIONS_DIR, DEFAULTS, loadConfig, saveConfig, ensureHome, configLoadError };

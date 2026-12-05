@@ -30,8 +30,10 @@ const QUICK_PROBE_MS = 3000;
  * подставляются cmd уже как значения — повторно они не разбираются, а «&», «^»
  * и пробелы внутри кавычек остаются буквами (кавычки в путях Windows невозможны).
  * spawnFn и platform подменяются в тестах.
+ * onError(e) — запуск не удался (нет прав, не исполняемый файл): ждать
+ * ответа сервера тогда бессмысленно.
  */
-function launchServer(file, { spawnFn = spawn, platform = process.platform } = {}) {
+function launchServer(file, { spawnFn = spawn, platform = process.platform, onError = () => {} } = {}) {
   const cwd = path.dirname(file);
   let child;
   if (platform === 'win32') {
@@ -47,7 +49,7 @@ function launchServer(file, { spawnFn = spawn, platform = process.platform } = {
   } else {
     child = spawnFn(file, [], { cwd, detached: true, stdio: 'ignore' });
   }
-  child.on('error', () => {}); // ошибку покажет ожидание: сервер так и не ответит
+  child.on('error', (e) => onError(e));
   child.unref();
 }
 
@@ -79,14 +81,21 @@ async function ensureServer(profile, opts = {}) {
     if (!fs.existsSync(file)) return { ok: false, error: tr('Файл запуска сервера не найден: {file}', { file }) };
     onStatus(tr('Запускаю сервер модели: {file}', { file: path.basename(file) }));
     const t0 = Date.now();
+    let spawnError = null;
     try {
-      launch(file);
+      launch(file, {
+        onError: (e) => {
+          spawnError = e;
+        },
+      });
     } catch (e) {
       return { ok: false, error: tr('Не удалось запустить сервер модели: {error}', { error: e.message }) };
     }
     let last = first;
     while (Date.now() - t0 < timeoutMs) {
       await sleep(pollMs);
+      // Процесс не запустился — не ждём пять минут ответа, которого не будет.
+      if (spawnError) return { ok: false, error: tr('Не удалось запустить сервер модели: {error}', { error: spawnError.message }) };
       last = await probe(profile, { timeoutMs: probeTimeoutMs });
       if (last.ok) {
         onStatus(tr('Сервер модели готов за {sec} с', { sec: Math.round((Date.now() - t0) / 1000) }));
