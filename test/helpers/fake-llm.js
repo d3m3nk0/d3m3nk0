@@ -188,6 +188,17 @@ function startFakeLlm(opts = {}) {
       res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }));
       return done();
     }
+    // «упрись в предел» — текст обрывается на finish_reason length;
+    // «упрись в предел файлом» — то же посреди write_file (аргументы не дописаны).
+    if (/упрись в предел/.test(text) && msgs[msgs.length - 1]?.role !== 'tool') {
+      res.write(delta('Начало длинного ответа, который '));
+      if (/файлом/.test(text)) {
+        const fn = { name: 'write_file', arguments: '{"path":"half.txt","content":"полови' };
+        res.write(sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_cut', type: 'function', function: fn }] } }] }));
+      }
+      res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'length' }] }));
+      return done();
+    }
     // «долгая команда» — run_command на полминуты: окно закрывают, пока она идёт.
     if (/долгая команда/.test(text)) {
       const command = process.platform === 'win32' ? 'ping -n 30 127.0.0.1' : 'sleep 30';

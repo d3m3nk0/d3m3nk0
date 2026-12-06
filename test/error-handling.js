@@ -21,7 +21,7 @@ process.env.D3M3NK0_HOME = HOME; // до require ядра: config.js читае�
 const config = require('../src/core/config');
 const { probeProfile } = require('../src/core/profiles');
 const { ensureServer, launchServer } = require('../src/core/autostart');
-const { McpManager } = require('../src/core/mcp');
+const { McpManager, stderrSummary } = require('../src/core/mcp');
 
 let failed = false;
 
@@ -170,6 +170,23 @@ async function main() {
     }
   });
 
+  await check('профиль: Ollama — «qwen3-8b» находится как «qwen3-8b:latest» и наоборот', async () => {
+    const srv = await serve((req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'qwen3-8b:latest' }, { id: 'heretic:q4' }, { id: 'gemma' }] }));
+    });
+    try {
+      for (const model of ['qwen3-8b', 'qwen3-8b:latest', 'gemma:latest', 'heretic:q4']) {
+        const r = await probeProfile({ provider: 'openai', baseUrl: srv.url, model });
+        assert.strictEqual(r.ok, true, `${model}: ${r.error}`);
+      }
+      // Другой тег — другая модель.
+      assert.strictEqual((await probeProfile({ provider: 'openai', baseUrl: srv.url, model: 'heretic' })).ok, false);
+    } finally {
+      await srv.close();
+    }
+  });
+
   /* ------------------------- автозапуск сервера ------------------------- */
 
   const notRunning = async () => ({ ok: false, reachable: false, error: 'нет соединения' });
@@ -262,6 +279,35 @@ async function main() {
     } finally {
       await mcp.closeAll();
     }
+  });
+
+  await check('MCP: нет модуля — в ошибке строка «Cannot find module», хотя за ней длинный стек', async () => {
+    const mcp = new McpManager();
+    try {
+      const report = await within(
+        10000,
+        mcp.connectAll({ nomod: { command: process.execPath, args: [path.join(TMP_ROOT, 'нет-такого', 'server.js')], startupTimeoutMs: 5000 } }),
+        'connectAll',
+      );
+      assert.strictEqual(report[0].ok, false);
+      assert.match(report[0].error, /Cannot find module/, report[0].error);
+      assert.ok(report[0].error.length < 1200, `ошибка длиной ${report[0].error.length}`);
+    } finally {
+      await mcp.closeAll();
+    }
+  });
+
+  await check('MCP: выжимка stderr — короткий целиком, длинный: строка ошибки + хвост', () => {
+    assert.strictEqual(stderrSummary('  коротко  '), 'коротко');
+    const head = "Error: Cannot find module 'C:\\x\\server.js'";
+    const long = `node:internal/modules/cjs/loader:1\n  throw err;\n${head}\n${'    at Module._load (node:internal)\n'.repeat(40)}Node.js v22`;
+    const s = stderrSummary(long);
+    assert.ok(s.length <= 600, `длина ${s.length}`);
+    assert.ok(s.startsWith(head), s.slice(0, 80));
+    assert.ok(s.endsWith('Node.js v22'));
+    // Ошибка уже в хвосте (Python: Traceback… последней строкой) — без повтора.
+    const py = `${'x'.repeat(900)}\nModuleNotFoundError: No module named 'rea'`;
+    assert.strictEqual(stderrSummary(py).split('ModuleNotFoundError').length, 2);
   });
 }
 

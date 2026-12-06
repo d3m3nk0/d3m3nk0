@@ -171,6 +171,8 @@ function withoutImageData(message) {
 }
 
 const ABORTED = Symbol('aborted');
+// Причины остановки «упёрся в предел длины»: Anthropic — max_tokens, OpenAI-совместимые — length.
+const TRUNCATED = new Set(['max_tokens', 'length']);
 
 /**
  * Ждать ответа на запрос доступа, но не дольше «Стопа»: при отмене — ABORTED.
@@ -386,12 +388,28 @@ class Agent {
         }
 
         live.streamed = ''; // ответ получен целиком и сохраняется ниже
+        // Ответ упёрся в предел длины (maxTokens): без пометки он выглядит
+        // законченным. Вызовы из такого ответа не выполняем — аргументы
+        // последнего могут быть обрезаны (write_file записал бы полфайла).
+        const truncated = TRUNCATED.has(result.stopReason);
+        const dropped = truncated ? result.blocks.filter((b) => b.type === 'tool_use').length : 0;
+        if (truncated) {
+          result.blocks = result.blocks.filter((b) => b.type !== 'tool_use');
+          const note = `[${tr('ответ обрезан: достигнут предел длины ответа')}]`;
+          const last = [...result.blocks].reverse().find((b) => b.type === 'text');
+          if (last) last.text += `\n\n${note}`;
+          else result.blocks.push({ type: 'text', text: note });
+        }
         // usage хранится в самом сообщении: после перезагрузки сессии счётчик
         // берётся из журнала и не пропадает.
         const assistantMessage = { role: 'assistant', blocks: result.blocks, ...(result.usage ? { usage: result.usage } : {}) };
         this.messages.push(assistantMessage);
         this.session?.append({ kind: 'message', message: assistantMessage });
-        this.emit({ type: 'assistant_message', message: assistantMessage, usage: result.usage });
+        this.emit({ type: 'assistant_message', message: assistantMessage, usage: result.usage, ...(truncated ? { truncated: true } : {}) });
+        if (truncated) {
+          this.emit({ type: 'info', message: tr('Ответ обрезан по пределу длины: увеличьте «Длину ответа» в профиле или попросите продолжить.') });
+          if (dropped) this.emit({ type: 'info', message: tr('Вызовы инструментов из обрезанного ответа не выполнены: {n}', { n: dropped }) });
+        }
 
         const toolUses = result.blocks.filter((b) => b.type === 'tool_use');
         if (!toolUses.length) {

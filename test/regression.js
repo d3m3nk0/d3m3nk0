@@ -1875,6 +1875,32 @@ async function main() {
     assert.strictEqual(killRunning(), 0, 'команда осталась в списке идущих');
   });
 
+  /* Ответ обрезан по пределу длины (finish_reason length) ------------------- */
+
+  await check('предел длины: ответ помечен в журнале и окне, есть подсказка', async () => {
+    const events = [];
+    const { session, agent } = closeAgent(events);
+    await agent.send('упрись в предел');
+    const msgs = fileMessages(session.file);
+    assert.deepStrictEqual(msgs.map((m) => m.role), ['user', 'assistant']);
+    assert.strictEqual(msgs[1].blocks[0].text, 'Начало длинного ответа, который \n\n[ответ обрезан: достигнут предел длины ответа]');
+    assert.ok(events.some((e) => e.type === 'assistant_message' && e.truncated), 'окно не знает, что ответ обрезан');
+    assert.ok(events.some((e) => e.type === 'info' && /Длину ответа/.test(e.message)), 'нет подсказки');
+  });
+
+  await check('предел длины посреди write_file: вызов не выполнен, полфайла не записано', async () => {
+    const events = [];
+    const { session, agent } = closeAgent(events);
+    const before = llm.requests.length;
+    await agent.send('упрись в предел файлом');
+    assert.ok(!fs.existsSync(path.join(TMP_ROOT, 'half.txt')), 'обрезанный write_file выполнен');
+    assert.strictEqual(llm.requests.length - before, 1, 'после обрезанного ответа агент пошёл дальше');
+    const msgs = fileMessages(session.file);
+    assert.deepStrictEqual(msgs.map((m) => m.role), ['user', 'assistant']);
+    assert.ok(!msgs[1].blocks.some((b) => b.type === 'tool_use'), 'в журнале остался обрезанный вызов');
+    assert.ok(events.some((e) => e.type === 'info' && /не выполнены: 1/.test(e.message)), 'нет сообщения о невыполненном вызове');
+  });
+
   await llm.close();
 }
 
