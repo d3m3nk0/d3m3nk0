@@ -15,6 +15,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { childEnv } = require('./child-env');
+const { decodeOutput } = require('./console-encoding');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache', '.d3m3nk0']);
@@ -251,6 +252,16 @@ function killRunning({ kill = killTreeSync } = {}) {
 }
 process.once('exit', () => killRunning());
 
+/**
+ * Окружение run_command. Python в трубу пишет в кодировке ANSI (cp1252), и её
+ * не отличить от OEM — просим UTF-8, если пользователь не задал своё.
+ */
+function commandEnv(passthrough) {
+  const env = childEnv({ passthrough });
+  if (!env.PYTHONIOENCODING) env.PYTHONIOENCODING = 'utf-8';
+  return env;
+}
+
 function killTreeSync(child) {
   if (!child.pid) return;
   if (process.platform !== 'win32') return killTree(child); // process.kill и так синхронный
@@ -485,15 +496,22 @@ const tools = [
           shell: isWin ? true : '/bin/sh',
           windowsHide: true,
           // Только белый список переменных: ключи из окружения команде не видны (issue #6).
-          env: childEnv({ passthrough: ctx.envPassthrough }),
+          env: commandEnv(ctx.envPassthrough),
           // Своя группа процессов (POSIX): по таймауту и «Стопу» гасим всю
           // группу, а не только оболочку — иначе `sleep 60; …` живёт дальше,
           // держит stdout открытым, и 'close' не приходит до его конца.
           detached: !isWin,
         });
         running.add(child);
-        let stdout = '';
-        let stderr = '';
+        // Байты, а не строки: кодировку видно только по всему выводу
+        // (UTF-8 или OEM-кодировка консоли, см. console-encoding.js).
+        const out = { stdout: [], stderr: [], stdoutBytes: 0, stderrBytes: 0 };
+        const collect = (name) => (d) => {
+          if (out[`${name}Bytes`] >= MAX_OUTPUT * 4) return;
+          out[name].push(d);
+          out[`${name}Bytes`] += d.length;
+        };
+        const text = (name) => decodeOutput(Buffer.concat(out[name]));
         let killed = false;
         let aborted = false;
         let done = false;
@@ -509,6 +527,8 @@ const tools = [
         const report = (code) => {
           const why = killed ? ` ${tr('(таймаут)')}` : aborted ? ` ${tr('(прервано пользователем)')}` : '';
           const parts = [`exit code: ${code}${why}`];
+          const stdout = text('stdout');
+          const stderr = text('stderr');
           if (stdout.trim()) parts.push(`stdout:\n${truncate(stdout.trim())}`);
           if (stderr.trim()) parts.push(`stderr:\n${truncate(stderr.trim())}`);
           return parts.join('\n');
@@ -528,12 +548,8 @@ const tools = [
           stop();
         };
         ctx.signal?.addEventListener('abort', onAbort, { once: true });
-        child.stdout.on('data', (d) => {
-          if (stdout.length < MAX_OUTPUT * 2) stdout += d.toString();
-        });
-        child.stderr.on('data', (d) => {
-          if (stderr.length < MAX_OUTPUT * 2) stderr += d.toString();
-        });
+        child.stdout.on('data', collect('stdout'));
+        child.stderr.on('data', collect('stderr'));
         child.on('error', (e) => {
           finish(tr('Не удалось запустить команду: {error}', { error: e.message }));
         });
