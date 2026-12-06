@@ -936,8 +936,11 @@ body.starting .companion { visibility: hidden; }
 }
 .companion.thinking::after { animation: memory-pulse 1.2s ease-in-out infinite; }
 @keyframes memory-pulse { 50% { opacity: 0.3; } }
-.memory-form { width: min(720px, 86vw); }
-.memory-form textarea { min-height: 280px; resize: vertical; }
+/* Панель кота: шире и выше обычного диалога, форма по ширине окна диалога. */
+dialog#memory-dialog { width: 900px; max-width: 92vw; max-height: 88vh; overflow: hidden; }
+.memory-form { box-sizing: border-box; width: 100%; max-height: 88vh; }
+.memory-form textarea { box-sizing: border-box; width: 100%; min-height: 50vh; resize: vertical; font-size: 13px; line-height: 1.5; }
+.memory-form .pane-note { overflow-wrap: anywhere; }
 body:not(.starting) #transcript { padding-bottom: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
