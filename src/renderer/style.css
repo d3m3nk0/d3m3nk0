@@ -825,7 +825,7 @@ body.creator header { background: color-mix(in srgb, var(--accent) 7%, transpare
 svg.cat { display: block; fill: currentColor; }
 .brand { display: flex; align-items: center; gap: 7px; }
 .brand-cat { color: var(--strong); display: inline-flex; }
-.brand-cat svg.cat { width: 22px; height: 22px; }
+.brand-cat svg.cat { width: 30px; height: 30px; }
 
 /* Фон стартового экрана: за всем содержимым main, виден только на старте. */
 main { position: relative; }
@@ -840,6 +840,32 @@ main > :not(#start-bg) { position: relative; z-index: 1; }
   transition: opacity 0.6s ease;
 }
 body.starting #start-bg { opacity: 1; }
+/* В чатах звёзды приглушены, чтобы не мешать читать; настройка — «Звёздный фон». */
+:root[data-bg='chats'] body:not(.starting) #start-bg { opacity: 0.55; }
+:root[data-bg='off'] #start-bg { opacity: 0; }
+
+/* Живой кот: хвост покачивается от основания, глаза иногда моргают. */
+.cat-tail {
+  transform-box: view-box;
+  transform-origin: 23.6px 49.6px;
+  animation: cat-tail 3.4s ease-in-out infinite alternate;
+}
+body.busy .cat-tail { animation-duration: 0.9s; }
+.cat-lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  animation: cat-blink 5.5s infinite;
+}
+.brand-cat .cat-lid { animation-delay: -2.3s; }
+@keyframes cat-tail {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(9deg); }
+}
+@keyframes cat-blink {
+  0%, 90%, 100% { transform: scaleY(0); }
+  93%, 95% { transform: scaleY(1); }
+}
 
 /* Пока чат пуст, карточка и поле ввода — одной группой по центру окна. */
 body.starting #transcript { flex: 0 0 auto; margin-top: auto; overflow: visible; padding-bottom: 18px; }
@@ -859,7 +885,7 @@ body.starting footer #input {
   text-align: center;
   gap: 6px;
 }
-.start-cat { width: 64px; height: 64px; color: var(--strong); margin-bottom: 8px; }
+.start-cat { width: 104px; height: 104px; color: var(--strong); margin-bottom: 8px; }
 .empty.start h3 { font-size: 22px; margin: 0; letter-spacing: 0.2px; }
 .start-sub { margin: 0; font-size: 13px; color: var(--muted); }
 .start-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
@@ -880,6 +906,95 @@ body.starting footer #input {
 .start-chip:hover { color: var(--text); border-color: var(--line-strong); }
 .start-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Кот-спутник: сидит на верхнем краю поля ввода, в чатах всегда на виду. */
+footer { position: relative; }
+.companion {
+  position: absolute;
+  top: -39px;
+  left: calc(max(18px, calc((100% - var(--col)) / 2)) + 16px);
+  width: 54px;
+  height: 54px;
+  color: var(--strong);
+  pointer-events: none;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+}
+.companion svg.cat { width: 100%; height: 100%; }
+body.starting .companion { visibility: hidden; }
+body:not(.starting) #transcript { padding-bottom: 52px; }
+
 @media (prefers-reduced-motion: reduce) {
   #start-bg { transition: none; }
+  .cat-tail, .cat-lid { animation: none; }
 }
+
+/* ---------------------------- папки-проекты слева ---------------------------- */
+
+.side-actions { display: flex; gap: 6px; }
+.side-actions #new-session { flex: 1; min-width: 0; }
+.side-actions #new-folder { flex: 0 0 auto; padding-left: 10px; padding-right: 10px; }
+
+.sessions { gap: 6px; }
+.folder { display: flex; flex-direction: column; gap: 2px; }
+.folder-head { display: flex; align-items: center; gap: 2px; }
+.folder-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.folder-toggle:hover { background: var(--panel-2); color: var(--text); }
+.folder.current .folder-toggle { color: var(--text); }
+.folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-count { margin-left: auto; font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.folder-add {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.folder-head:hover .folder-add,
+.folder-add:focus-visible,
+.folder.current .folder-add { opacity: 1; }
+.folder-add:hover { background: var(--panel-2); color: var(--text); }
+.folder-items { display: flex; flex-direction: column; gap: 2px; padding-left: 14px; }
+.folder.collapsed .folder-items { display: none; }
+.folder-items .session { padding: 5px 9px; }
+.folder-empty { font-size: 11.5px; color: var(--muted); padding: 4px 9px; font-style: italic; }
+
+/* Контурные иконки (start.js): линия цвета текста, текущая папка — «негатив». */
+svg.ico {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg.ico.solid { color: var(--strong); }
+svg.ico.solid path { fill: currentColor; }
+svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
+.folder.current .folder-name { color: var(--strong); }
+.start-chip svg.ico { width: 14px; height: 14px; }
+#new-folder { display: inline-flex; align-items: center; justify-content: center; }
+#new-folder svg.ico { width: 18px; height: 18px; }

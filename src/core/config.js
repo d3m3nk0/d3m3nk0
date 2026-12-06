@@ -23,6 +23,7 @@ const DEFAULTS = {
   maxTokens: 8192,
   temperature: 0,
   workdir: process.cwd(),
+  folders: [], // папки-проекты в левой колонке окна (folders.js)
   permissionMode: 'ask', // 'ask' | 'allow-edits' | 'yolo'
   contextBudget: 120000, // примерный лимит токенов запроса: история + промпт + схемы инструментов
   // Результаты инструментов прошлых ходов длиннее порога уходят в модель

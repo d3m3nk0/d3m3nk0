@@ -19,6 +19,7 @@ const profiles = require('../core/profiles');
 const autostart = require('../core/autostart');
 const creator = require('../core/creator');
 const { Session } = require('../core/session');
+const folders = require('../core/folders');
 const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
 const { NVIDIA_FAST_MODELS } = require('../core/resilience');
@@ -35,7 +36,9 @@ I18N.setLang(config.language); // язык меню, диалогов и соо�
 // Настройки, по которым идут запросы: активный профиль провайдера поверх обычных полей.
 // Профиль поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0).
 const live = () => creator.creatorConfig(profiles.effectiveConfig(config));
-let session = new Session();
+// Новая сессия запоминает папку, в которой начата: по ней чаты группируются слева.
+const freshSession = () => new Session(undefined, { workdir: config.workdir });
+let session = freshSession();
 let mcp = new McpManager();
 let agent = null;
 let mcpReport = []; // последний отчёт подключения MCP — для раздела «Плагины»
@@ -621,23 +624,74 @@ ipcMain.handle('session:menu', async (_e, { id, pinned }) => {
     return { action: null, error: tr('Не удалось удалить: {error}', { error: e.message || e }) };
   }
   if (isCurrent) {
-    session = new Session();
+    session = freshSession();
     await buildAgent({ history: [] });
   }
   return { action: 'delete', wasCurrent: isCurrent, newId: isCurrent ? session.id : null };
 });
 
-ipcMain.handle('session:new', async () => {
-  session = new Session();
+/**
+ * Сделать папку рабочей и запомнить её в списке слева. Несуществующая папка
+ * (удалили, отключили диск) — отказ: рабочая папка остаётся прежней.
+ * @returns {boolean} папка сменилась
+ */
+function switchWorkdir(dir) {
+  if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
+  const changed = !folders.sameDir(dir, config.workdir);
+  config = saveConfig({ workdir: changed ? path.resolve(dir) : config.workdir, folders: folders.addFolder(config.folders, dir) });
+  return changed;
+}
+
+// { workdir } — новый чат в этой папке (кнопка «+» у папки слева).
+ipcMain.handle('session:new', async (_e, opts) => {
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас работает. Остановите его и повторите.') };
+  if (opts?.workdir && !switchWorkdir(opts.workdir) && !folders.sameDir(opts.workdir, config.workdir)) {
+    return { ok: false, error: tr('Папка не найдена: {dir}', { dir: opts.workdir }) };
+  }
+  session = freshSession();
   await buildAgent({ history: [] });
-  return { id: session.id };
+  return { ok: true, id: session.id, workdir: config.workdir };
 });
 
+// Чат открывается в своей папке: рабочая папка переключается на неё.
 ipcMain.handle('session:load', async (_e, id) => {
   const loaded = Session.load(id);
-  session = new Session(id);
+  const dir = loaded.meta.workdir;
+  const missing = dir && !switchWorkdir(dir) && !folders.sameDir(dir, config.workdir) ? dir : null;
+  session = new Session(id, { workdir: dir || config.workdir });
   await buildAgent({ history: loaded.messages });
-  return { id, messages: loaded.messages };
+  return { id, messages: loaded.messages, workdir: config.workdir, missing };
+});
+
+// «Новая папка»: системный выбор папки, она становится рабочей, в ней — новый чат.
+ipcMain.handle('folder:pick', async () => {
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас работает. Остановите его и повторите.') };
+  const res = await dialog.showOpenDialog(win, {
+    title: tr('Папка проекта'),
+    defaultPath: config.workdir,
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (res.canceled || !res.filePaths[0]) return { ok: false };
+  switchWorkdir(res.filePaths[0]);
+  session = freshSession();
+  await buildAgent({ history: [] });
+  return { ok: true, id: session.id, workdir: config.workdir };
+});
+
+// Правый клик по папке слева. empty — в папке нет чатов, её можно убрать из списка.
+ipcMain.handle('folder:menu', async (_e, { dir, empty }) => {
+  const items = [
+    [tr('Новый чат в этой папке'), 'new'],
+    [tr('Открыть в проводнике'), 'open'],
+  ];
+  if (empty) items.push(['-'], [tr('Убрать из списка'), 'forget']);
+  const choice = await popupMenu(items);
+  if (choice === 'open') {
+    const err = await shell.openPath(dir);
+    return { action: null, error: err || null };
+  }
+  if (choice === 'forget') config = saveConfig({ folders: folders.removeFolder(config.folders, dir) });
+  return { action: choice };
 });
 
 // История текущей сессии — чтобы окно перерисовало чат на новом языке.

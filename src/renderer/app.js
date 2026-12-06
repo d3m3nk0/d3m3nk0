@@ -141,7 +141,10 @@ function addUsage(afterNode, usage) {
   const meta = el('div', 'msg-meta', usageText(usage));
   meta.title =
     tr('Вход — история, правила и схемы инструментов; выход — ответ модели; кэш — часть входа, прочитанная из кэша провайдера (дешевле обычного входа).');
+  const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
   afterNode.after(meta);
+  // Строка токенов — последняя в ответе: докрутить, чтобы её не закрывал кот над полем ввода.
+  if (atBottom) scrollDown();
   return meta;
 }
 
@@ -433,13 +436,13 @@ function updateStartChips() {
     const b = el('button', 'start-chip');
     b.type = 'button';
     b.title = title;
-    b.append(el('span', 'start-chip-icon', icon), el('span', 'start-chip-text', text));
+    b.append(window.StartScreen.icon(icon, 'start-chip-icon'), el('span', 'start-chip-text', text));
     b.onclick = () => openSettings(tab);
     return b;
   };
   box.replaceChildren(
-    chip('📁', folderName(dir), `${tr('Рабочая папка')}: ${dir}`, 'work'),
-    chip(mode === 'yolo' ? '⚠' : '🛡', mode, tr(MODE_TEXT[mode] || MODE_TEXT.ask), 'work'),
+    chip('folder', folderName(dir), `${tr('Рабочая папка')}: ${dir}`, 'work'),
+    chip({ yolo: 'warn', 'allow-edits': 'edit' }[mode] || 'shield', mode, tr(MODE_TEXT[mode] || MODE_TEXT.ask), 'work'),
   );
 }
 
@@ -456,14 +459,46 @@ function showEmptyState() {
   transcript.append(box);
   updateStartChips();
   document.body.classList.add('starting');
-  startBg.start();
+  syncBackground();
 }
 
+// Кот-спутник: в чатах сидит на краю поля ввода и всегда на виду; хвостом
+// машет быстрее, пока агент работает (body.busy). На стартовом экране спрятан —
+// там большой кот, и при первом сообщении он «перепрыгивает» на своё место.
+const companion = el('div', 'companion');
+companion.setAttribute('aria-hidden', 'true');
+companion.append(window.StartScreen.catLogo('companion-cat'));
+document.querySelector('main > footer').prepend(companion);
+
 function leaveStart() {
+  const big = transcript.querySelector('.start-cat');
+  const from = big?.getBoundingClientRect();
   transcript.querySelector('.empty')?.remove();
   document.body.classList.remove('starting');
-  startBg.stop();
+  syncBackground();
+  if (!from?.width || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // FLIP: кот стартует с места большого кота и долетает до поля ввода.
+  const to = companion.getBoundingClientRect();
+  if (!to.width) return;
+  const scale = from.width / to.width;
+  companion.animate(
+    [
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${scale})`, offset: 0 },
+      { transform: `translate(${(from.left - to.left) * 0.45}px, ${(from.top - to.top) * 0.45 - 60}px) scale(${(scale + 1) / 2})`, offset: 0.55 },
+      { transform: 'none', offset: 1 },
+    ],
+    { duration: 650, easing: 'cubic-bezier(.3,.7,.4,1)' },
+  );
 }
+
+// Фон рисуется, только когда он виден: настройка «Звёздный фон» (Look, data-bg).
+function syncBackground() {
+  const mode = document.documentElement.dataset.bg || 'chats';
+  const on = mode === 'chats' || (mode === 'start' && document.body.classList.contains('starting'));
+  if (on) startBg.start();
+  else startBg.stop();
+}
+new MutationObserver(syncBackground).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bg'] });
 
 /* ------------------------- контекст в строке состояния ------------------------ */
 
@@ -695,44 +730,150 @@ function startRename(btn, s) {
   field.addEventListener('blur', () => finish(field.value.trim() ? true : false));
 }
 
+// Папки-проекты слева: под каждой — её чаты. Пути сравниваются как в folders.js
+// (без регистра на Windows и без хвостового «\»).
+const dirKey = (d) => String(d || '').replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase();
+const COLLAPSED_KEY = 'd3m3nk0.collapsedFolders';
+const collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'));
+
+/**
+ * Группы для списка: папки по свежести чатов (порядок не прыгает при открытии
+ * чата), новая пустая текущая — сверху, другие пустые ниже; чаты без папки
+ * (старые журналы) — в конце.
+ */
+function groupSessions(list, known, current) {
+  const groups = new Map();
+  const group = (dir) => {
+    const key = dir ? dirKey(dir) : '';
+    if (!groups.has(key)) groups.set(key, { key, dir: dir || null, sessions: [], mtime: 0 });
+    return groups.get(key);
+  };
+  if (current) group(current);
+  for (const s of list) {
+    const g = group(s.workdir);
+    g.sessions.push(s);
+    g.mtime = Math.max(g.mtime, s.mtime || 0);
+  }
+  for (const d of known || []) group(d);
+  const cur = current ? groups.get(dirKey(current)) : null;
+  if (cur && !cur.sessions.length) cur.mtime = Infinity;
+  return [...groups.values()].sort((x, y) => Number(!x.dir) - Number(!y.dir) || y.mtime - x.mtime);
+}
+
+function setCollapsed(key, on) {
+  if (on) collapsed.add(key);
+  else collapsed.delete(key);
+  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
+}
+
+// После смены папки (чат из другой папки, новая папка): шапка и стартовый экран — по ней.
+async function afterFolderSwitch(res) {
+  if (res?.workdir && dirKey(res.workdir) !== dirKey((currentConfig?.live || currentConfig)?.workdir)) await refreshConfig();
+}
+
+async function newChatIn(dir) {
+  const res = await window.d3.newSession(dir ? { workdir: dir } : undefined);
+  if (res?.ok === false) {
+    if (res.error) addError(res.error);
+    return;
+  }
+  await afterFolderSwitch(res);
+  renderHistory([]);
+  refreshSessions();
+}
+
+function sessionButton(s, box) {
+  // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
+  const btn = el('button', 'session', s.name || s.title || s.id);
+  btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\n${tr('Правый клик — переименовать, закрепить или удалить')}`;
+  btn.dataset.id = s.id;
+  if (s.pinned) btn.classList.add('pinned');
+  if (s.current) btn.classList.add('active');
+  btn.onclick = async () => {
+    const res = await window.d3.loadSession(s.id);
+    await afterFolderSwitch(res);
+    renderHistory(res.messages);
+    for (const b of box.querySelectorAll('.session')) b.classList.remove('active');
+    btn.classList.add('active');
+    if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
+    refreshSessions();
+  };
+  btn.oncontextmenu = async (e) => {
+    e.preventDefault();
+    const res = await window.d3.sessionMenu(s.id, s.pinned);
+    if (res.error) addError(res.error);
+    if (!res.action) return;
+    if (res.action === 'rename') {
+      startRename(btn, s);
+      return;
+    }
+    if (res.action === 'delete') {
+      if (res.wasCurrent) {
+        renderHistory([]);
+        addInfo(tr('Сессия удалена, начата новая {id}', { id: res.newId }));
+      } else {
+        addInfo(tr('Сессия перемещена в Корзину'));
+      }
+    }
+    refreshSessions();
+  };
+  return btn;
+}
+
 async function refreshSessions() {
   const list = await window.d3.listSessions();
   const box = $('sessions');
+  const cur = currentConfig?.workdir;
   box.replaceChildren();
-  for (const s of list) {
-    // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
-    const btn = el('button', 'session', s.name || s.title || s.id);
-    btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\n${tr('Правый клик — переименовать, закрепить или удалить')}`;
-    btn.dataset.id = s.id;
-    if (s.pinned) btn.classList.add('pinned');
-    if (s.current) btn.classList.add('active');
-    btn.onclick = async () => {
-      const res = await window.d3.loadSession(s.id);
-      renderHistory(res.messages);
-      for (const b of box.children) b.classList.remove('active');
-      btn.classList.add('active');
-      addInfo(tr('Сессия {id} загружена', { id: s.id }));
-    };
-    btn.oncontextmenu = async (e) => {
-      e.preventDefault();
-      const res = await window.d3.sessionMenu(s.id, s.pinned);
-      if (res.error) addError(res.error);
-      if (!res.action) return;
-      if (res.action === 'rename') {
-        startRename(btn, s);
-        return;
+  for (const g of groupSessions(list, currentConfig?.folders, cur)) {
+    const wrap = el('div', 'folder');
+    const isCur = g.dir && dirKey(g.dir) === dirKey(cur);
+    const shut = collapsed.has(g.key) && !isCur;
+    wrap.classList.toggle('current', !!isCur);
+    wrap.classList.toggle('collapsed', shut);
+    const head = el('div', 'folder-head');
+    const toggle = el('button', 'folder-toggle');
+    toggle.setAttribute('aria-expanded', String(!shut));
+    toggle.title = g.dir || tr('Чаты, начатые до появления папок');
+    // Значок: открытая папка — развёрнута, закрытая — свёрнута; текущая закрашена.
+    const ico = window.StartScreen.icon(!g.dir ? 'chat' : shut ? 'folder' : 'folder-open', 'folder-icon');
+    if (isCur) ico.classList.add('solid');
+    toggle.append(ico, el('span', 'folder-name', g.dir ? folderName(g.dir) : tr('Прочие чаты')));
+    if (g.sessions.length) toggle.append(el('span', 'folder-count', String(g.sessions.length)));
+    toggle.onclick = () => {
+      setCollapsed(g.key, !wrap.classList.contains('collapsed'));
+      wrap.classList.toggle('collapsed');
+      const open = !wrap.classList.contains('collapsed');
+      toggle.setAttribute('aria-expanded', String(open));
+      if (g.dir) {
+        const next = window.StartScreen.icon(open ? 'folder-open' : 'folder', 'folder-icon');
+        if (isCur) next.classList.add('solid');
+        ico.replaceWith(next);
       }
-      if (res.action === 'delete') {
-        if (res.wasCurrent) {
-          renderHistory([]);
-          addInfo(tr('Сессия удалена, начата новая {id}', { id: res.newId }));
-        } else {
-          addInfo(tr('Сессия перемещена в Корзину'));
+    };
+    head.append(toggle);
+    if (g.dir) {
+      const add = el('button', 'folder-add', '+');
+      add.title = tr('Новый чат в этой папке');
+      add.setAttribute('aria-label', add.title);
+      add.onclick = () => newChatIn(g.dir);
+      head.append(add);
+      toggle.oncontextmenu = async (e) => {
+        e.preventDefault();
+        const res = await window.d3.folderMenu(g.dir, !g.sessions.length);
+        if (res.error) addError(res.error);
+        if (res.action === 'new') newChatIn(g.dir);
+        if (res.action === 'forget') {
+          await refreshConfig();
+          refreshSessions();
         }
-      }
-      refreshSessions();
-    };
-    box.append(btn);
+      };
+    }
+    const items = el('div', 'folder-items');
+    for (const s of g.sessions) items.append(sessionButton(s, box));
+    if (!g.sessions.length) items.append(el('div', 'folder-empty', tr('Пока нет чатов')));
+    wrap.append(head, items);
+    box.append(wrap);
   }
 }
 
@@ -830,6 +971,7 @@ window.d3.onPermission((req) => showPermission(req));
 
 function setBusy(value) {
   busy = value;
+  document.body.classList.toggle('busy', value); // кот машет хвостом быстрее, пока агент работает
   sendBtn.disabled = value;
   stopBtn.hidden = !value;
   input.disabled = value;
@@ -941,10 +1083,15 @@ input.addEventListener('keydown', (e) => {
   }
 });
 
-$('new-session').onclick = async () => {
-  const res = await window.d3.newSession();
+$('new-session').onclick = () => newChatIn(null);
+
+// «Новая папка»: системный выбор папки, она становится рабочей, в ней — новый чат.
+$('new-folder').onclick = async () => {
+  const res = await window.d3.pickFolder();
+  if (res.error) addError(res.error);
+  if (!res.ok) return;
+  await refreshConfig();
   renderHistory([]);
-  addInfo(tr('Новая сессия {id}', { id: res.id }));
   refreshSessions();
 };
 
@@ -1260,7 +1407,7 @@ function renderLook(look = window.Look.load()) {
     b.onclick = () => renderLook(window.Look.set('accent', o.value));
     sw.append(b);
   }
-  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
+  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
   window.Markdown.renderMarkdownInto($('look-preview'), preview());
 }
 
@@ -1513,6 +1660,7 @@ setSidebarWidth(savedSidebar(), false);
 
 // Логотип-кот у названия: белый на тёмной теме, чёрный на светлой (currentColor).
 $('brand-cat').append(window.StartScreen.catLogo());
+$('new-folder').replaceChildren(window.StartScreen.icon('folder-plus'));
 
 /* --------------------------------- старт --------------------------------- */
 

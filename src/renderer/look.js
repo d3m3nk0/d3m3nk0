@@ -63,6 +63,12 @@
       { value: '1000', label: 'Широкая' },
       { value: '100%', label: 'Во всю ширину' },
     ],
+    // Звёздный фон (start.js): во всех чатах, только на стартовом экране или выключен.
+    bg: [
+      { value: 'chats', label: 'Во всех чатах' },
+      { value: 'start', label: 'Только на стартовом экране' },
+      { value: 'off', label: 'Выключен' },
+    ],
   };
 
   const DEFAULTS = {
@@ -74,6 +80,7 @@
     code: 'auto',
     fontSize: '14',
     col: '820',
+    bg: 'chats',
   };
 
   function load() {
@@ -116,6 +123,7 @@
     root.style.setProperty('--font-answer', pick('fontAnswer', look.fontAnswer).css);
     root.style.setProperty('--font-code', pick('fontCode', look.fontCode).css);
     root.style.setProperty('--font-size', `${Number(look.fontSize) || 14}px`);
+    root.dataset.bg = look.bg || DEFAULTS.bg;
     root.style.setProperty('--col', look.col === '100%' ? '100%' : `${Number(look.col) || 820}px`);
     // Рамка окна и меню Windows — в тон теме (через главный процесс).
     window.d3?.setTheme?.(look.theme);

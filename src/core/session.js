@@ -15,6 +15,11 @@ const { tr } = require('../i18n/i18n');
  *  - ручное { kind: 'meta', meta: { name, source: 'manual' } } — Session.rename();
  *    действует ПОСЛЕДНЯЯ ручная запись, и она всегда важнее авто-имени.
  * Авто-имя после любой записи meta больше не пишется — ручное не затирается.
+ *
+ * Рабочая папка сессии — { kind: 'meta', meta: { workdir } }, пишется при первом
+ * сообщении пользователя (папка, в которой начат разговор); действует последняя.
+ * По ней окно группирует чаты под папками-проектами. Старые журналы без неё
+ * получают папку, в которой их продолжили.
  */
 
 const fs = require('node:fs');
@@ -65,7 +70,7 @@ function cleanManualName(raw) {
 
 /** Из журнала: действующее имя (pickName) и текст первого сообщения пользователя. */
 function scanJournal(file) {
-  const out = { name: null, firstText: null };
+  const out = { name: null, firstText: null, workdir: null };
   let raw = '';
   try {
     raw = fs.readFileSync(file, 'utf8');
@@ -81,7 +86,10 @@ function scanJournal(file) {
     } catch {
       continue; // битая строка не должна ломать чтение
     }
-    if (entry?.kind === 'meta') metas.push(entry.meta);
+    if (entry?.kind === 'meta') {
+      metas.push(entry.meta);
+      if (typeof entry.meta?.workdir === 'string' && entry.meta.workdir) out.workdir = entry.meta.workdir;
+    }
     else if (out.firstText == null && isUserText(entry)) out.firstText = textOf(entry.message);
   }
   out.name = pickName(metas);
@@ -119,18 +127,31 @@ function newId() {
 }
 
 class Session {
-  constructor(id) {
+  /** @param {string} [id] @param {{ workdir?: string }} [opts] папка, где идёт разговор */
+  constructor(id, { workdir } = {}) {
     ensureHome();
     // id приходит из окна (session:load): проверяем, чтобы «../…» не вывел журнал из папки сессий.
     this.id = id ? checkId(id) : newId();
     this.file = path.join(SESSIONS_DIR, `${this.id}.jsonl`);
     this.meta = { name: null };
     this.named = false; // имя уже определено (или его не из чего сделать) — больше не трогаем
+    this.workdir = workdir || null;
+    this.workdirSaved = false;
   }
 
   append(entry) {
     fs.appendFileSync(this.file, JSON.stringify({ ts: Date.now(), entry }) + '\n', 'utf8');
     if (!this.named && isUserText(entry)) this.ensureName();
+    if (!this.workdirSaved && isUserText(entry)) this.ensureWorkdir();
+  }
+
+  /** Записать папку сессии, если в журнале её ещё нет (одна запись на журнал). */
+  ensureWorkdir() {
+    this.workdirSaved = true;
+    if (!this.workdir) return;
+    const { workdir } = scanJournal(this.file);
+    if (workdir) return;
+    fs.appendFileSync(this.file, JSON.stringify({ ts: Date.now(), entry: { kind: 'meta', meta: { workdir: this.workdir } } }) + '\n', 'utf8');
   }
 
   /**
@@ -170,8 +191,9 @@ class Session {
       }
     }
     const messages = entries.filter((e) => e.entry && e.entry.kind === 'message').map((e) => e.entry.message);
-    const name = pickName(entries.filter((e) => e.entry?.kind === 'meta').map((e) => e.entry.meta));
-    return { id, messages, entries, meta: { name } };
+    const metas = entries.filter((e) => e.entry?.kind === 'meta').map((e) => e.entry.meta);
+    const workdir = metas.filter((m) => typeof m?.workdir === 'string' && m.workdir).pop()?.workdir || null;
+    return { id, messages, entries, meta: { name: pickName(metas), workdir } };
   }
 
   /**
@@ -225,11 +247,11 @@ class Session {
       .map((f) => {
         const file = path.join(SESSIONS_DIR, f);
         const st = fs.statSync(file);
-        const { name, firstText } = scanJournal(file);
+        const { name, firstText, workdir } = scanJournal(file);
         const title = (firstText || '').slice(0, 60);
         const id = f.replace(/\.jsonl$/, '');
         // Старые журналы без записи meta: имя считается на лету, в журнал не пишется.
-        return { id, mtime: st.mtimeMs, name: name ?? sessionName(firstText), title, pinned: pinned.has(id) };
+        return { id, mtime: st.mtimeMs, name: name ?? sessionName(firstText), title, pinned: pinned.has(id), workdir };
       })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.mtime - a.mtime);
   }

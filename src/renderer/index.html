@@ -17,14 +17,19 @@
       <svg class="cat" viewBox="0 0 64 64" aria-hidden="true">
         <path fill="currentColor" fill-rule="evenodd" d="M20.8 19.6C20 14.6 20.6 9.6 22.2 5L28.8 10C30.9 9.4 33.1 9.4 35.2 10L41.8 5C43.4 9.6 44 14.6 43.2 19.6C42.3 25.4 37.8 28.6 32 28.6C26.2 28.6 21.7 25.4 20.8 19.6ZM24.6 18C26.1 16 28.8 16.2 29.8 18.8C28.1 20.2 25.9 19.9 24.6 18ZM39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
         <path fill="currentColor" fill-rule="evenodd" d="M26.6 26C24.2 30.4 23 36 22.4 41C21.8 46 21.4 51.4 22.6 55.6C23.6 59 25.6 60.8 28.2 60.8L35.8 60.8C38.4 60.8 40.4 59 41.4 55.6C42.6 51.4 42.2 46 41.6 41C41 36 39.8 30.4 37.4 26ZM31.5 46.5C31.3 51 31.3 56 31.4 60.8L32.6 60.8C32.7 56 32.7 51 32.5 46.5Z"/>
-        <path fill="currentColor" d="M24.2 51.4C19.4 56.6 13 58.4 8 56.2C5.8 55.2 6.4 52.6 8.6 53.2C13 54.4 18 53.2 23 48.4Z"/>
+        <path class="cat-tail" fill="currentColor" d="M24.2 51.4C19.4 56.6 13 58.4 8 56.2C5.8 55.2 6.4 52.6 8.6 53.2C13 54.4 18 53.2 23 48.4Z"/>
+        <path class="cat-lid" fill="currentColor" stroke="currentColor" stroke-width="0.6" d="M24.6 18C26.1 16 28.8 16.2 29.8 18.8C28.1 20.2 25.9 19.9 24.6 18Z"/>
+        <path class="cat-lid" fill="currentColor" stroke="currentColor" stroke-width="0.6" d="M39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
       </svg>
     </template>
     <aside id="sidebar">
       <div class="brand"><span id="brand-cat" class="brand-cat"></span>d3m3nk0<span class="ver" id="app-version"></span></div>
       <div id="sidebar-resizer" role="separator" aria-orientation="vertical" tabindex="0"
            title="Потяните, чтобы изменить ширину. Двойной клик — исходная ширина"></div>
-      <button id="new-session" class="ghost">+ Новая сессия</button>
+      <div class="side-actions">
+        <button id="new-session" class="ghost">+ Новая сессия</button>
+        <button id="new-folder" class="ghost" title="Новая папка: выбрать папку проекта, в ней начнётся новый чат" aria-label="Новая папка">+</button>
+      </div>
       <div id="sessions" class="sessions"></div>
       <div class="sidebar-foot">
         <div id="profile-menu" class="popover" role="menu" hidden>
@@ -239,6 +244,7 @@
                 <div class="look-row"><div class="lr-title">Шрифт ответов</div><select id="look-fontAnswer"></select></div>
                 <div class="look-row"><div class="lr-title">Размер текста</div><select id="look-fontSize"></select></div>
                 <div class="look-row"><div class="lr-title">Ширина чата</div><select id="look-col"></select></div>
+                <div class="look-row"><div class="lr-title">Звёздный фон</div><select id="look-bg"></select></div>
               </div>
 
               <h3 class="look-sub">Код</h3>

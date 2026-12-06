@@ -611,6 +611,40 @@ async function main() {
     assert.ok(!JSON.parse(fs.readFileSync(path.join(HOME, 'sessions', 'pinned.json'), 'utf8')).includes(sNew), 'осталась в pinned.json');
   });
 
+  await check('сессии: папка пишется один раз при первом сообщении, видна в list() и load()', async () => {
+    const work = path.join(HOME, 'proj-a');
+    const s = new Session(undefined, { workdir: work });
+    const user = (text) => ({ kind: 'message', message: { role: 'user', blocks: [{ type: 'text', text }] } });
+    s.append(user('Сделай отчёт по балке'));
+    s.append(user('И ещё график'));
+    const metas = fs.readFileSync(s.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).entry).filter((e) => e.kind === 'meta');
+    assert.strictEqual(metas.filter((m) => m.meta.workdir).length, 1, JSON.stringify(metas));
+    assert.ok(metas.some((m) => m.meta.name), 'авто-имя не записано из-за записи папки');
+    assert.strictEqual(Session.list().find((x) => x.id === s.id).workdir, work);
+    assert.strictEqual(Session.load(s.id).meta.workdir, work);
+    // Продолжение в другой папке не перезаписывает исходную.
+    const again = new Session(s.id, { workdir: path.join(HOME, 'proj-b') });
+    again.append(user('продолжим'));
+    assert.strictEqual(Session.load(s.id).meta.workdir, work);
+    await Session.remove(s.id);
+  });
+
+  await check('папки: один путь без регистра и хвостового «\\», новая — первой, удаление', () => {
+    const F = require('../src/core/folders');
+    assert.ok(F.sameDir('C:\\Proj\\', 'c:/proj', 'win32'));
+    assert.ok(!F.sameDir('/a/Proj', '/a/proj', 'linux'));
+    const a = path.resolve('fold-a');
+    const b = path.resolve('fold-b');
+    let list = F.addFolder([], a);
+    list = F.addFolder(list, b);
+    list = F.addFolder(list, a + path.sep);
+    assert.deepStrictEqual(list, [a, b]);
+    assert.deepStrictEqual(F.removeFolder(list, b), [a]);
+    let many = [];
+    for (let i = 0; i < F.MAX_FOLDERS + 5; i++) many = F.addFolder(many, path.resolve(`f${i}`));
+    assert.strictEqual(many.length, F.MAX_FOLDERS);
+  });
+
   await check('сессии: id с путём отвергается, файлы вне папки не трогаются', async () => {
     const outside = path.join(HOME, 'victim.jsonl');
     fs.writeFileSync(outside, 'x');
