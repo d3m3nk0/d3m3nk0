@@ -17,10 +17,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { runTurn, estimateMessagesTokens } = require('./providers');
 const { runWithRetry } = require('./resilience');
-const { isAlwaysAllowed, suggestRule, sameRule } = require('./permissions');
+const { suggestRule, sameRule } = require('./permissions');
 const { isDangerous } = require('./dangerous');
-const { creatorBlock } = require('./creator');
-const { toolSchemas, runTool } = require('./tools');
+const rulesMod = require('./rules');
+const { toolSchemas, runTool, outsidePath } = require('./tools');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
 const summarizer = require('./summarizer');
 const I18N = require('../i18n/i18n');
@@ -28,7 +28,6 @@ const I18N = require('../i18n/i18n');
 const { tr } = I18N;
 
 const MAX_STEPS = 40;
-const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_search', 'view_image', 'read_pdf']);
 
 const RULES_FILES = ['D3M3NK0.md', 'AGENTS.md', 'CLAUDE.md'];
 const RULES_MAX_CHARS = 8000; // ~2000 токенов: правила уходят в каждый запрос
@@ -202,12 +201,8 @@ function untilAborted(promise, signal) {
 function needsApproval(mode, toolName, input, rules, workdir) {
   // Опасный вызов спрашивает всегда: ни yolo, ни «Разрешать всегда» его не снимают.
   if (isDangerous(toolName, input, workdir)) return true;
-  if (mode === 'yolo') return false;
-  if (isAlwaysAllowed(toolName, input, rules)) return false; // «Разрешать всегда»
-  if (mode === 'allow-edits') return toolName === 'run_command' || toolName.startsWith('mcp__');
-  // 'ask'
-  if (READ_ONLY_TOOLS.has(toolName)) return false;
-  return true;
+  // Режим и «Разрешать всегда» — та же функция, что в единой точке checkAction().
+  return rulesMod.modeAsks(mode, toolName, input, rules);
 }
 
 class Agent {
@@ -219,7 +214,9 @@ class Agent {
     this.session = session;
     this.mcp = mcp;
     this.emit = emit || (() => {});
-    this.askPermission = askPermission || (async () => true);
+    // Спросить некого (нет окна и терминала) — это отказ, а не «разрешено».
+    this.askPermission = askPermission || (async () => false);
+    this.rulesNoticed = null; // хэш файла правил, о котором уже сказали в чате
     this.messages = [];
     this.system = buildSystemPrompt(config);
     this.busy = false;
@@ -260,6 +257,48 @@ class Agent {
     if (!this.session) return;
     this.session.append({ kind: 'message', message: journalCopy });
     this.journalIndex.set(message, this.journalCount++);
+  }
+
+  /** Решение по действию: единая точка проверки (src/core/rules.js). */
+  checkAction(action, snap = rulesMod.loadRules(this.config.workdir)) {
+    const workdir = this.config.workdir;
+    return rulesMod.checkAction(action, {
+      mode: this.config.permissionMode,
+      workdir,
+      snap,
+      alwaysAllow: this.config.alwaysAllow,
+      creatorActive: !!this.config.creatorActive,
+      trusted: rulesMod.isTrusted(snap, this.config.rulesTrust),
+      outside: (raw) => outsidePath(raw, workdir),
+    });
+  }
+
+  /**
+   * allow-правила проекта действуют только после явного «да»: показываем,
+   * что именно файл разрешает. Не приняли — одна строка в чате, что allow не
+   * действуют (deny и ask действуют и так). Изменился файл — спросим снова.
+   */
+  async confirmProjectRules(snap, signal) {
+    if (!snap.rules || !snap.allows.length) return;
+    if (rulesMod.isTrusted(snap, this.config.rulesTrust)) return;
+    if (this.rulesNoticed === snap.hash) return;
+    const answer = await untilAborted(this.askPermission({
+      id: `rules-${snap.hash.slice(0, 12)}`,
+      kind: 'rules_trust',
+      name: rulesMod.RULES_FILE,
+      input: { allow: snap.allows },
+      always: null,
+      reason: null,
+    }), signal);
+    if (answer === true || answer === 'always') {
+      const rulesTrust = { ...(this.config.rulesTrust || {}), [rulesMod.trustKey(snap)]: snap.hash };
+      this.config = { ...this.config, rulesTrust };
+      this.onConfigChange({ rulesTrust });
+      this.emit({ type: 'info', message: tr('Правила проекта приняты: {file}', { file: rulesMod.RULES_FILE }) });
+      return;
+    }
+    this.rulesNoticed = snap.hash;
+    if (answer !== ABORTED) this.emit({ type: 'info', message: tr('Правила проекта приняты не полностью: allow не действуют до подтверждения') });
   }
 
   /** Добавить правило «Разрешать всегда» и сохранить его в настройках. */
@@ -373,9 +412,21 @@ class Agent {
 
   async send(text, { signal } = {}) {
     if (this.busy) throw new Error(tr('Агент уже работает над предыдущим запросом'));
+    // Файл правил с ошибкой: агент сообщает и останавливается, а не игнорирует его.
+    const snap = rulesMod.loadRules(this.config.workdir);
+    if (snap.error) {
+      this.emit({ type: 'error', message: tr('Файл правил {file} с ошибкой: {error}. Исправьте его — до тех пор агент не работает.', { file: rulesMod.RULES_FILE, error: snap.error }) });
+      return;
+    }
     this.busy = true;
     this.controller = new AbortController();
     const sig = signal || this.controller.signal;
+    try {
+      await this.confirmProjectRules(snap, sig);
+    } catch (e) {
+      this.busy = false;
+      throw e;
+    }
 
     const userMessage = { role: 'user', blocks: [{ type: 'text', text }] };
     this.messages.push(userMessage);
@@ -462,19 +513,24 @@ class Agent {
             this.skipAborted(call, results);
             continue;
           }
-          // Режим создателя: ключи и опасные git-команды закрыты — не спрашиваем, а отказываем.
-          const blocked = this.config.creatorActive ? creatorBlock(call.name, call.input, this.config.workdir) : null;
-          if (blocked) {
-            results.push({ type: 'tool_result', id: call.id, content: blocked, is_error: true });
-            this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: false, output: blocked });
+          // Единая точка проверки: жёсткие запреты, правила проекта, опасный
+          // список, режим. Снимок правил живёт до конца этого вызова.
+          const snap = rulesMod.loadRules(this.config.workdir);
+          const decision = this.checkAction({ tool: call.name, input: call.input || {} }, snap);
+          if (decision.verdict === 'deny') {
+            if (snap.error && this.rulesNoticed !== `error:${snap.hash}`) {
+              this.rulesNoticed = `error:${snap.hash}`;
+              this.emit({ type: 'error', message: decision.reason });
+            }
+            results.push({ type: 'tool_result', id: call.id, content: decision.reason, is_error: true });
+            this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: false, output: decision.reason });
             continue;
           }
-          // Для опасного вызова «Разрешать всегда» не предлагаем: правило
-          // всё равно не сработает — гейт спрашивает раньше правил.
-          const danger = isDangerous(call.name, call.input, this.config.workdir);
-          const suggestion = danger ? null : suggestRule(call.name, call.input);
-          const answer = needsApproval(this.config.permissionMode, call.name, call.input, this.config.alwaysAllow, this.config.workdir)
-            ? await untilAborted(this.askPermission({ id: call.id, name: call.name, input: call.input, always: suggestion?.label || null }), sig)
+          // «Разрешать всегда» предлагаем, только когда спрашивает сам режим:
+          // опасное, ask-правило и выход наружу спросят всё равно.
+          const suggestion = decision.offerAlways ? suggestRule(call.name, call.input) : null;
+          const answer = decision.verdict === 'ask'
+            ? await untilAborted(this.askPermission({ id: call.id, name: call.name, input: call.input, always: suggestion?.label || null, reason: decision.reason || null }), sig)
             : true;
           // «Стоп», пока висел вопрос: вызов не выполняется, даже если на
           // карточку нажмут «Разрешить» потом.
@@ -499,7 +555,10 @@ class Agent {
           try {
             const ctx = {
               workdir: this.config.workdir,
-              allowOutside: this.config.permissionMode === 'yolo',
+              // Наружу — только yolo и только после «да» на вопрос о пути.
+              allowOutside: !!decision.outside,
+              // read: deny из правил проекта — скрыть из list_dir / glob / grep.
+              hidden: snap.rules ? (abs) => rulesMod.readDenied(snap, this.config.workdir, abs) : null,
               envPassthrough: this.config.envPassthrough,
               signal: sig,
               resizeImage: this.imageResizer,
@@ -640,6 +699,8 @@ class Agent {
    */
   applySummary({ summary, first, prevSummary }) {
     this.pendingSummary = null;
+    // Та же точка проверки, что у инструментов (для внутренних операций — allow).
+    if (this.checkAction({ kind: 'internal', op: 'summary.apply' }).verdict !== 'allow') return false;
     const idx = this.messages.indexOf(first);
     if (idx < 0 || this.summaryMsg !== prevSummary) return false;
     const lang = languageOf(this.config);
@@ -658,6 +719,8 @@ class Agent {
    */
   editSummary(text) {
     if (!this.summary) throw new Error(tr('Резюме ещё нет: сессия пока помещается в контекст целиком'));
+    const gate = this.checkAction({ kind: 'internal', op: 'summary.edit' });
+    if (gate.verdict !== 'allow') throw new Error(gate.reason || tr('Правка резюме запрещена'));
     const sections = summarizer.parseSummary(text);
     if (!sections) throw new Error(tr('В резюме должны остаться все пять разделов: задача, что сделано, файлы, решения, что осталось'));
     const summary = { ...this.summary, sections, at: Date.now(), edited: true };

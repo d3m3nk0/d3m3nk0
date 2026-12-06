@@ -10,6 +10,10 @@
  *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
  *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
  *
+ * Список под обе оболочки (cmd и PowerShell), без учёта регистра. Чтение и
+ * запись отдельных файлов здесь не ловятся — это работа правил проекта
+ * (src/core/rules.js), которые разбирают пути в команде.
+ *
  * Это не полноценный разбор shell, а защита от типовых разрушительных форм.
  * Лучше лишний раз спросить, чем молча выполнить `rm -rf` в yolo.
  */
@@ -28,6 +32,17 @@ const DELETE_PATTERNS = [
   /\b(?:rd|rmdir)\b[^|;&\r\n]*\s\/s\b/i,
   /\b(?:del|erase)\b[^|;&\r\n]*\s\/s\b/i,
   /\b(?:format(?:\.com)?\s+[a-z]:|format-volume\b)/i,
+  // Удаление конвейером без -Recurse: gci -r | Remove-Item, dir /s | del.
+  /\b(?:get-childitem|gci|ls|dir)\b[^\r\n]*\|\s*(?:remove-item|ri|rm|del|erase|rd|rmdir)\b/i,
+  // rimraf и разрушительное для дисков, теневых копий и реестра.
+  /\brimraf\b/i,
+  /\b(?:clear-disk|initialize-disk|remove-partition|diskpart)\b/i,
+  /\bvssadmin(?:\.exe)?\s+delete\b/i,
+  /\bwmic(?:\.exe)?\b[^\r\n]*\bshadowcopy\b[^\r\n]*\bdelete\b/i,
+  /\bcipher(?:\.exe)?\s+\/w\b/i,
+  /\bbcdedit\b/i,
+  /\breg(?:\.exe)?\s+delete\b/i,
+  /\bremove-item\b[^\r\n]*\bhk(?:lm|cu|cr|u|cc):/i,
 ];
 
 // 2. Скачивание и запуск одной командой: `curl … | sh`, `iwr … | iex`,
@@ -38,6 +53,12 @@ const DOWNLOAD_EXEC = [
   new RegExp(`\\b${DOWNLOADERS}\\b[^\\r\\n]*\\|\\s*(?:iex|invoke-expression|sh|bash|zsh|powershell|pwsh)\\b`, 'i'),
   new RegExp(`\\b(?:iex|invoke-expression)\\s*\\(\\s*${DOWNLOADERS}\\b`, 'i'),
   /\b(?:iex|invoke-expression)\b[^\r\n]*\.download(?:string|data)\s*\(/i,
+  // Скачанное — в интерпретатор конвейером: | python, | node, | cmd.
+  new RegExp(`\\b${DOWNLOADERS}\\b[^\\r\\n]*\\|\\s*(?:python3?|py|node|cmd|perl|ruby)\\b`, 'i'),
+  // Встроенные в Windows «загрузчики-запускатели» (LOLBins).
+  /\bmshta(?:\.exe)?\s+["']?(?:https?|javascript|vbscript):/i,
+  /\bregsvr32\b[^\r\n]*\/i:\s*["']?https?:/i,
+  /\bcertutil(?:\.exe)?\b[^\r\n]*-urlcache\b/i,
 ];
 
 // 4. Папка настроек с ключами: ~/.d3m3nk0 или .d3m3nk0 в проекте.
@@ -105,4 +126,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT };
+module.exports = { isDangerous, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
