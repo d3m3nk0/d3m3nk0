@@ -878,6 +878,32 @@ async function testTools() {
     assert.ok(schemas.some((s) => s.name === 'mcp__x__y'));
     assert.ok(schemas.every((s) => !('run' in s)));
   });
+
+  const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
+
+  await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {
+    assert.strictEqual(Object.values(OEM_TABLES).every((t) => [...t].length === 128), true, 'таблица не на 128 знаков');
+    assert.strictEqual(decodeOutput(Buffer.from('Réponse — ок', 'utf8'), { oemcp: 850 }), 'Réponse — ок');
+    // «Réponse de» в кодировке 850: é = 0x82.
+    assert.strictEqual(decodeOutput(Buffer.from([0x52, 0x82, 0x70, 0x6f, 0x6e, 0x73, 0x65]), { oemcp: 850 }), 'Réponse');
+    assert.strictEqual(decodeOutput(Buffer.from([0x9b, 0x9d]), { oemcp: 850 }), 'øØ');
+    assert.strictEqual(decodeOutput(Buffer.from([0x9b, 0x9d]), { oemcp: 437 }), '¢¥');
+    assert.strictEqual(decodeOutput(Buffer.from([0x8f, 0xe0, 0xa8, 0xa2, 0xa5, 0xe2]), { oemcp: 866 }), 'Привет');
+    // Вывод обрезан посреди символа UTF-8 — это всё ещё UTF-8, не OEM.
+    const cut = Buffer.from('ответ', 'utf8').subarray(0, 9);
+    assert.strictEqual(decodeOutput(cut, { oemcp: 850 }), 'отве'); // 4 буквы по 2 байта + половина пятой
+    assert.strictEqual(decodeOutput(Buffer.alloc(0)), '');
+  });
+
+  if (process.platform === 'win32') {
+    await check('run_command (Windows): echo с é и вывод Python — без кракозябр', async () => {
+      const echo = await runTool('run_command', { command: 'echo Réponse àçü' }, ctx);
+      assert.match(echo, /Réponse àçü/, echo);
+      const res = await runTool('run_command', { command: `python -c "print('Réponse àçü')"` }, ctx);
+      if (!/exit code: 0/.test(res)) return; // Python нет — проверка echo достаточна
+      assert.match(res, /Réponse àçü/, res);
+    });
+  }
 }
 
 /* ------------------------------------ mcp ----------------------------------- */
