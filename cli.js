@@ -53,9 +53,11 @@ async function main() {
       printing = true;
       stdout.write(ev.text);
     } else if (ev.type === 'assistant_message') {
-      if (ev.partial) {
-        // Ответ оборван: показываем пометку, с которой он сохранён в историю.
-        const last = (ev.message.blocks[0]?.text || '').split('\n').pop();
+      if (ev.partial || ev.truncated) {
+        // Ответ оборван или обрезан по длине: показываем пометку, с которой
+        // он сохранён в историю (последняя строка последнего текста).
+        const texts = ev.message.blocks.filter((b) => b.type === 'text');
+        const last = (texts[texts.length - 1]?.text || '').split('\n').pop();
         stdout.write(`${printing ? '\n' : ''}${last}`);
         printing = true;
       }
