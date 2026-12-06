@@ -91,6 +91,7 @@ flowchart TB
 | `src/core/agent.js` | цикл «модель → инструменты → модель», системный промпт, правила проекта из рабочей папки, гейт подтверждений, сжатие истории, защита от метаний | `Agent`, `buildSystemPrompt()`, `needsApproval()`, `LoopGuard` |
 | `src/core/providers.js` | перевод канонической истории в запрос Anthropic или OpenAI-совместимого API, разбор SSE-стрима, единый `usage`, оценка токенов | `runTurn()`, `endpoint()`, `estimateTokens()` |
 | `src/core/resilience.js` | ожидание первого байта и тишины в стриме, повтор при 429/5xx и сбое сети, переход на запасную модель | `runWithRetry()` |
+| `src/core/console-encoding.js` | вывод команд → текст: UTF-8 или OEM-кодировка консоли Windows | `decodeOutput()` |
 | `src/core/tools.js` | встроенные инструменты: `read_file`, `write_file`, `edit_file`, `list_dir`, `glob_search`, `grep_search`, `run_command`, `read_pdf`, `view_image`; проверка, что путь внутри рабочей папки | `toolSchemas()`, `runTool()`, `resolvePath()` |
 | `src/core/mcp.js` | запуск MCP-серверов по stdio, список инструментов с префиксом `mcp__<server>__`, белый и чёрный списки, тайм-аут запуска | `McpManager`, `describePlugins()` |
 | `src/core/context.js` | что из истории реально уходит в модель: старые результаты инструментов обрезаются, старые картинки не отправляются | `prepareForRequest()` |
