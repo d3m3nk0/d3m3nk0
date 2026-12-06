@@ -38,6 +38,21 @@ function tailStderr(stream, max = STDERR_TAIL_CHARS) {
   return box;
 }
 
+/**
+ * Выжимка stderr для текста ошибки, не длиннее max. Одного хвоста мало: у Node
+ * причина («Error: Cannot find module …») стоит в начале, а дальше — стек
+ * node:internal, и последние символы её теряли. Поэтому первая строка с
+ * ошибкой идёт первой, за ней — хвост.
+ */
+function stderrSummary(text, max = 600) {
+  const s = String(text).trim();
+  if (s.length <= max) return s;
+  const line = (s.split(/\r?\n/).find((l) => /error|exception|cannot find|not found|no such file|traceback/i.test(l)) || '').trim().slice(0, 200);
+  const tail = s.slice(-(max - line.length - 3));
+  if (!line || tail.includes(line)) return `…${s.slice(-(max - 1))}`;
+  return `${line}\n…${tail}`;
+}
+
 class McpManager {
   constructor() {
     this.servers = new Map(); // name -> { client, tools: [{name, description, input_schema}] }
@@ -97,9 +112,9 @@ class McpManager {
       // Процесс сервера мог уже запуститься. В servers он ещё не попал,
       // поэтому closeAll() о нём не узнает — закрываем здесь.
       await client.close().catch(() => {});
-      // Причина обычно в stderr сервера (нет python, неверный путь) — добавляем хвост.
-      const tail = stderr.text.trim();
-      if (tail && e instanceof Error) e.message += `\nstderr: ${tail.slice(-500)}`;
+      // Причина обычно в stderr сервера (нет python, неверный путь) — добавляем его выжимку.
+      const text = stderr.text.trim();
+      if (text && e instanceof Error) e.message += `\nstderr: ${stderrSummary(text)}`;
       throw e;
     } finally {
       clearTimeout(timer);
@@ -220,4 +235,4 @@ function describePlugins(serversCfg = {}, report = []) {
   });
 }
 
-module.exports = { McpManager, describePlugins, tailStderr };
+module.exports = { McpManager, describePlugins, tailStderr, stderrSummary };
