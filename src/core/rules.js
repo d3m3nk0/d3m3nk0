@@ -82,7 +82,16 @@ function relKey(workdir, abs) {
   // На Linux relative чувствителен к регистру — сравниваем ещё и в нижнем.
   if (rel.startsWith('..') || path.isAbsolute(rel)) rel = path.relative(wd.toLowerCase(), a.toLowerCase());
   if (rel === '..' || rel.startsWith(`..${path.sep}`) || rel.startsWith('../') || path.isAbsolute(rel)) return null;
-  return rel.split(/[\\/]+/).map(cleanSegment).filter((s) => s && s !== '.').join('/');
+  // «\» — разделитель и там, где ОС считает его частью имени: «..» после него тоже сворачиваем.
+  const out = [];
+  for (const seg of rel.split(/[\\/]+/).map(cleanSegment)) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      if (!out.length) return null;
+      out.pop();
+    } else out.push(seg);
+  }
+  return out.join('/');
 }
 
 /**
@@ -426,8 +435,8 @@ function pathCandidates(word) {
   return out;
 }
 
-/** Признаки, что пути в команде не прочитать: переменные, экранирование, base64. */
-const OPAQUE = /\$[\w{(:]|%[\w]+%|`|\^|-e(?:nc|ncodedcommand)?\s|frombase64string|\biex\b|invoke-expression/i;
+/** Признаки, что пути в команде не прочитать: переменные, экранирование, склейка строк, base64. */
+const OPAQUE = /\$[\w{(:]|%[\w]+%|`|\^|-e(?:nc|ncodedcommand)?\s|frombase64string|\biex\b|invoke-expression|["']\s*\+|\+\s*["']|-join\b|\[char\]/i;
 
 /**
  * Что команда читает и пишет (эвристика).
