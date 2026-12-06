@@ -203,7 +203,9 @@ async function probeWith(url, headers, signal, profile) {
     if (signal.aborted) throw e; // тело не дочитано за время проверки — это таймаут, а не «не разобран»
     return { ok: true, warning: tr('Сервер ответил, но список моделей не разобран — название модели не проверено') };
   }
-  if (ids.length && !ids.includes(profile.model)) {
+  // Ollama отдаёт «qwen3-8b:latest», а модель так же зовётся просто «qwen3-8b».
+  const bare = (id) => String(id).replace(/:latest$/i, '');
+  if (ids.length && !ids.some((id) => bare(id) === bare(profile.model))) {
     const shown = ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` ${tr('и ещё {n}', { n: ids.length - 10 })}` : '');
     return { ok: false, error: tr('Модель «{model}» не найдена на сервере. Есть: {shown}', { model: profile.model, shown }) };
   }
