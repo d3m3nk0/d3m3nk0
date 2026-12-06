@@ -498,5 +498,19 @@
     ['Не удалось перенести (истории разошлись?): {out}', 'Could not transfer (histories diverged?): {out}', 'Transfert impossible (historiques divergents ?) : {out}'],
     ['Перенесено коммитов: {n}. Перезапустите d3m3nk0, чтобы изменения заработали', 'Commits transferred: {n}. Restart d3m3nk0 for the changes to take effect', 'Commits transférés : {n}. Redémarrez d3m3nk0 pour que les changements prennent effet'],
     ['Тесты копии: npm run {script}…', 'Copy tests: npm run {script}…', 'Tests de la copie : npm run {script}…'],
+    /* --------------------------- кот-суммаризатор: ядро --------------------------- */
+    ['Задача', 'Task', 'Tâche'],
+    ['Что сделано', 'Done so far', 'Ce qui est fait'],
+    ['Какие файлы тронуты', 'Files touched', 'Fichiers touchés'],
+    ['Решения и почему', 'Decisions and why', 'Décisions et raisons'],
+    ['Что осталось', 'What is left', 'Ce qui reste'],
+    ['[Резюме ранней части сессии: {n} сообщений сжато, полные сообщения сохранены в журнале]', '[Summary of the earlier part of the session: {n} messages compressed, the full messages are kept in the log]', '[Résumé de la première partie de la session : {n} messages compressés, les messages complets restent dans le journal]'],
+    ['Ты сжимаешь раннюю часть рабочей сессии агента в резюме. Резюме заменит эти сообщения, поэтому в нём должно остаться всё, что нужно для продолжения работы.', 'You are compressing the earlier part of an agent work session into a summary. The summary will replace these messages, so it must keep everything needed to continue the work.', 'Tu compresses la première partie d’une session de travail d’agent en un résumé. Le résumé remplacera ces messages : il doit garder tout ce qu’il faut pour continuer le travail.'],
+    ['Ответь ровно пятью разделами с такими заголовками, в этом порядке, без текста до и после:', 'Answer with exactly five sections with these headings, in this order, with no text before or after:', 'Réponds avec exactement cinq sections portant ces titres, dans cet ordre, sans texte avant ni après :'],
+    ['TASK — задача пользователя. DONE — что уже сделано. FILES — какие файлы прочитаны, созданы или изменены (пути). DECISIONS — какие решения приняты и почему. TODO — что осталось.', 'TASK: the user’s task. DONE: what has been done. FILES: which files were read, created or changed (paths). DECISIONS: which decisions were made and why. TODO: what is left.', 'TASK : la tâche de l’utilisateur. DONE : ce qui est fait. FILES : fichiers lus, créés ou modifiés (chemins). DECISIONS : décisions prises et pourquoi. TODO : ce qui reste.'],
+    ['Фрагменты кода, команды, пути и сообщения об ошибках переноси дословно в блоках кода Markdown, не пересказывай. Если в разделе нечего писать — поставь «—».', 'Copy code fragments, commands, paths and error messages verbatim in Markdown code blocks; do not paraphrase them. If a section has nothing, write “—”.', 'Recopie mot pour mot les fragments de code, commandes, chemins et messages d’erreur dans des blocs de code Markdown ; ne les reformule pas. Si une section est vide, écris « — ».'],
+    ['Пиши на языке пользователя. Не выдумывай того, чего нет в сообщениях.', 'Write in the user’s language. Do not invent anything that is not in the messages.', 'Écris dans la langue de l’utilisateur. N’invente rien qui ne soit pas dans les messages.'],
+    ['Резюме ещё нет: сессия пока помещается в контекст целиком', 'No summary yet: the session still fits in the context', 'Pas encore de résumé : la session tient encore entière dans le contexte'],
+    ['В резюме должны остаться все пять разделов: задача, что сделано, файлы, решения, что осталось', 'The summary must keep all five sections: task, done, files, decisions, what is left', 'Le résumé doit garder les cinq sections : tâche, fait, fichiers, décisions, reste'],
   ];
 });

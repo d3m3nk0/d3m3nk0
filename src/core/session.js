@@ -20,6 +20,12 @@ const { tr } = require('../i18n/i18n');
  * сообщении пользователя (папка, в которой начат разговор); действует последняя.
  * По ней окно группирует чаты под папками-проектами. Старые журналы без неё
  * получают папку, в которой их продолжили.
+ *
+ * Резюме кота-суммаризатора — { kind: 'summary', summary: { sections, covered, at, edited } }:
+ * covered — сколько первых сообщений журнала оно заменяет в АКТИВНОЙ истории.
+ * Действует последнее. Сами сообщения из журнала не удаляются никогда.
+ * Фоновый запрос — { kind: 'background', background: { task, model, route, free, usage, ok } }:
+ * его расход считается отдельно от ответов чата (backgroundUsage).
  */
 
 const fs = require('node:fs');
@@ -126,6 +132,23 @@ function newId() {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/**
+ * Расход фоновых запросов (суммаризация) по записям журнала, отдельно
+ * бесплатный и платный маршрут. В счётчик ответов чата не входит.
+ */
+function backgroundUsage(entries) {
+  const total = { free: { input: 0, output: 0, requests: 0 }, paid: { input: 0, output: 0, requests: 0 } };
+  for (const e of entries) {
+    const b = e.entry?.kind === 'background' ? e.entry.background : null;
+    if (!b) continue;
+    const slot = b.free ? total.free : total.paid;
+    slot.requests += 1;
+    slot.input += Number(b.usage?.input) || 0;
+    slot.output += Number(b.usage?.output) || 0;
+  }
+  return total;
+}
+
 class Session {
   /** @param {string} [id] @param {{ workdir?: string }} [opts] папка, где идёт разговор */
   constructor(id, { workdir } = {}) {
@@ -193,7 +216,9 @@ class Session {
     const messages = entries.filter((e) => e.entry && e.entry.kind === 'message').map((e) => e.entry.message);
     const metas = entries.filter((e) => e.entry?.kind === 'meta').map((e) => e.entry.meta);
     const workdir = metas.filter((m) => typeof m?.workdir === 'string' && m.workdir).pop()?.workdir || null;
-    return { id, messages, entries, meta: { name: pickName(metas), workdir } };
+    // Резюме кота-суммаризатора: действует последнее; сообщения журнала не трогаются.
+    const summaries = entries.filter((e) => e.entry?.kind === 'summary' && e.entry.summary).map((e) => e.entry.summary);
+    return { id, messages, entries, meta: { name: pickName(metas), workdir }, summary: summaries.pop() || null, backgroundUsage: backgroundUsage(entries) };
   }
 
   /**
@@ -257,4 +282,4 @@ class Session {
   }
 }
 
-module.exports = { Session, MANUAL_NAME_MAX };
+module.exports = { Session, MANUAL_NAME_MAX, backgroundUsage };

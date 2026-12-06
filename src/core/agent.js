@@ -22,6 +22,7 @@ const { isDangerous } = require('./dangerous');
 const { creatorBlock } = require('./creator');
 const { toolSchemas, runTool } = require('./tools');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
+const summarizer = require('./summarizer');
 const I18N = require('../i18n/i18n');
 
 const { tr } = I18N;
@@ -223,10 +224,42 @@ class Agent {
     this.system = buildSystemPrompt(config);
     this.busy = false;
     this.controller = null;
+    // Кот-суммаризатор. journalIndex: сообщение активной истории → его номер
+    // среди сообщений журнала (резюме и служебные пометки номера не имеют).
+    this.summary = null; // { sections, covered, at, edited }
+    this.summaryMsg = null; // сообщение с резюме в начале активной истории
+    this.journalIndex = new WeakMap();
+    this.journalCount = 0;
+    this.summarizing = null; // промис фонового сжатия, пока оно идёт
+    this.pendingSummary = null; // готовое резюме, ждущее паузы агента
+    this.memoryError = null; // последняя неудача: повтор на следующем ходе
+    this.bgUsage = { free: { input: 0, output: 0, requests: 0 }, paid: { input: 0, output: 0, requests: 0 } };
   }
 
-  loadHistory(messages) {
-    this.messages = messages.slice();
+  /**
+   * История из журнала. Если в журнале есть резюме, активная история —
+   * резюме + сообщения после точки сжатия; журнал при этом не меняется.
+   */
+  loadHistory(messages, { summary = null, backgroundUsage = null } = {}) {
+    this.journalCount = messages.length;
+    this.journalIndex = new WeakMap();
+    messages.forEach((m, i) => this.journalIndex.set(m, i));
+    this.summary = null;
+    this.summaryMsg = null;
+    this.pendingSummary = null;
+    this.messages = summarizer.applyToHistory(messages, summary, languageOf(this.config));
+    if (this.messages[0]?.summary) {
+      this.summary = summary;
+      this.summaryMsg = this.messages[0];
+    }
+    if (backgroundUsage) this.bgUsage = JSON.parse(JSON.stringify(backgroundUsage));
+  }
+
+  /** Записать сообщение в журнал и запомнить его номер там. */
+  record(message, journalCopy = message) {
+    if (!this.session) return;
+    this.session.append({ kind: 'message', message: journalCopy });
+    this.journalIndex.set(message, this.journalCount++);
   }
 
   /** Добавить правило «Разрешать всегда» и сохранить его в настройках. */
@@ -315,20 +348,22 @@ class Agent {
 
     const before = this.messages.length;
     let dropped = 0;
-    while (this.messages.length > 6 && est > target) {
-      this.messages.shift();
+    // Резюме кота остаётся первым: выбрасываются сообщения после него.
+    const head = this.messages[0]?.summary ? 1 : 0;
+    while (this.messages.length > 6 + head && est > target) {
+      this.messages.splice(head, 1);
       dropped++;
       est = this.requestTokens();
     }
     // Хвост чужой пары: результаты инструментов, чей вызов только что выброшен.
     if (dropped) {
-      while (this.messages.length && (this.messages[0].blocks || []).some((b) => b.type === 'tool_result')) {
-        this.messages.shift();
+      while (this.messages.length > head && (this.messages[head].blocks || []).some((b) => b.type === 'tool_result')) {
+        this.messages.splice(head, 1);
         dropped++;
       }
     }
     if (dropped) {
-      this.messages.unshift({
+      this.messages.splice(head, 0, {
         role: 'user',
         blocks: [{ type: 'text', text: tr('[Ранняя часть разговора сокращена: убрано {dropped} сообщений из {before}.]', { dropped, before }) }],
       });
@@ -344,7 +379,7 @@ class Agent {
 
     const userMessage = { role: 'user', blocks: [{ type: 'text', text }] };
     this.messages.push(userMessage);
-    this.session?.append({ kind: 'message', message: userMessage });
+    this.record(userMessage);
     this.emit({ type: 'user_message', message: userMessage });
 
     // Текст текущего шага, уже показанный пользователю, и вызовы, ждущие
@@ -404,7 +439,7 @@ class Agent {
         // берётся из журнала и не пропадает.
         const assistantMessage = { role: 'assistant', blocks: result.blocks, ...(result.usage ? { usage: result.usage } : {}) };
         this.messages.push(assistantMessage);
-        this.session?.append({ kind: 'message', message: assistantMessage });
+        this.record(assistantMessage);
         this.emit({ type: 'assistant_message', message: assistantMessage, usage: result.usage, ...(truncated ? { truncated: true } : {}) });
         if (truncated) {
           this.emit({ type: 'info', message: tr('Ответ обрезан по пределу длины: увеличьте «Длину ответа» в профиле или попросите продолжить.') });
@@ -488,7 +523,7 @@ class Agent {
         const toolMessage = { role: 'user', blocks: results };
         this.messages.push(toolMessage);
         // В журнал — без base64: картинка остаётся на диске, в истории только путь.
-        this.session?.append({ kind: 'message', message: withoutImageData(toolMessage) });
+        this.record(toolMessage, withoutImageData(toolMessage));
 
         // «Стоп» во время вызовов: пропущенные вызовы — не «неудачи» для защиты
         // от метаний; выходим как при обычной остановке пользователем.
@@ -504,7 +539,7 @@ class Agent {
         if (stop) {
           const note = { role: 'assistant', blocks: [{ type: 'text', text: tr('[Остановлено защитой от метаний: {reason}]', { reason: stop }) }] };
           this.messages.push(note);
-          this.session?.append({ kind: 'message', message: note });
+          this.record(note);
           this.emit({ type: 'guard_stop', message: tr('Остановился: {reason}. Подскажите, что делать дальше.', { reason: stop }) });
           break;
         }
@@ -519,7 +554,134 @@ class Agent {
       this.controller = null;
       this.live = null;
       this.emit({ type: 'idle' });
+      // Ход закончен: готовое резюме применяется, порог проверяется заново.
+      // Без await — сжатие идёт в фоне и не держит следующий ход.
+      this.afterTurn();
     }
+  }
+
+  /* ----------------------------- кот-суммаризатор ----------------------------- */
+
+  /** Настройки фонового запроса: отдельный профиль, если выбран, иначе модель сессии. */
+  get backgroundConfig() {
+    return this.config.backgroundConfig || this.config;
+  }
+
+  afterTurn() {
+    try {
+      if (this.pendingSummary) this.applySummary(this.pendingSummary);
+      this.maybeSummarize();
+    } catch (e) {
+      this.memoryError = e.message;
+    }
+  }
+
+  /**
+   * Проверить порог и, если пора, запустить сжатие в фоне. Возвращает промис
+   * фоновой работы (для тестов) или null, если сжимать не нужно или нельзя.
+   * Сбой не трогает ни историю, ни сессию: повтор — после следующего хода.
+   */
+  maybeSummarize({ force = false } = {}) {
+    if (this.summarizing) return null;
+    const budget = this.config.contextBudget || 120000;
+    const threshold = summarizer.thresholdOf(this.config);
+    const check = summarizer.shouldSummarize({ messages: this.messages, busy: this.busy, usedTokens: force ? Infinity : this.requestTokens(), budget, threshold });
+    if (!check.ok) return null;
+    const cut = summarizer.pickCut(this.messages, { keepTokens: budget * summarizer.KEEP_SHARE });
+    if (cut < 0) return null;
+    const first = this.messages[cut];
+    const covered = this.journalIndex.get(first);
+    if (!Number.isInteger(covered)) return null; // точка не из журнала — не сможем восстановить при открытии
+    const old = this.messages.slice(0, cut);
+    const prevSummary = this.summaryMsg;
+    const cfg = this.backgroundConfig;
+    const lang = languageOf(this.config);
+    const free = summarizer.isFreeRoute(cfg);
+    this.emit({ type: 'memory_status', state: 'running' });
+    this.summarizing = (async () => {
+      let ok = false;
+      let usage = null;
+      try {
+        const res = await summarizer.summarize({ runTurn: this.summaryRunner || runTurn, config: cfg, messages: old, plan: this.plan || null, lang, timeoutMs: this.config.summaryTimeoutMs });
+        usage = res.usage;
+        ok = true;
+        const summary = { sections: res.sections, covered, at: Date.now(), edited: false, model: res.model };
+        const job = { summary, first, prevSummary };
+        if (this.busy) this.pendingSummary = job; // идёт ход — применим на паузе
+        else this.applySummary(job);
+        this.memoryError = null;
+      } catch (e) {
+        // 429, таймаут, ответ не по формату — не ошибка сессии: в чат не пишем.
+        this.memoryError = e.code === 'FORMAT' ? 'format' : String(e.status || e.name || e.message);
+        this.emit({ type: 'memory_status', state: 'failed', error: this.memoryError });
+      } finally {
+        this.noteBackground({ model: cfg.model, free, usage, ok });
+        this.summarizing = null;
+      }
+    })();
+    return this.summarizing;
+  }
+
+  /** Учёт фонового запроса: отдельно от ответов чата, по маршруту free/paid. */
+  noteBackground({ model, free, usage, ok }) {
+    const slot = free ? this.bgUsage.free : this.bgUsage.paid;
+    slot.requests += 1;
+    slot.input += Number(usage?.input) || 0;
+    slot.output += Number(usage?.output) || 0;
+    this.session?.append({ kind: 'background', background: { task: 'summary', model, route: free ? 'free' : 'paid', free, usage: usage || null, ok } });
+  }
+
+  /**
+   * Заменить начало активной истории резюме. Если за время сжатия история
+   * изменилась так, что точки сжатия в ней нет, или резюме правили вручную —
+   * результат выбрасывается (повтор на следующем ходе), ничего не теряется.
+   */
+  applySummary({ summary, first, prevSummary }) {
+    this.pendingSummary = null;
+    const idx = this.messages.indexOf(first);
+    if (idx < 0 || this.summaryMsg !== prevSummary) return false;
+    const lang = languageOf(this.config);
+    const msg = summarizer.summaryMessage(summary, lang);
+    this.messages = [msg, ...this.messages.slice(idx)];
+    this.summary = summary;
+    this.summaryMsg = msg;
+    this.session?.append({ kind: 'summary', summary });
+    this.emit({ type: 'memory_status', state: 'done', covered: summary.covered });
+    return true;
+  }
+
+  /**
+   * Правка резюме пользователем (панель кота): текст разбирается на те же
+   * пять разделов и заменяет резюме в активной истории; в журнал — новая запись.
+   */
+  editSummary(text) {
+    if (!this.summary) throw new Error(tr('Резюме ещё нет: сессия пока помещается в контекст целиком'));
+    const sections = summarizer.parseSummary(text);
+    if (!sections) throw new Error(tr('В резюме должны остаться все пять разделов: задача, что сделано, файлы, решения, что осталось'));
+    const summary = { ...this.summary, sections, at: Date.now(), edited: true };
+    const msg = summarizer.summaryMessage(summary, languageOf(this.config));
+    const idx = this.messages.indexOf(this.summaryMsg);
+    if (idx >= 0) this.messages[idx] = msg;
+    else this.messages.unshift(msg);
+    this.summary = summary;
+    this.summaryMsg = msg;
+    this.session?.append({ kind: 'summary', summary });
+    return this.memoryInfo();
+  }
+
+  /** Что кот помнит: для панели в окне. */
+  memoryInfo() {
+    const s = this.summary;
+    return {
+      text: s ? summarizer.renderSummary(s.sections, languageOf(this.config)) : '',
+      covered: s?.covered || 0,
+      at: s?.at || null,
+      edited: !!s?.edited,
+      running: !!this.summarizing,
+      error: this.memoryError,
+      threshold: summarizer.thresholdOf(this.config),
+      background: this.bgUsage,
+    };
   }
 
   /** Вызов, не выполненный из-за «Стопа»: результат-отказ, чтобы пара вызов—результат не рвалась. */
@@ -536,7 +698,7 @@ class Agent {
   savePartial(text, reason) {
     const message = { role: 'assistant', blocks: [{ type: 'text', text: `${text}\n\n[${reason}]` }] };
     this.messages.push(message);
-    this.session?.append({ kind: 'message', message });
+    this.record(message);
     this.emit({ type: 'assistant_message', message, partial: true });
   }
 
