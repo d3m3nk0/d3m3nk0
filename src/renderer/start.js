@@ -1,0 +1,177 @@
+'use strict';
+
+/**
+ * Стартовый экран: логотип-кот и анимированный фон за пустым чатом.
+ *
+ * Фон — звёздное небо: медленно плывущие мерцающие точки, близкие соединены
+ * едва заметными линиями, изредка пролетает падающая звезда. Цвет — негатив
+ * темы: белый на тёмной, тёмный на светлой. Рисуется, только пока виден
+ * стартовый экран и окно не свёрнуто; при «уменьшении движения» в Windows —
+ * один неподвижный кадр.
+ */
+(function () {
+  /** Копия логотипа из <template id="cat-logo"> (цвет — currentColor). */
+  function catLogo(className) {
+    const svg = document.getElementById('cat-logo').content.firstElementChild.cloneNode(true);
+    if (className) svg.classList.add(className);
+    // Отступы разметки внутри <svg> — лишний текст рядом с «d3m3nk0» в названии.
+    for (const n of [...svg.childNodes]) if (n.nodeType === Node.TEXT_NODE) n.remove();
+    return svg;
+  }
+
+  const DOTS_PER_PX = 1 / 14000; // плотность: ~70 точек на окно 1000×1000
+  const LINK = 120; // до какого расстояния точки соединяются линией, px
+
+  function startBackground(canvas) {
+    const ctx = canvas.getContext('2d');
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let dots = [];
+    let raf = 0;
+    let running = false;
+    let w = 0;
+    let h = 0;
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const want = Math.round(w * h * DOTS_PER_PX);
+      while (dots.length < want) {
+        dots.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - 0.5) * 0.18, vy: (Math.random() - 0.5) * 0.18, r: 0.8 + Math.random() * 1.4, tw: 700 + Math.random() * 1600, ph: Math.random() * 6.3 });
+      }
+      dots.length = want;
+    }
+
+    // Падающие звёзды: редкие, по диагонали сверху, со светящимся хвостом.
+    let meteors = [];
+    let nextMeteor = 0;
+    let last = 0;
+
+    function spawnMeteor(now) {
+      const fromLeft = Math.random() < 0.5;
+      const angle = (fromLeft ? 1 : -1) * (0.45 + Math.random() * 0.35); // от вертикали, рад
+      const speed = 0.55 + Math.random() * 0.4; // px за мс
+      meteors.push({
+        x: Math.random() * w,
+        y: -20 + Math.random() * h * 0.35,
+        vx: Math.sin(angle) * speed,
+        vy: Math.cos(angle) * speed,
+        tail: 90 + Math.random() * 110,
+        born: now,
+        life: 900 + Math.random() * 700, // мс до полного угасания
+      });
+      nextMeteor = now + 2200 + Math.random() * 4800;
+    }
+
+    function frame(now = performance.now()) {
+      // Негатив темы: белое на тёмной, тёмное на светлой (--strong).
+      const ink = getComputedStyle(document.documentElement).getPropertyValue('--strong').trim() || '#ffffff';
+      ctx.fillStyle = ink;
+      const hex = /^#([0-9a-f]{6})$/i.exec(ctx.fillStyle);
+      const n = hex ? parseInt(hex[1], 16) : 0xffffff;
+      const clear = `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, 0)`;
+      const dt = last ? Math.min(now - last, 50) : 16;
+      last = now;
+      const moving = !still.matches;
+      ctx.clearRect(0, 0, w, h);
+      for (const d of dots) {
+        if (moving) {
+          d.x += d.vx * dt / 16;
+          d.y += d.vy * dt / 16;
+          if (d.x < -10) d.x = w + 10;
+          if (d.x > w + 10) d.x = -10;
+          if (d.y < -10) d.y = h + 10;
+          if (d.y > h + 10) d.y = -10;
+        }
+      }
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 0.6;
+      for (let i = 0; i < dots.length; i++) {
+        for (let j = i + 1; j < dots.length; j++) {
+          const dist = Math.hypot(dots[i].x - dots[j].x, dots[i].y - dots[j].y);
+          if (dist > LINK) continue;
+          ctx.globalAlpha = 0.12 * (1 - dist / LINK);
+          ctx.beginPath();
+          ctx.moveTo(dots[i].x, dots[i].y);
+          ctx.lineTo(dots[j].x, dots[j].y);
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle = ink;
+      for (const d of dots) {
+        // Мерцание: у каждой звезды свой период и фаза.
+        ctx.globalAlpha = moving ? 0.22 + 0.2 * (0.5 + 0.5 * Math.sin(now / d.tw + d.ph)) : 0.32;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (moving) {
+        if (!nextMeteor) nextMeteor = now + 800 + Math.random() * 1500;
+        if (now >= nextMeteor) spawnMeteor(now);
+        ctx.lineCap = 'round';
+        meteors = meteors.filter((m) => {
+          const age = (now - m.born) / m.life;
+          if (age >= 1) return false;
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+          const fade = age < 0.15 ? age / 0.15 : 1 - (age - 0.15) / 0.85;
+          const len = Math.hypot(m.vx, m.vy);
+          const tx = m.x - (m.vx / len) * m.tail;
+          const ty = m.y - (m.vy / len) * m.tail;
+          const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
+          grad.addColorStop(0, ink);
+          grad.addColorStop(1, clear); // тот же цвет с нулевой альфой: хвост не сереет
+          ctx.globalAlpha = 0.75 * fade;
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.fillStyle = ink;
+          ctx.globalAlpha = 0.9 * fade;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, 1.7, 0, Math.PI * 2);
+          ctx.fill();
+          return true;
+        });
+      }
+      ctx.globalAlpha = 1;
+      if (running && moving && !document.hidden) raf = requestAnimationFrame(frame);
+      else {
+        raf = 0;
+        last = 0;
+      }
+    }
+
+    const kick = () => {
+      if (running && !raf) raf = requestAnimationFrame(frame);
+    };
+    window.addEventListener('resize', () => {
+      if (!running) return;
+      resize();
+      kick();
+    });
+    document.addEventListener('visibilitychange', kick);
+    still.addEventListener?.('change', kick);
+
+    return {
+      start() {
+        if (running) return;
+        running = true;
+        resize();
+        kick();
+      },
+      stop() {
+        running = false;
+        cancelAnimationFrame(raf);
+        raf = 0;
+      },
+    };
+  }
+
+  window.StartScreen = { catLogo, startBackground };
+})();
