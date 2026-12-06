@@ -372,9 +372,41 @@ function updateToolCard(id, ok, output, image, { live = true } = {}) {
   scrollDown();
 }
 
+/**
+ * Принять правила проекта (agent.permissions.json): показываем по-человечески,
+ * что файл разрешает без вопроса, чтобы «да» было осознанным.
+ */
+function showRulesTrust(req) {
+  const box = el('div', 'perm');
+  box.append(el('div', 'perm-title', tr('Принять правила проекта?')));
+  box.append(el('div', 'perm-reason', tr('Этот проект ({file}) разрешает агенту без вопроса:', { file: req.name })));
+  const list = el('ul', 'perm-list');
+  for (const line of req.input?.allow || []) list.append(el('li', null, line));
+  box.append(list);
+  box.append(el('div', 'perm-reason', tr('Запреты (deny) и вопросы (ask) из файла действуют и без принятия. Изменится файл — спрошу снова.')));
+  const actions = el('div', 'perm-actions');
+  const no = el('button', 'ghost', tr('Не принимать'));
+  const yes = el('button', null, tr('Принять'));
+  no.onclick = () => {
+    window.d3.replyPermission(req.id, false);
+    box.remove();
+  };
+  yes.onclick = () => {
+    window.d3.replyPermission(req.id, true);
+    box.remove();
+  };
+  actions.append(no, yes);
+  box.append(actions);
+  permissionArea.append(box);
+  scrollDown();
+}
+
 function showPermission(req) {
+  if (req.kind === 'rules_trust') return showRulesTrust(req);
   const box = el('div', 'perm');
   box.append(el('div', 'perm-title', tr('Запрос доступа: {name}', { name: req.name })));
+  // Почему спрашиваем вопреки режиму: правило проекта, путь наружу, опасное.
+  if (req.reason) box.append(el('div', 'perm-reason', req.reason));
   box.append(el('pre', null, JSON.stringify(req.input, null, 2)));
 
   const actions = el('div', 'perm-actions');

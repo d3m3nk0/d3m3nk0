@@ -17,6 +17,7 @@
  *     иначе по тексту последнего сообщения пользователя:
  *       содержит «запиши» — вызов write_file (требует подтверждения в режиме ask)
  *       содержит «посмотри» — вызов view_image для pic.png
+ *       «вызови {"name": …, "input": …}» — вызов любого инструмента
  *       содержит «жди»    — пауза headerDelayMs до заголовков, потом обычный ответ
  *       содержит «долго»  — длинный поток (slowChunks кусков), для «Стоп»
  *       содержит «оборви» — несколько кусков и обрыв соединения
@@ -204,6 +205,15 @@ function startFakeLlm(opts = {}) {
       const command = process.platform === 'win32' ? 'ping -n 30 127.0.0.1' : 'sleep 30';
       const fn = { name: 'run_command', arguments: JSON.stringify({ command }) };
       res.write(sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_long', type: 'function', function: fn }] } }] }));
+      res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }));
+      return done();
+    }
+    // «вызови {"name": …, "input": {…}}» — любой вызов инструмента (тесты правил доступа).
+    const custom = text.match(/вызови (\{[\s\S]*\})\s*$/);
+    if (custom) {
+      const { name, input } = JSON.parse(custom[1]);
+      const fn = { name, arguments: JSON.stringify(input || {}) };
+      res.write(sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_custom_' + msgs.length, type: 'function', function: fn }] } }] }));
       res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }));
       return done();
     }

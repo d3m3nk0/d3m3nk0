@@ -56,6 +56,7 @@ flowchart TB
     CX["context.js<br/>обрезка результатов"]
     PE["permissions.js<br/>Разрешать всегда"]
     D["dangerous.js<br/>опасные вызовы"]
+    RU["rules.js<br/>правила проекта, checkAction"]
     S["session.js + session-name.js<br/>журнал JSONL и имя"]
     CF["config.js<br/>config.json"]
     PF["profiles.js<br/>профили провайдеров"]
@@ -96,6 +97,7 @@ flowchart TB
 | `src/core/mcp.js` | запуск MCP-серверов по stdio, список инструментов с префиксом `mcp__<server>__`, белый и чёрный списки, тайм-аут запуска | `McpManager`, `describePlugins()` |
 | `src/core/context.js` | что из истории реально уходит в модель: старые результаты инструментов обрезаются, старые картинки не отправляются | `prepareForRequest()` |
 | `src/core/permissions.js` | правила «Разрешать всегда» (инструмент целиком или программа для `run_command`) | `isAlwaysAllowed()`, `suggestRule()` |
+| `src/core/rules.js` | правила проекта `agent.permissions.json` и единая точка проверки каждого действия (жёсткие запреты → deny → вопросы → allow → режим) | `checkAction()`, `loadRules()`, `readDenied()` |
 | `src/core/dangerous.js` | вызовы, которые спрашивают подтверждение в любом режиме: рекурсивное удаление, скачать-и-запустить, запись в системные папки | `isDangerous()` |
 | `src/core/session.js` | журнал сессии, имя, закрепление, удаление | `Session` |
 | `src/core/session-name.js` | авто-имя сессии из первых слов, без модели | `sessionName()` |

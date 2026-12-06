@@ -37,6 +37,7 @@ const FILES = [
   'src/core/autostart.js',
   'src/core/creator.js',
   'src/core/summarizer.js',
+  'src/core/rules.js',
 ];
 
 // Русские литералы, которые намеренно не переводятся.

@@ -101,9 +101,15 @@ async function main() {
     }
   };
 
-  const askPermission = async ({ name, input }) => {
+  const askPermission = async ({ name, input, kind, reason }) => {
     let ans;
     try {
+      if (kind === 'rules_trust') {
+        const lines = (input?.allow || []).map((l) => `  - ${l}`).join('\n');
+        ans = await ask(`\n${tr('Этот проект ({file}) разрешает агенту без вопроса:', { file: name })}\n${lines}\n${tr('Принять правила проекта? [y/N] ')}`);
+        return /^y/i.test(ans.trim());
+      }
+      if (reason) console.log(`\n${reason}`);
       ans = await ask(`\n${tr('Разрешить {name} {input}? [y/N] ', { name, input: JSON.stringify(input).slice(0, 200) })}`);
     } catch {
       return false; // вопрос отменён через Ctrl+C — считаем отказом

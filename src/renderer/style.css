@@ -1018,3 +1018,8 @@ svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
 .start-chip svg.ico { width: 14px; height: 14px; }
 #new-folder { display: inline-flex; align-items: center; justify-content: center; }
 #new-folder svg.ico { width: 18px; height: 18px; }
+
+/* Причина вопроса и список allow-правил в запросе доступа. */
+.perm-reason { margin: 4px 0 6px; opacity: 0.85; font-size: 0.92em; }
+.perm-list { margin: 4px 0 6px 18px; padding: 0; }
+.perm-list li { margin: 2px 0; font-family: var(--mono, monospace); font-size: 0.92em; }

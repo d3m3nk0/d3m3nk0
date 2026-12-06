@@ -165,6 +165,23 @@ function secretReason(abs, ctx) {
   return hit ? tr('Доступ закрыт: здесь настройки d3m3nk0 с ключами или журналы сессий ({path})', { path: abs }) : null;
 }
 
+/**
+ * Путь вне рабочей папки? Абсолютный путь — да, null — внутри. Та же проверка,
+ * что в resolvePath (и с раскрытыми ссылками): гейт спрашивает о выходе наружу
+ * в yolo до вызова инструмента.
+ */
+function outsidePath(raw, workdir) {
+  const p = raw ? String(raw) : '.';
+  const abs = path.isAbsolute(p) ? path.normalize(p) : path.resolve(workdir, p);
+  const outside = !isWithin(workdir, abs) || !isWithin(realPath(workdir), realPath(abs));
+  return outside ? abs : null;
+}
+
+/** Не показывать в list_dir / glob_search / grep_search: ключи и read: deny из правил проекта. */
+function hiddenFrom(ctx) {
+  return (full) => !!secretReason(full, ctx) || !!(ctx.hidden && ctx.hidden(full));
+}
+
 function resolvePath(input, ctx) {
   const raw = input && input.path ? input.path : '.';
   const abs = path.isAbsolute(raw) ? path.normalize(raw) : path.resolve(ctx.workdir, raw);
@@ -394,7 +411,7 @@ const tools = [
       const out = [];
       const base = path.relative(ctx.workdir, root) || '.';
       out.push(base + '/');
-      for await (const item of walk(root, 0, depth, (full) => !!secretReason(full, ctx))) {
+      for await (const item of walk(root, 0, depth, hiddenFrom(ctx))) {
         const rel = path.relative(root, item.path);
         const level = rel.split(path.sep).length;
         if (level > depth) continue;
@@ -418,7 +435,7 @@ const tools = [
       const root = resolvePath(input, ctx);
       const re = toGlobRegex(input.pattern);
       const hits = [];
-      for await (const item of walk(root, 0, 8, (full) => !!secretReason(full, ctx))) {
+      for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (re.test(rel) || re.test(item.name)) hits.push(rel);
@@ -447,7 +464,7 @@ const tools = [
       const include = input.include ? toGlobRegex(input.include) : null;
       const max = Math.min(input.max_results || 100, 500);
       const out = [];
-      for await (const item of walk(root, 0, 8, (full) => !!secretReason(full, ctx))) {
+      for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (include && !(include.test(rel) || include.test(item.name))) continue;
@@ -700,4 +717,4 @@ async function runTool(name, input, ctx, extra = []) {
   return await tool.run(input, ctx);
 }
 
-module.exports = { tools, toolSchemas, runTool, killRunning, resolvePath, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };
+module.exports = { tools, toolSchemas, runTool, killRunning, resolvePath, outsidePath, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };
