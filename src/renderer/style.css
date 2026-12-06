@@ -921,11 +921,28 @@ footer { position: relative; }
 }
 .companion svg.cat { width: 100%; height: 100%; }
 body.starting .companion { visibility: hidden; }
+/* Кот кликабелен: открывает «Что я помню о сессии». Точка — резюме уже есть. */
+.companion.clickable { pointer-events: auto; cursor: pointer; border-radius: 50%; }
+.companion.clickable:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.companion.remembers::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent, #6aa0ff);
+}
+.companion.thinking::after { animation: memory-pulse 1.2s ease-in-out infinite; }
+@keyframes memory-pulse { 50% { opacity: 0.3; } }
+.memory-form { width: min(720px, 86vw); }
+.memory-form textarea { min-height: 280px; resize: vertical; }
 body:not(.starting) #transcript { padding-bottom: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
   #start-bg { transition: none; }
-  .cat-tail, .cat-lid { animation: none; }
+  .cat-tail, .cat-lid, .companion.thinking::after { animation: none; }
 }
 
 /* ---------------------------- папки-проекты слева ---------------------------- */
