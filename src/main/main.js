@@ -123,7 +123,7 @@ function buildAgent(opts) {
   return run;
 }
 
-async function doBuildAgent({ history = [] } = {}) {
+async function doBuildAgent({ history = [], summary = null, backgroundUsage = null } = {}) {
   agent?.abort();
   await mcp.closeAll();
   const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
@@ -147,7 +147,7 @@ async function doBuildAgent({ history = [] } = {}) {
       config = saveConfig(patch);
     },
   });
-  agent.loadHistory(history);
+  agent.loadHistory(history, { summary, backgroundUsage });
   emit({ type: 'mcp_status', servers: mcp.status });
   return agent;
 }
@@ -325,6 +325,17 @@ ipcMain.handle('config:set', async (_e, patch) => {
   // Профили меняются только своими командами (profiles:*) — с проверкой и без ключей в окне.
   delete clean.profiles;
   delete clean.activeProfile;
+  // Кот-суммаризатор: порог 30–95 и профиль фона — только существующий.
+  if ('summarizeThreshold' in clean) {
+    try {
+      clean.summarizeThreshold = profiles.parseThreshold(clean.summarizeThreshold) ?? 70;
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  }
+  if ('backgroundProfile' in clean && clean.backgroundProfile != null && !profiles.findProfile(config, clean.backgroundProfile)) {
+    return { ok: false, error: tr('Профиль для фоновых задач не найден') };
+  }
   if ('creatorRepo' in clean) {
     try {
       clean.creatorRepo = creator.checkCreatorRepo(clean.creatorRepo);
@@ -337,7 +348,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   }
   config = saveConfig(clean);
   I18N.setLang(config.language);
-  await buildAgent({ history: agent?.history || [] });
+  await buildAgent(journalHistory());
   const cur = live();
   return { ok: true, workdir: cur.workdir, model: cur.model, provider: cur.provider };
 });
@@ -471,6 +482,19 @@ ipcMain.handle('model:menu', () => {
   });
 });
 
+/**
+ * История для пересборки агента — из журнала, а не из agent.history: в
+ * активной истории начало может быть заменено резюме, а номера сообщений
+ * журнала нужны агенту, чтобы резюме восстановилось после перезапуска.
+ */
+function journalHistory() {
+  if (session && Session.exists(session.id)) {
+    const loaded = Session.load(session.id);
+    return { history: loaded.messages, summary: loaded.summary, backgroundUsage: loaded.backgroundUsage };
+  }
+  return { history: agent?.history || [] };
+}
+
 /** Подпись провайдера для меню профиля: по адресу API, без ключей и путей. */
 function providerLabel(cfg) {
   let host = '';
@@ -504,6 +528,8 @@ ipcMain.handle('usage:get', () => ({
   contextTokens: agent ? agent.requestTokens() : 0,
   // Бюджет активного профиля (у локальной модели окно меньше), как в agent.js.
   budget: live().contextBudget || 120000,
+  // Фоновые запросы (кот-суммаризатор) — отдельно, по маршруту free/paid.
+  background: agent ? agent.memoryInfo().background : null,
   model: live().model,
   provider: live().activeProfileName || providerLabel(live()),
 }));
@@ -659,7 +685,7 @@ ipcMain.handle('session:load', async (_e, id) => {
   const dir = loaded.meta.workdir;
   const missing = dir && !switchWorkdir(dir) && !folders.sameDir(dir, config.workdir) ? dir : null;
   session = new Session(id, { workdir: dir || config.workdir });
-  await buildAgent({ history: loaded.messages });
+  await buildAgent({ history: loaded.messages, summary: loaded.summary, backgroundUsage: loaded.backgroundUsage });
   return { id, messages: loaded.messages, workdir: config.workdir, missing };
 });
 
@@ -695,7 +721,19 @@ ipcMain.handle('folder:menu', async (_e, { dir, empty }) => {
 });
 
 // История текущей сессии — чтобы окно перерисовало чат на новом языке.
-ipcMain.handle('agent:history', () => agent?.history || []);
+// В окно — все сообщения журнала: резюме кота заменяет начало только в том,
+// что уходит модели, а чат показывает разговор целиком.
+ipcMain.handle('agent:history', () => journalHistory().history);
+
+// Кот-суммаризатор: что агент помнит о сессии и правка резюме из панели.
+ipcMain.handle('memory:get', () => (agent ? agent.memoryInfo() : null));
+ipcMain.handle('memory:save', (_e, text) => {
+  try {
+    return { ok: true, info: agent.editSummary(String(text ?? '')) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
 
 ipcMain.handle('agent:send', async (_e, text) => {
   // Если стартовая сборка ещё идёт, buildAgent() дождётся её, а не начнёт новую.

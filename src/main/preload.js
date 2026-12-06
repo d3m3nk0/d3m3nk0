@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('d3', {
   // Путь перетащенного файла (в Electron 32+ File.path больше нет).
   pathForFile: (file) => webUtils.getPathForFile(file),
   history: () => ipcRenderer.invoke('agent:history'),
+  memory: () => ipcRenderer.invoke('memory:get'),
+  saveMemory: (text) => ipcRenderer.invoke('memory:save', text),
   send: (text) => ipcRenderer.invoke('agent:send', text),
   abort: () => ipcRenderer.invoke('agent:abort'),
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
