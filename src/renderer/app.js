@@ -536,6 +536,10 @@ async function refreshConfig() {
   $('workdir-badge').textContent = cur.creator ? `${tr('Создатель')} · ${workdir}` : workdir;
   $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
+  // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
+  $('creator-toggle').classList.toggle('on', !!cur.creator);
+  $('creator-toggle').setAttribute('aria-checked', String(!!cur.creator));
+  document.body.classList.toggle('creator', !!cur.creator);
   // Пока MCP не прислал статус, показываем число серверов; потом — число
   // инструментов, и повторное открытие настроек его не затирает.
   if (!mcpToolsKnown) $('mcp-badge').textContent = `MCP: ${Object.keys(cfg.mcpServers || {}).length}`;
@@ -574,6 +578,40 @@ langSwitch.onchange = async () => {
   await window.d3.setConfig({ language: langSwitch.value });
   await refreshConfig();
   addInfo(tr('Язык: {name}', { name: window.I18N.LANG_NAMES[window.I18N.getLang()] }));
+};
+
+// Режим создателя одним кликом. Папки копии ещё нет — открываем раздел
+// настроек, где её указывают (там же подсказана найденная песочница).
+$('creator-toggle').onclick = async () => {
+  if (busy) {
+    addInfo(tr('Режим создателя переключается, когда агент не занят.'));
+    return;
+  }
+  const turnOn = !currentConfig?.live?.creator;
+  if (turnOn && !currentConfig?.creatorRepo) {
+    addInfo(tr('Укажите папку копии d3m3nk0 и включите режим.'));
+    await openSettings('creator');
+    $('s-creator').value = 'on';
+    return;
+  }
+  const btn = $('creator-toggle');
+  btn.disabled = true;
+  try {
+    const res = await window.d3.setConfig({ creatorMode: turnOn });
+    if (!res.ok) {
+      addError(res.error || tr('Не удалось переключить режим создателя'));
+      await openSettings('creator');
+      return;
+    }
+    await refreshConfig();
+    addInfo(
+      turnOn
+        ? tr('Режим создателя включён: агент правит копию d3m3nk0 в {dir}', { dir: res.workdir })
+        : tr('Режим создателя выключен: обычная работа в {dir}', { dir: res.workdir })
+    );
+  } finally {
+    btn.disabled = false;
+  }
 };
 
 /**
