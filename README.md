@@ -555,7 +555,7 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
 API-ключ и сеть не нужны ни одному набору.
 
 ```powershell
-npm test                  # инструменты, защита, ядро, кот-суммаризатор, правила проекта (test/rules.js, 34)
+npm test                  # инструменты, защита, ядро, кот-суммаризатор, правила проекта (test/rules.js, 35)
 npm run test:rules        # test/rules.js — только правила agent.permissions.json
 npm run test:regression   # test/regression.js — агент, стриминг, прерывания, сжатие, 113 проверок
 npm run test:window       # test/window-attachments.js — вложения в настоящем окне Electron

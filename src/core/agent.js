@@ -286,7 +286,7 @@ class Agent {
       id: `rules-${snap.hash.slice(0, 12)}`,
       kind: 'rules_trust',
       name: rulesMod.RULES_FILE,
-      input: { allow: snap.allows },
+      input: { allow: snap.allows, ignored: snap.ignored || [] },
       always: null,
       reason: null,
     }), signal);
