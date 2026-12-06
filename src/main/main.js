@@ -498,7 +498,8 @@ ipcMain.handle('usage:get', () => ({
   sessionId: session.id,
   messages: agent ? agent.history.length : 0,
   contextTokens: agent ? agent.requestTokens() : 0,
-  budget: config.contextBudget,
+  // Бюджет активного профиля (у локальной модели окно меньше), как в agent.js.
+  budget: live().contextBudget || 120000,
   model: live().model,
   provider: live().activeProfileName || providerLabel(live()),
 }));

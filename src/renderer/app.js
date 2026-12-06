@@ -227,39 +227,131 @@ function setPhase(text) {
   renderPhase();
 }
 
-function addToolCard(id, name, input) {
-  const card = el('div', 'tool');
-  card.dataset.id = id;
+// Значок инструмента в шапке карточки.
+const TOOL_ICONS = {
+  read_file: '📄',
+  write_file: '📝',
+  edit_file: '✏️',
+  list_dir: '📁',
+  glob_search: '🗂️',
+  grep_search: '🔍',
+  run_command: '⌨️',
+  read_pdf: '📕',
+  view_image: '🖼️',
+};
 
-  const head = el('div', 'tool-head');
+/** Главный аргумент вызова одной строкой: путь, команда или шаблон поиска. */
+function toolArg(name, input = {}) {
+  if (!input || typeof input !== 'object') return '';
+  if (name === 'run_command') return String(input.command ?? '');
+  if (name === 'glob_search' || name === 'grep_search') return [input.pattern, input.path].filter(Boolean).join('  ·  ');
+  if (input.path != null) return String(input.path);
+  const first = Object.values(input).find((v) => typeof v === 'string');
+  return first ? first.slice(0, 120) : '';
+}
+
+/** «0,4 с» / «850 мс» — сколько шёл вызов. */
+function toolTime(ms) {
+  if (ms < 1000) return tr('{n} мс', { n: Math.max(1, Math.round(ms)) });
+  return tr('{n} с', { n: (ms / 1000).toLocaleString(window.I18N.getLang(), { maximumFractionDigits: 1 }) });
+}
+
+/**
+ * Изменения файла строками: общее начало и конец — контекст, середина —
+ * удалённое (-) и добавленное (+). Для write_file всё содержимое — «+».
+ */
+function diffLines(before, after, context = 2) {
+  const a = String(before ?? '').split('\n');
+  const b = String(after ?? '').split('\n');
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const rows = [];
+  for (const line of a.slice(Math.max(0, head - context), head)) rows.push([' ', line]);
+  for (const line of a.slice(head, a.length - tail)) rows.push(['-', line]);
+  for (const line of b.slice(head, b.length - tail)) rows.push(['+', line]);
+  for (const line of a.slice(a.length - tail, a.length - tail + context)) rows.push([' ', line]);
+  return rows;
+}
+
+const DIFF_MAX_ROWS = 400;
+
+/** Тело правки файла как diff или null, если вызов — не правка. */
+function diffView(name, input) {
+  let rows;
+  if (name === 'edit_file' && typeof input?.old_string === 'string') rows = diffLines(input.old_string, input.new_string, 1);
+  else if (name === 'write_file' && typeof input?.content === 'string') rows = input.content.split('\n').map((l) => ['+', l]);
+  else return null;
+  const box = el('div', 'diff');
+  for (const [sign, line] of rows.slice(0, DIFF_MAX_ROWS)) {
+    const row = el('div', `diff-row ${sign === '+' ? 'add' : sign === '-' ? 'del' : 'ctx'}`);
+    row.append(el('span', 'diff-sign', sign), el('span', 'diff-text', line || ' '));
+    box.append(row);
+  }
+  if (rows.length > DIFF_MAX_ROWS) box.append(el('div', 'diff-more', tr('… и ещё {n} строк', { n: rows.length - DIFF_MAX_ROWS })));
+  return box;
+}
+
+function setToolOpen(c, open) {
+  c.card.classList.toggle('open', open);
+  c.head.setAttribute('aria-expanded', String(open));
+}
+
+function addToolCard(id, name, input) {
+  const card = el('div', 'tool running');
+  card.dataset.id = id;
+  card.dataset.tool = name;
+
+  // Шапка — одна строка: значок, имя, главный аргумент, время, статус.
+  // Клик раскрывает аргументы и вывод; ошибка раскрывается сама.
+  const head = el('button', 'tool-head');
+  head.type = 'button';
+  head.append(el('span', 'tool-icon', TOOL_ICONS[name] || (name.startsWith('mcp__') ? '🧩' : '🔧')));
   head.append(el('span', 'tool-name', name));
+  const arg = toolArg(name, input);
+  if (arg) {
+    const a = el('span', 'tool-arg', arg);
+    a.title = arg;
+    head.append(a);
+  }
+  const time = el('span', 'tool-time', '');
   const status = el('span', 'tool-status', tr('выполняется…'));
-  head.append(status);
+  head.append(time, status, el('span', 'tool-chev', '›'));
   card.append(head);
 
-  if (input && Object.keys(input).length) {
-    const pre = el('pre', 'tool-input', JSON.stringify(input, null, 2));
-    card.append(pre);
+  const body = el('div', 'tool-body');
+  const diff = diffView(name, input);
+  if (diff) {
+    body.append(el('div', 'tool-label', tr('изменения')), diff);
+  } else if (input && Object.keys(input).length) {
+    body.append(el('pre', 'tool-input', JSON.stringify(input, null, 2)));
   }
-
-  const details = el('details');
-  details.append(el('summary', null, tr('вывод')));
+  body.append(el('div', 'tool-label', tr('вывод')));
   const out = el('pre', 'tool-output', '');
-  details.append(out);
-  card.append(details);
+  body.append(out);
+  card.append(body);
 
+  const c = { card, head, status, out, body, time, started: Date.now(), hasDiff: !!diff };
+  head.onclick = () => setToolOpen(c, !card.classList.contains('open'));
+  setToolOpen(c, false);
   transcript.append(card);
-  toolCards.set(id, { card, status, out, details });
+  toolCards.set(id, c);
   scrollDown();
 }
 
-function updateToolCard(id, ok, output, image) {
+function updateToolCard(id, ok, output, image, { live = true } = {}) {
   const c = toolCards.get(id);
   if (!c) return;
+  c.card.classList.remove('running');
+  c.card.classList.add(ok ? 'ok' : 'err');
   c.status.textContent = ok ? tr('готово') : tr('ошибка');
   c.status.classList.add(ok ? 'ok' : 'err');
+  // Время — только для вызова, который шёл у нас на глазах (не из истории).
+  if (live) c.time.textContent = toolTime(Date.now() - c.started);
   c.out.textContent = output || tr('(пусто)');
-  c.details.open = !ok;
+  // Раскрыто: ошибка — чтобы видеть причину, правка файла — чтобы видеть diff.
+  setToolOpen(c, !ok || c.hasDiff);
   // view_image: показать, что именно увидела модель. В старых сессиях
   // данных картинки нет (в журнал она не пишется) — только подпись.
   if (image) {
@@ -269,9 +361,9 @@ function updateToolCard(id, ok, output, image) {
       img.src = `data:${image.media_type};base64,${image.data}`;
       img.onclick = () => img.classList.toggle('big');
       img.title = tr('Клик — крупнее');
-      c.card.insertBefore(img, c.details);
+      c.card.insertBefore(img, c.body); // картинка видна и в свёрнутой карточке
     } else {
-      c.card.insertBefore(el('div', 'tool-image-note', `🖼 ${tr('{path} (в истории не хранится)', { path: image.path || tr('картинка') })}`), c.details);
+      c.card.insertBefore(el('div', 'tool-image-note', `🖼 ${tr('{path} (в истории не хранится)', { path: image.path || tr('картинка') })}`), c.body);
     }
   }
   scrollDown();
@@ -339,7 +431,32 @@ function showEmptyState() {
   transcript.append(box);
 }
 
+/* ------------------------- контекст в строке состояния ------------------------ */
+
+// Сколько окна модели займёт следующий запрос: полоска и процент справа внизу.
+// Обновляется после каждого хода и при смене сессии; подробно — «Использование».
+async function refreshContext() {
+  const box = $('ctx-status');
+  let u;
+  try {
+    u = await window.d3.usage();
+  } catch {
+    return;
+  }
+  if (!u?.budget) {
+    box.hidden = true;
+    return;
+  }
+  const share = Math.min(100, Math.round((u.contextTokens / u.budget) * 100));
+  $('ctx-fill').style.width = `${share}%`;
+  box.classList.toggle('high', share >= 80);
+  $('ctx-text').textContent = tr('контекст {share}%', { share });
+  box.title = tr('Контекст следующего запроса: ~{used} из {budget} токенов', { used: fmt(u.contextTokens), budget: fmt(u.budget) });
+  box.hidden = false;
+}
+
 function renderHistory(messages) {
+  refreshContext();
   transcript.replaceChildren();
   toolCards.clear();
   pendingTools.clear();
@@ -360,7 +477,7 @@ function renderHistory(messages) {
       } else if (b.type === 'tool_use') {
         addToolCard(b.id, b.name, b.input);
         const res = resultsById.get(b.id);
-        if (res) updateToolCard(b.id, !res.is_error, res.content, res.image);
+        if (res) updateToolCard(b.id, !res.is_error, res.content, res.image, { live: false });
       }
     }
   }
@@ -628,6 +745,7 @@ window.d3.onEvent((ev) => {
       setPhase(null);
       setBusy(false);
       refreshSessions();
+      refreshContext();
       break;
   }
 });
