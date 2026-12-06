@@ -572,6 +572,7 @@
     ['читать {match}', 'read {match}', 'lire {match}'],
     ['писать в {match}', 'write to {match}', 'écrire dans {match}'],
     ['запускать {match}', 'run {match}', 'lancer {match}'],
+    ['Не действует: интерпретаторы и оболочки (python, node, powershell…) спрашивают всегда, правило их не разрешает:', 'No effect: interpreters and shells (python, node, powershell…) always ask, a rule does not allow them:', 'Sans effet : les interpréteurs et shells (python, node, powershell…) demandent toujours, une règle ne les autorise pas :'],
     ['вызывать {match}', 'call {match}', 'appeler {match}'],
   ];
 });

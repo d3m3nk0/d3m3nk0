@@ -31,7 +31,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { tr } = require('../i18n/i18n');
-const { coveredByProgramRule, isAlwaysAllowed } = require('./permissions');
+const { coveredByProgramRule, isAlwaysAllowed, isInterpreter, programOf } = require('./permissions');
 const { isDangerous, WRITE_HINTS } = require('./dangerous');
 const { creatorBlock } = require('./creator');
 
@@ -233,17 +233,32 @@ function parseRules(text) {
 }
 
 /** Строки allow для диалога принятия: «писать в dist/**». */
+/**
+ * run: allow для интерпретатора или оболочки (`python …`, `node …`,
+ * `powershell …`) не действует никогда: такие команды спрашивают всегда
+ * (coveredByProgramRule). В диалоге принятия их нельзя показывать как
+ * «разрешает без вопроса».
+ */
+function allowHasNoEffect(verb, match) {
+  if (verb !== 'run') return false;
+  const program = programOf(match).replace(/[*?]+$/, '');
+  return !!program && isInterpreter(program);
+}
+
+/** allow-строки для диалога принятия: { allows, ignored } — действующие и те, что не действуют. */
 function allowLines(rules) {
-  const out = [];
+  const allows = [];
+  const ignored = [];
   const say = { read: 'читать {match}', write: 'писать в {match}', run: 'запускать {match}', call: 'вызывать {match}' };
   for (const section of Object.keys(SECTIONS)) {
     for (const r of rules[section]) {
       for (const [verb, policy] of Object.entries(r.policies)) {
-        if (policy === 'allow') out.push(tr(say[verb], { match: r.match }));
+        if (policy !== 'allow') continue;
+        (allowHasNoEffect(verb, r.match) ? ignored : allows).push(tr(say[verb], { match: r.match }));
       }
     }
   }
-  return out;
+  return { allows, ignored };
 }
 
 const parsedCache = new Map(); // hash → rules
@@ -253,7 +268,8 @@ const parsedCache = new Map(); // hash → rules
  * разбирается заново только при смене содержимого. Снимок неизменен: правка
  * файла посреди вызова на этот вызов не влияет.
  *   { exists: false } — файла нет, поведение как раньше;
- *   { exists: true, file, hash, rules, allows } — правила;
+ *   { exists: true, file, hash, rules, allows, ignored } — правила (ignored —
+ *     allow, которые не действуют: интерпретаторы);
  *   { exists: true, file, hash, error } — файл с ошибкой: агент останавливается.
  */
 function loadRules(workdir) {
@@ -276,7 +292,7 @@ function loadRules(workdir) {
       if (parsedCache.size > 20) parsedCache.clear();
       parsedCache.set(hash, rules);
     }
-    return Object.freeze({ exists: true, file, hash, rules, allows: allowLines(rules) });
+    return Object.freeze({ exists: true, file, hash, rules, ...allowLines(rules) });
   } catch (e) {
     return Object.freeze({ exists: true, file, hash, error: e.message });
   }

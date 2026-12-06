@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов на коммите 59c7892 (06.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (06.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -208,7 +208,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
     <h2>Проверено тестами</h2>
     <p class="lead">Ни одному набору не нужны ключ API и сеть: модель подменяется поддельным сервером, настройки и сессии живут во временной папке. CI на GitHub гоняет все три группы на каждый push и pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">313</span><small>автоматических проверок, все прошли на коммите <code>59c7892</code> (06.12.2026). Плюс живая проверка на Windows по <code>docs/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
+      <div class="big"><span id="total">314</span><small>автоматических проверок, все проходят в <code>main</code> (06.12.2026). Плюс живая проверка на Windows по <code>docs/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
       <table>
         <thead><tr><th>Набор</th><th>Что проверяет</th><th class="n">Проверок</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -247,7 +247,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","инструменты, границы рабочей папки, закрытые папки с ключами, ядро, обработка ошибок, белый список окружения",[["кот-суммаризатор",28],["правила проекта",34],["ядро (unit)",60],["остальные шесть наборов",66]]],
+ ["npm test","инструменты, границы рабочей папки, закрытые папки с ключами, ядро, обработка ошибок, белый список окружения",[["кот-суммаризатор",28],["правила проекта",35],["ядро (unit)",60],["остальные шесть наборов",66]]],
  ["npm run test:regression","агент целиком с поддельной моделью: стриминг, Ctrl+C, обрывы, сжатие, длинная сессия для кота",[["",113]]],
  ["npm run test:window","настоящее окно Electron: вложения, профили, переключение языка, консоль без ошибок",[["",12]]]
 ];

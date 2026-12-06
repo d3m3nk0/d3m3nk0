@@ -443,6 +443,21 @@ async function main() {
       assert.strictEqual(asked.filter((r) => r.kind === 'rules_trust').length, 1, 'спросил о принятии повторно без изменений файла');
     });
 
+    await check('принятие файла: allow для интерпретатора не показан как разрешённый, а python всё равно спрашивает', async () => {
+      const wd = work({ commands: [{ match: 'python -m unittest*', run: 'allow' }, { match: 'node*', run: 'allow' }, { match: 'npm test*', run: 'allow' }] });
+      const snap = rules.loadRules(wd);
+      assert.deepStrictEqual(snap.allows, ['запускать npm test*']);
+      assert.deepStrictEqual(snap.ignored, ['запускать python -m unittest*', 'запускать node*']);
+      assert.strictEqual(decide(wd, 'run_command', { command: 'python -m unittest discover' }, { snap }).verdict, 'ask');
+      assert.strictEqual(decide(wd, 'run_command', { command: 'npm test' }, { snap }).verdict, 'allow');
+      const asked = [];
+      const { agent } = agentFor(wd, {}, { askPermission: async (req) => (asked.push(req), false) });
+      await agent.send(call('run_command', { command: 'npm test' }));
+      assert.strictEqual(asked[0].kind, 'rules_trust');
+      assert.deepStrictEqual(asked[0].input.allow, ['запускать npm test*']);
+      assert.deepStrictEqual(asked[0].input.ignored, ['запускать python -m unittest*', 'запускать node*']);
+    });
+
     await check('агент: «да» — хэш в настройках, allow действует; изменился файл — спросит снова', async () => {
       const wd = work({ paths: [{ match: 'gen/**', write: 'allow' }] });
       const asked = [];

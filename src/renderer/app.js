@@ -383,6 +383,14 @@ function showRulesTrust(req) {
   const list = el('ul', 'perm-list');
   for (const line of req.input?.allow || []) list.append(el('li', null, line));
   box.append(list);
+  // allow для интерпретаторов не действует: показываем отдельно, а не как разрешённое.
+  const ignored = req.input?.ignored || [];
+  if (ignored.length) {
+    box.append(el('div', 'perm-reason', tr('Не действует: интерпретаторы и оболочки (python, node, powershell…) спрашивают всегда, правило их не разрешает:')));
+    const ign = el('ul', 'perm-list');
+    for (const line of ignored) ign.append(el('li', null, line));
+    box.append(ign);
+  }
   box.append(el('div', 'perm-reason', tr('Запреты (deny) и вопросы (ask) из файла действуют и без принятия. Изменится файл — спрошу снова.')));
   const actions = el('div', 'perm-actions');
   const no = el('button', 'ghost', tr('Не принимать'));
