@@ -157,8 +157,8 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="new">
   <div class="wrap">
-    <h2>Новое после 0.4.0</h2>
-    <p class="lead">Два изменения, которые меняют работу с агентом больше всего. Оба в <code>main</code>, в журнале — раздел «Не выпущено».</p>
+    <h2>Новое в 0.5.0</h2>
+    <p class="lead">Два изменения, которые меняют работу с агентом больше всего. Оба вошли в версию 0.5.0 от 6 декабря.</p>
     <div class="new">
       <article class="feat">
         <span class="tag">кот-суммаризатор</span>
@@ -196,10 +196,10 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <section class="band" id="story">
   <div class="wrap">
     <h2>Как он рос: 16 дней</h2>
-    <p class="lead">Первый коммит 21 ноября 2026, 177 коммитов к 6 декабря. Между 24 ноября и 4 декабря работы почти не было; основная часть сделана 5 и 6 декабря.</p>
+    <p class="lead">Первый коммит 21 ноября 2026, больше 180 коммитов к 6 декабря. Между 24 ноября и 4 декабря работы почти не было; основная часть сделана 5 и 6 декабря.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
-    <p class="note">По <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> и истории git. «Не выпущено» — в <code>main</code>, но номер версии ещё не поднят.</p>
+    <p class="note">По <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> и истории git.</p>
   </div>
 </section>
 
@@ -255,7 +255,7 @@ const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.4.0","версия + новое в main"],["177","коммитов за 16 дней"],["9 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
+const stats=[["0.5.0","версия, 6 декабря"],["180+","коммитов за 16 дней"],["9 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
@@ -315,7 +315,7 @@ document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
 const POS={'21.11':4,'23.11':24,'5.12':64,'6.12':90},day=d=>POS[d.join('.')];
-const NOW='не выпущено';
+const NOW='0.5.0';
 const vers=[
  ["0.1.0",[21,11],"21.11",["окно и терминал, стриминг ответов","MCP-плагины и сжатие контекста"]],
  ["0.2.0",[23,11],"23.11",["профили провайдеров","счётчик токенов","правила проекта из AGENTS.md"]],
@@ -330,7 +330,7 @@ const t=document.getElementById('time');
 t.insertAdjacentHTML('beforeend',[[4,'21 ноя'],[24,'23 ноя'],[44,'11 дней перерыва','gaptxt'],[64,'5 дек'],[90,'6 дек']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:44%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
-const label=n=>n.length===1?n[0]:n.includes(NOW)?n.filter(x=>x!==NOW).join(', ')+' + новое':n[0]+' … '+n[n.length-1];
+const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];
 t.insertAdjacentHTML('beforeend',groups.map(gr=>{const x=day(gr.d);return gr.names.map((v,i)=>`<div class="star${v===NOW?' now':''}" style="left:${x}%;bottom:${40+i*24}px"><svg viewBox="0 0 24 24"><path d="${I.star}"/></svg>${i===gr.names.length-1?`<span>${label(gr.names)}</span>`:''}</div>`).join('')}).join(''));
 document.getElementById('vers').innerHTML=vers.map(([v,,d,items])=>`<div class="ver${v===NOW?' now':''}"><h3>${v}<span>${d}</span></h3><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul></div>`).join('');
 
