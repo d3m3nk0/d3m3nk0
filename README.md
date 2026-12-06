@@ -2,13 +2,22 @@
 
 [![CI](https://github.com/d3m3nk0/d3m3nk0/actions/workflows/ci.yml/badge.svg)](https://github.com/d3m3nk0/d3m3nk0/actions/workflows/ci.yml)
 
+<p align="center">
+  <a href="https://d3m3nk0.github.io/d3m3nk0/showcase.html"><img src="docs/screenshots/chat.png" alt="Окно d3m3nk0: поиск, правка файла с diff, запуск тестов" width="860"></a>
+</p>
+<p align="center">
+  <b>Агент для работы с кодом на своём компьютере: облачные или локальные модели, доступ — по правилам проекта.</b><br>
+  <a href="https://d3m3nk0.github.io/d3m3nk0/showcase.html">Витрина проекта</a> (исходник — <a href="docs/showcase.html"><code>docs/showcase.html</code></a>, скриншоты — <a href="docs/screenshots/"><code>docs/screenshots/</code></a>)
+</p>
+
+**Требования:** Node.js 22+ и git; Windows 10/11 (окно), ядро и CLI — также Linux и macOS.
+Видеокарта нужна только для локальных моделей (Ollama или свой сервер), для облачных — нет.
+
 Десктопный агент для работы с кодом: своя реализация того, что делает Claude Code.
 Модель + агентный цикл + инструменты + MCP + подтверждения действий.
 
 Написан с нуля на Node.js и Electron. Архитектура разобрана в
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
-![Интерфейс d3m3nk0](docs/screenshot.png)
 
 **Interface in English, French and Russian:** switch with `RU / EN / FR` in the top-right corner
 of the window. The agent then replies in the same language.
@@ -633,10 +642,11 @@ SECURITY_NOTES.md            заметки по безопасности
 ## Ограничения первой версии
 
 Нет субагентов, хуков и кастомных слэш-команд.
-Один диалог на окно. Политика доступа — три режима без гранулярных правил.
+Один диалог на окно. Гранулярные правила доступа — в `agent.permissions.json`
+(«Правила проекта»), их границы — в «Чего защита не делает».
 
-Сжатие контекста — без суммаризации: только усечение старых результатов
-инструментов и выбрасывание начала истории. Результаты MCP режутся как
+Суммаризация истории (кот) включается с порога бюджета контекста; усечение
+старых результатов инструментов работает как раньше. Результаты MCP режутся как
 текст, без учёта формата: у JSON-конвертов REA первые ~200 токенов — служебные
 поля (`evidence_id`, `subject`, `provider`), поэтому в обрезанном виде от
 полезной нагрузки остаётся в основном конец. Через ход модели проще вызвать
