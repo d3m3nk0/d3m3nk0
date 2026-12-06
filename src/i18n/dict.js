@@ -396,6 +396,8 @@
     ['Не удалось запустить команду: {error}', 'Could not start the command: {error}', 'Impossible de lancer la commande : {error}'],
     ['(таймаут)', '(timeout)', '(délai dépassé)'],
     ['Вызов не выполнен: прервано пользователем', 'Call not run: interrupted by the user', 'Appel non exécuté : interrompu par l’utilisateur'],
+    ['Вызов не выполнен: {reason}', 'Call not run: {reason}', 'Appel non exécuté : {reason}'],
+    ['прервано: окно закрыто', 'interrupted: window closed', 'interrompu : fenêtre fermée'],
     ['(прервано пользователем)', '(interrupted by the user)', '(interrompu par l’utilisateur)'],
     ['Команда не запущена: прервано пользователем', 'Command not started: interrupted by the user', 'Commande non lancée : interrompue par l’utilisateur'],
     ['Это не PDF: {name}', 'Not a PDF: {name}', 'Ce n’est pas un PDF : {name}'],

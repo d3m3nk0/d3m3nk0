@@ -345,9 +345,10 @@ class Agent {
     this.session?.append({ kind: 'message', message: userMessage });
     this.emit({ type: 'user_message', message: userMessage });
 
-    // Текст текущего шага, уже показанный пользователю. Живёт вне try, чтобы
-    // при отмене или обрыве посреди стрима попасть в историю, а не пропасть.
-    let streamed = '';
+    // Текст текущего шага, уже показанный пользователю, и вызовы, ждущие
+    // результата. Живут вне try и в this.live, чтобы при отмене, обрыве или
+    // закрытии окна (shutdown) попасть в историю, а не пропасть.
+    const live = (this.live = { streamed: '', calls: null, results: null });
     const guard = new LoopGuard(this.config.loopGuard);
 
     try {
@@ -355,7 +356,7 @@ class Agent {
         this.compactIfNeeded();
         this.emit({ type: 'turn_start', step });
 
-        streamed = '';
+        live.streamed = '';
         const result = await runWithRetry({
           runTurn,
           config: this.config,
@@ -369,7 +370,7 @@ class Agent {
             tools: this.toolDefs,
             signal: sig,
             onText: (delta) => {
-              streamed += delta;
+              live.streamed += delta;
               this.emit({ type: 'assistant_text', text: delta });
             },
             // Модель начала вызов инструмента: имя известно, аргументы ещё идут.
@@ -384,7 +385,7 @@ class Agent {
           this.emit({ type: 'info', message: tr('Ответила запасная модель: {model}', { model: result.model }) });
         }
 
-        streamed = ''; // ответ получен целиком и сохраняется ниже
+        live.streamed = ''; // ответ получен целиком и сохраняется ниже
         // usage хранится в самом сообщении: после перезагрузки сессии счётчик
         // берётся из журнала и не пропадает.
         const assistantMessage = { role: 'assistant', blocks: result.blocks, ...(result.usage ? { usage: result.usage } : {}) };
@@ -399,6 +400,8 @@ class Agent {
         }
 
         const results = [];
+        live.calls = toolUses;
+        live.results = results;
         for (const call of toolUses) {
           // «Стоп» посреди серии вызовов: остальные не выполняем, но каждому
           // tool_use нужен свой tool_result — иначе API отвергнет историю.
@@ -463,6 +466,7 @@ class Agent {
           this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: !isError, output: text, ...(image ? { image } : {}) });
         }
 
+        live.calls = null;
         const toolMessage = { role: 'user', blocks: results };
         this.messages.push(toolMessage);
         // В журнал — без base64: картинка остаётся на диске, в истории только путь.
@@ -489,12 +493,13 @@ class Agent {
       }
     } catch (e) {
       const aborted = e.name === 'AbortError';
-      if (streamed) this.savePartial(streamed, aborted ? tr('прервано пользователем') : tr('прервано: {error}', { error: e.message || e }));
+      if (live.streamed) this.savePartial(live.streamed, aborted ? tr('прервано пользователем') : tr('прервано: {error}', { error: e.message || e }));
       if (aborted) this.emit({ type: 'info', message: tr('Остановлено пользователем') });
       else this.emit({ type: 'error', message: String(e.message || e) });
     } finally {
       this.busy = false;
       this.controller = null;
+      this.live = null;
       this.emit({ type: 'idle' });
     }
   }
@@ -519,6 +524,34 @@ class Agent {
 
   abort() {
     this.controller?.abort();
+  }
+
+  /**
+   * Окно закрывается посреди ответа. Асинхронный catch после abort() до
+   * выхода уже не дойдёт, поэтому сохраняем здесь, синхронно: показанный
+   * текст — с пометкой, а вызовам без результата — отказ, чтобы пара
+   * вызов—результат в журнале не рвалась. Дальше журнал не пишется.
+   */
+  shutdown(reason = tr('прервано: окно закрыто')) {
+    const live = this.live;
+    if (this.busy && live && this.session) {
+      if (live.calls) {
+        const results = [...live.results];
+        for (const call of live.calls) {
+          if (!results.some((r) => r.id === call.id)) {
+            results.push({ type: 'tool_result', id: call.id, content: tr('Вызов не выполнен: {reason}', { reason }), is_error: true });
+          }
+        }
+        this.session.append({ kind: 'message', message: withoutImageData({ role: 'user', blocks: results }) });
+      } else {
+        // И без текста (модель ещё рассуждала) — пометка: после открытия видно,
+        // что ответ оборвался, а очередь «вопрос—ответ» в журнале не ломается.
+        const text = live.streamed ? `${live.streamed}\n\n[${reason}]` : `[${reason}]`;
+        this.session.append({ kind: 'message', message: { role: 'assistant', blocks: [{ type: 'text', text }] } });
+      }
+    }
+    this.session = null; // остаток хода после abort() в журнал не попадёт
+    this.abort();
   }
 }
 

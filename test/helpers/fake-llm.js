@@ -188,6 +188,14 @@ function startFakeLlm(opts = {}) {
       res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }));
       return done();
     }
+    // «долгая команда» — run_command на полминуты: окно закрывают, пока она идёт.
+    if (/долгая команда/.test(text)) {
+      const command = process.platform === 'win32' ? 'ping -n 30 127.0.0.1' : 'sleep 30';
+      const fn = { name: 'run_command', arguments: JSON.stringify({ command }) };
+      res.write(sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_long', type: 'function', function: fn }] } }] }));
+      res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }));
+      return done();
+    }
     if (/посмотри/.test(text)) {
       res.write(sse({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_view', type: 'function', function: VIEW_CALL }] } }] }));
       res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }));
