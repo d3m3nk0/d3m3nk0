@@ -7,12 +7,13 @@
   "scripts": {
     "start": "node scripts/launch.js app",
     "cli": "node scripts/launch.js cli",
-    "test": "node test/smoke.js && node test/security.js && node test/review-fixes.js && node test/unit.js && node test/review-rest.js && node test/error-handling.js && node test/env-allowlist.js",
+    "test": "node test/smoke.js && node test/security.js && node test/review-fixes.js && node test/unit.js && node test/review-rest.js && node test/error-handling.js && node test/env-allowlist.js && node test/summarizer.js",
+    "test:summarizer": "node test/summarizer.js",
     "test:unit": "node test/unit.js",
     "test:mcp": "node test/mcp-smoke.js",
     "test:regression": "node test/regression.js",
     "test:window": "node test/window-attachments.js",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/regression.js"
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/summarizer.js test/regression.js"
   },
   "license": "MIT",
   "dependencies": {

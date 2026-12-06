@@ -26,6 +26,8 @@ const THRESHOLD_MAX = 95;
 // Сколько бюджета оставить «живым» хвостом после сжатия: последние ходы
 // модель видит дословно, а не в пересказе.
 const KEEP_SHARE = 0.25;
+// Меньше этой доли бюджета в старой части — сжимать не стоит.
+const MIN_OLD_SHARE = 0.05;
 // Вывод одного инструмента во входе суммаризатора: длиннее — режется по
 // строкам, с закрытием блока кода (clipPreservingFormat).
 const RESULT_MAX_CHARS = 12000;
@@ -254,7 +256,7 @@ async function summarize({ runTurn, config, messages, plan, lang, timeoutMs = TI
 }
 
 module.exports = {
-  DEFAULT_THRESHOLD, KEEP_SHARE, SECTIONS, RESULT_MAX_CHARS,
+  DEFAULT_THRESHOLD, KEEP_SHARE, MIN_OLD_SHARE, SECTIONS, RESULT_MAX_CHARS,
   thresholdOf, shouldSummarize, pickCut, clipPreservingFormat, transcript, buildRequest,
   parseSummary, renderSummary, summaryMessage, applyToHistory, isFreeRoute, summarize, estimateTokens,
 };

@@ -593,6 +593,8 @@ class Agent {
     const covered = this.journalIndex.get(first);
     if (!Number.isInteger(covered)) return null; // точка не из журнала — не сможем восстановить при открытии
     const old = this.messages.slice(0, cut);
+    // Сжимать почти нечего (бюджет съели промпт и инструменты): запрос не окупится.
+    if (estimateMessagesTokens(old.filter((m) => !m.summary)) < budget * summarizer.MIN_OLD_SHARE) return null;
     const prevSummary = this.summaryMsg;
     const cfg = this.backgroundConfig;
     const lang = languageOf(this.config);

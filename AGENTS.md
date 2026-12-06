@@ -17,6 +17,7 @@ d3m3nk0 — десктопный агент для работы с кодом н
 | `src/core/providers.js` | запросы к Anthropic и OpenAI-совместимым API |
 | `src/core/mcp.js` | клиент MCP-серверов |
 | `src/core/context.js` | обрезка контекста |
+| `src/core/summarizer.js` | кот-суммаризатор: сжатие старой истории в резюме |
 | `src/core/session.js` | журнал сессий (JSONL) |
 | `src/main/`, `src/renderer/` | окно Electron |
 | `cli.js` | режим терминала |

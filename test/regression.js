@@ -1935,6 +1935,83 @@ async function main() {
     assert.ok(events.some((e) => e.type === 'info' && /не выполнены: 1/.test(e.message)), 'нет сообщения о невыполненном вызове');
   });
 
+
+  /* Кот-суммаризатор: длинная синтетическая сессия -------------------------- */
+  await check('кот-суммаризатор: после сжатия длинной сессии агент по резюме называет ранние решения и файлы', async () => {
+    const http = require('node:http');
+    const S = require('../src/core/summarizer');
+    const seen = []; // запросы основного чата: что реально видела модель
+    let summaryRequests = 0;
+    const sse = (res, text) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] })}\n\n`);
+      res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\n`);
+      res.write(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } })}\n\n`);
+      res.end('data: [DONE]\n\n');
+    };
+    // «Модель»: суммаризатор выписывает решения и файлы из присланной истории;
+    // основной чат отвечает на вопрос только по тому, что пришло в запросе.
+    const server = http.createServer(async (req, res) => {
+      let body = '';
+      for await (const c of req) body += c;
+      const payload = JSON.parse(body);
+      const system = payload.messages[0].content;
+      const all = payload.messages.slice(1).map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
+      if (system.includes('### TASK')) {
+        summaryRequests++;
+        const decisions = [...new Set(all.match(/РЕШЕНИЕ: [^\n.]+/g) || [])];
+        const files = [...new Set(all.match(/src\/[\w/-]+\.js/g) || [])];
+        return sse(res, ['### TASK', 'Рефакторинг загрузчика', '### DONE', '—', '### FILES', ...files.map((f) => `- ${f}`), '### DECISIONS', ...decisions.map((d) => `- ${d}`), '### TODO', '—'].join('\n'));
+      }
+      seen.push(all);
+      const last = payload.messages[payload.messages.length - 1].content;
+      if (/какие решения/.test(last)) {
+        const decisions = all.match(/РЕШЕНИЕ: [^\n.]+/g) || [];
+        const files = all.match(/src\/[\w/-]+\.js/g) || [];
+        return sse(res, `Решения: ${[...new Set(decisions)].join('; ')}. Файлы: ${[...new Set(files)].join(', ')}.`);
+      }
+      return sse(res, 'ок');
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+    try {
+      const work = fs.mkdtempSync(path.join(TMP_ROOT, 'summ-'));
+      const session = new Session(undefined, { workdir: work });
+      const agent = new Agent({ config: { provider: 'openai', model: 'fake', baseUrl, apiKey: '', workdir: work, contextBudget: 9000, maxTokens: 500, responseTimeoutMs: 10000 }, session });
+      const early = [
+        ['src/loader.js', 'РЕШЕНИЕ: кэш на Map, потому что ключи — пути'],
+        ['src/cache/store.js', 'РЕШЕНИЕ: сброс кэша по mtime файла'],
+        ['src/cli-args.js', 'РЕШЕНИЕ: флаг --no-cache вместо переменной окружения'],
+      ];
+      const filler = 'Подробное обсуждение без решений. '.repeat(25);
+      for (const [file, decision] of early) await agent.send(`Правлю ${file}. ${decision}. ${filler}`);
+      for (let i = 0; i < 25; i++) {
+        await agent.send(`Шаг ${i}: ${filler}`);
+        await agent.summarizing; // фон закончил — следующий ход детерминирован
+      }
+      assert.ok(summaryRequests >= 1, 'суммаризация не запускалась');
+      assert.ok(agent.history[0].summary, 'резюме нет в начале истории');
+
+      await agent.send('Напомни, какие решения мы приняли и какие файлы трогали?');
+      const lastRequest = seen[seen.length - 1];
+      assert.ok(!lastRequest.includes('Правлю src/loader.js'), 'ранние сообщения всё ещё уходят в модель целиком');
+      const answer = agent.history[agent.history.length - 1].blocks[0].text;
+      for (const [file, decision] of early) {
+        assert.ok(answer.includes(decision), `в ответе нет решения «${decision}»: ${answer}`);
+        assert.ok(answer.includes(file), `в ответе нет файла ${file}: ${answer}`);
+      }
+      const journal = fileMessages(session.file);
+      assert.strictEqual(journal.length, (early.length + 25 + 1) * 2, 'журнал потерял сообщения');
+      assert.ok(journal[0].blocks[0].text.startsWith('Правлю src/loader.js'), 'начало журнала изменено');
+      const loaded = Session.load(session.id);
+      assert.ok(loaded.summary && loaded.summary.covered > 0);
+      assert.ok(S.parseSummary(S.renderSummary(loaded.summary.sections, 'ru')).decisions.includes('кэш на Map'));
+      assert.strictEqual(loaded.backgroundUsage.free.requests, summaryRequests, 'фон на локальном адресе посчитан как платный');
+    } finally {
+      server.close();
+    }
+  });
+
   await llm.close();
 }
 
