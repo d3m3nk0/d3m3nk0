@@ -173,5 +173,37 @@
     };
   }
 
-  window.StartScreen = { catLogo, startBackground };
+  /*
+   * Контурные иконки в одном стиле с котом: линия currentColor, скруглённые углы.
+   * Текущая папка закрашивается целиком — тот же «негатив», что у кота: белая
+   * на тёмной теме, чёрная на светлой (класс .solid, см. style.css).
+   */
+  const FOLDER = 'M3.5 7.2c0-.9.7-1.7 1.7-1.7h3.9c.5 0 .9.2 1.2.5l1.4 1.5h7.1c.9 0 1.7.8 1.7 1.7v8.4c0 .9-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7z';
+  const ICONS = {
+    folder: [FOLDER, 'M3.5 10h17'],
+    'folder-open': ['M3.5 16.8V7.2c0-.9.7-1.7 1.7-1.7h3.9c.5 0 .9.2 1.2.5l1.4 1.5h6.3c.9 0 1.7.8 1.7 1.7v1.3', 'M3.5 16.8l2.2-5.4c.3-.6.9-1 1.5-1h13.1c.6 0 1 .6.8 1.2l-2.1 5.6c-.3.7-.9 1.1-1.6 1.1H5.1c-.9 0-1.6-.7-1.6-1.5z'],
+    'folder-plus': [FOLDER, 'M12 10.8v5.4M9.3 13.5h5.4'],
+    chat: ['M5.2 5h13.6c1 0 1.7.8 1.7 1.7v8.1c0 1-.8 1.7-1.7 1.7H12l-4.3 3.1v-3.1H5.2c-1 0-1.7-.8-1.7-1.7V6.7c0-.9.8-1.7 1.7-1.7z'],
+    shield: ['M12 3.5l7 2.7v5.1c0 4.3-2.9 7.6-7 9.2-4.1-1.6-7-4.9-7-9.2V6.2z', 'M9 12l2 2 4-4'],
+    edit: ['M12 3.5l7 2.7v5.1c0 4.3-2.9 7.6-7 9.2-4.1-1.6-7-4.9-7-9.2V6.2z', 'M9.5 14.5l.4-1.8 3.6-3.6 1.4 1.4-3.6 3.6z'],
+    warn: ['M12 4l8.5 15H3.5z', 'M12 10v4.2M12 16.8v.1'],
+  };
+
+  function icon(name, className) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('ico');
+    if (className) svg.classList.add(className);
+    (ICONS[name] || ICONS.folder).forEach((d, i) => {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d);
+      if (i === 0) p.classList.add('ico-body'); // её и закрашивает .solid
+      svg.append(p);
+    });
+    return svg;
+  }
+
+  window.StartScreen = { catLogo, startBackground, icon };
 })();

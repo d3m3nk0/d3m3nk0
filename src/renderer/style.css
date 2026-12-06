@@ -956,9 +956,6 @@ body:not(.starting) #transcript { padding-bottom: 52px; }
 }
 .folder-toggle:hover { background: var(--panel-2); color: var(--text); }
 .folder.current .folder-toggle { color: var(--text); }
-.folder-chev { font-size: 9px; width: 10px; transition: transform 0.15s; transform: rotate(90deg); color: var(--muted); }
-.folder.collapsed .folder-chev { transform: none; }
-.folder-icon { font-size: 12px; }
 .folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-count { margin-left: auto; font-size: 10.5px; font-weight: 500; color: var(--muted); }
 .folder-add {
@@ -982,3 +979,22 @@ body:not(.starting) #transcript { padding-bottom: 52px; }
 .folder.collapsed .folder-items { display: none; }
 .folder-items .session { padding: 5px 9px; }
 .folder-empty { font-size: 11.5px; color: var(--muted); padding: 4px 9px; font-style: italic; }
+
+/* Контурные иконки (start.js): линия цвета текста, текущая папка — «негатив». */
+svg.ico {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg.ico.solid { color: var(--strong); }
+svg.ico.solid path { fill: currentColor; }
+svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
+.folder.current .folder-name { color: var(--strong); }
+.start-chip svg.ico { width: 14px; height: 14px; }
+#new-folder { display: inline-flex; align-items: center; justify-content: center; }
+#new-folder svg.ico { width: 18px; height: 18px; }

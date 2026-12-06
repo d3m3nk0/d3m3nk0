@@ -436,13 +436,13 @@ function updateStartChips() {
     const b = el('button', 'start-chip');
     b.type = 'button';
     b.title = title;
-    b.append(el('span', 'start-chip-icon', icon), el('span', 'start-chip-text', text));
+    b.append(window.StartScreen.icon(icon, 'start-chip-icon'), el('span', 'start-chip-text', text));
     b.onclick = () => openSettings(tab);
     return b;
   };
   box.replaceChildren(
-    chip('📁', folderName(dir), `${tr('Рабочая папка')}: ${dir}`, 'work'),
-    chip(mode === 'yolo' ? '⚠' : '🛡', mode, tr(MODE_TEXT[mode] || MODE_TEXT.ask), 'work'),
+    chip('folder', folderName(dir), `${tr('Рабочая папка')}: ${dir}`, 'work'),
+    chip({ yolo: 'warn', 'allow-edits': 'edit' }[mode] || 'shield', mode, tr(MODE_TEXT[mode] || MODE_TEXT.ask), 'work'),
   );
 }
 
@@ -835,12 +835,21 @@ async function refreshSessions() {
     const toggle = el('button', 'folder-toggle');
     toggle.setAttribute('aria-expanded', String(!shut));
     toggle.title = g.dir || tr('Чаты, начатые до появления папок');
-    toggle.append(el('span', 'folder-chev', '▸'), el('span', 'folder-icon', g.dir ? '📁' : '💬'), el('span', 'folder-name', g.dir ? folderName(g.dir) : tr('Прочие чаты')));
+    // Значок: открытая папка — развёрнута, закрытая — свёрнута; текущая закрашена.
+    const ico = window.StartScreen.icon(!g.dir ? 'chat' : shut ? 'folder' : 'folder-open', 'folder-icon');
+    if (isCur) ico.classList.add('solid');
+    toggle.append(ico, el('span', 'folder-name', g.dir ? folderName(g.dir) : tr('Прочие чаты')));
     if (g.sessions.length) toggle.append(el('span', 'folder-count', String(g.sessions.length)));
     toggle.onclick = () => {
       setCollapsed(g.key, !wrap.classList.contains('collapsed'));
       wrap.classList.toggle('collapsed');
-      toggle.setAttribute('aria-expanded', String(!wrap.classList.contains('collapsed')));
+      const open = !wrap.classList.contains('collapsed');
+      toggle.setAttribute('aria-expanded', String(open));
+      if (g.dir) {
+        const next = window.StartScreen.icon(open ? 'folder-open' : 'folder', 'folder-icon');
+        if (isCur) next.classList.add('solid');
+        ico.replaceWith(next);
+      }
     };
     head.append(toggle);
     if (g.dir) {
@@ -1651,6 +1660,7 @@ setSidebarWidth(savedSidebar(), false);
 
 // Логотип-кот у названия: белый на тёмной теме, чёрный на светлой (currentColor).
 $('brand-cat').append(window.StartScreen.catLogo());
+$('new-folder').replaceChildren(window.StartScreen.icon('folder-plus'));
 
 /* --------------------------------- старт --------------------------------- */
 
