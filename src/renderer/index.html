@@ -137,6 +137,10 @@
                 <textarea id="s-fallback" rows="3" spellcheck="false" placeholder="nvidia/nemotron-3.5-lightning-30b-a3b"></textarea>
               </label>
               <p class="pane-note">Если модель молчит дольше заданного или отвечает «перегружено», агент повторит запрос, а потом попробует запасную модель.</p>
+              <label>Сжимать историю, когда запрос занимает, % бюджета контекста (30–95)
+                <input id="s-threshold" type="number" min="30" max="95" step="5" />
+              </label>
+              <p class="pane-note">Кот-спутник пересказывает старую часть разговора в резюме и держит его вместо выброшенных сообщений. Журнал сессии остаётся полным. Клик по коту показывает, что он помнит.</p>
             </section>
 
             <section data-pane="profiles" hidden>
@@ -147,6 +151,9 @@
               </label>
               <div id="prov-status" class="pane-note" role="status"></div>
               <div id="prov-list" class="plugin-list"></div>
+              <label>Модель для фоновых задач (резюме сессии)
+                <select id="prov-background"></select>
+              </label>
 
               <details class="plugin-add" id="prov-add">
                 <summary>+ Добавить профиль</summary>
@@ -173,6 +180,9 @@
                 </label>
                 <label>Длина ответа, токенов (необязательно; входит в бюджет)
                   <input id="prov-response" type="number" min="256" step="256" placeholder="как в «Модель и ключ»" />
+                </label>
+                <label>Порог сжатия истории, % бюджета (необязательно; по умолчанию 70)
+                  <input id="prov-threshold" type="number" min="30" max="95" step="5" placeholder="как в «Модель и ключ»" />
                 </label>
                 <label>Запуск сервера (необязательно): файл .bat, .cmd или .exe — запускается, если сервер не отвечает
                   <input id="prov-start" placeholder="C:\…\run-model.bat" spellcheck="false" />
@@ -303,6 +313,20 @@
           <span class="pane-note">Изменения применяются после «Сохранить».</span>
           <button value="cancel" class="ghost">Отмена</button>
           <button id="save-settings" value="default">Сохранить</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="memory-dialog">
+      <form method="dialog" class="settings-form memory-form">
+        <h2>Что я помню о сессии</h2>
+        <div id="memory-meta" class="pane-note" role="status"></div>
+        <textarea id="memory-text" rows="16" spellcheck="false" aria-label="Резюме сессии"></textarea>
+        <div id="memory-note" class="pane-note">Правка применяется к тому, что видит модель. Пять разделов (задача, что сделано, файлы, решения, что осталось) должны остаться.</div>
+        <div id="memory-error" class="field-error" hidden></div>
+        <div class="dialog-actions">
+          <button type="button" id="memory-save">Сохранить правку</button>
+          <button value="close">Закрыть</button>
         </div>
       </form>
     </dialog>

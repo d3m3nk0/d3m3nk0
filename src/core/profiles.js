@@ -60,9 +60,11 @@ function normalizeProfile(raw, existing = null) {
   if (!model) throw new Error(tr('Укажите модель (так, как её называет сервер)'));
   const apiKey = String(raw?.apiKey ?? '').trim();
   const { contextBudget, maxResponseTokens } = parseLimits(raw);
+  const summarizeThreshold = parseThreshold(raw?.summarizeThreshold);
   const startCommand = checkStartCommand(raw?.startCommand);
   return {
     id: existing?.id || raw?.id || newId(), name, provider, baseUrl, model, apiKey, contextBudget, maxResponseTokens,
+    ...(summarizeThreshold != null ? { summarizeThreshold } : {}),
     ...(startCommand ? { startCommand } : {}),
   };
 }
@@ -108,6 +110,32 @@ function parseLimits(raw) {
   return { contextBudget, maxResponseTokens };
 }
 
+/**
+ * Порог кота-суммаризатора в профиле: % бюджета контекста, 30–95.
+ * Пусто — как в обычных настройках (по умолчанию 70).
+ */
+function parseThreshold(v) {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(String(v).replace('%', '').trim());
+  if (!Number.isInteger(n) || n < 30 || n > 95) throw new Error(tr('Порог сжатия истории: целое число от 30 до 95 (% бюджета)'));
+  return n;
+}
+
+/**
+ * Подключение для фоновых задач (кот-суммаризатор): отдельный профиль, если
+ * он выбран в настройках, иначе null — тогда фон идёт моделью сессии.
+ */
+function backgroundConfigOf(config) {
+  const p = config.backgroundProfile ? findProfile(config, config.backgroundProfile) : null;
+  if (!p) return null;
+  return {
+    provider: p.provider, baseUrl: p.baseUrl, model: p.model, apiKey: p.apiKey || '',
+    maxTokens: Number.isInteger(p.maxResponseTokens) ? p.maxResponseTokens : config.maxTokens,
+    ...(p.free === true ? { free: true } : {}),
+    profileName: p.name,
+  };
+}
+
 function findProfile(config, id) {
   return (Array.isArray(config.profiles) ? config.profiles : []).find((p) => p && p.id === id) || null;
 }
@@ -118,7 +146,8 @@ function findProfile(config, id) {
  */
 function effectiveConfig(config) {
   const p = config.activeProfile ? findProfile(config, config.activeProfile) : null;
-  if (!p) return { ...config, activeProfileName: null };
+  const backgroundConfig = backgroundConfigOf(config);
+  if (!p) return { ...config, activeProfileName: null, backgroundConfig };
   return {
     ...config,
     provider: p.provider,
@@ -130,7 +159,9 @@ function effectiveConfig(config) {
     // не заданы — как в обычных настройках.
     contextBudget: Number.isInteger(p.contextBudget) ? p.contextBudget : config.contextBudget,
     maxTokens: Number.isInteger(p.maxResponseTokens) ? p.maxResponseTokens : config.maxTokens,
+    summarizeThreshold: Number.isInteger(p.summarizeThreshold) ? p.summarizeThreshold : config.summarizeThreshold,
     activeProfileName: p.name,
+    backgroundConfig,
   };
 }
 
@@ -212,4 +243,4 @@ async function probeWith(url, headers, signal, profile) {
   return { ok: true, models: ids.length };
 }
 
-module.exports = { checkStartCommand, normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };
+module.exports = { parseThreshold, backgroundConfigOf, checkStartCommand, normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };

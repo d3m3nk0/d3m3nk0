@@ -465,10 +465,71 @@ function showEmptyState() {
 // Кот-спутник: в чатах сидит на краю поля ввода и всегда на виду; хвостом
 // машет быстрее, пока агент работает (body.busy). На стартовом экране спрятан —
 // там большой кот, и при первом сообщении он «перепрыгивает» на своё место.
-const companion = el('div', 'companion');
-companion.setAttribute('aria-hidden', 'true');
+const companion = el('div', 'companion clickable');
+companion.setAttribute('role', 'button');
+companion.tabIndex = 0;
 companion.append(window.StartScreen.catLogo('companion-cat'));
 document.querySelector('main > footer').prepend(companion);
+
+/* ---------------- кот помнит сессию: панель резюме (кот-суммаризатор) ---------------- */
+
+function setCompanionLabel(info) {
+  const label = tr('Что я помню о сессии');
+  companion.title = label;
+  companion.setAttribute('aria-label', label);
+  companion.classList.toggle('remembers', !!info?.covered);
+  companion.classList.toggle('thinking', !!info?.running);
+}
+
+function memoryMetaText(info) {
+  if (!info?.covered) {
+    return tr('Пока ничего не сжато: разговор целиком помещается в контекст. Резюме появится, когда история займёт {n}% бюджета.', { n: info?.threshold || 70 });
+  }
+  const when = new Date(info.at).toLocaleString(window.I18N.locale());
+  const parts = [tr('Сжато сообщений: {n}', { n: info.covered }), tr('обновлено: {when}', { when })];
+  if (info.edited) parts.push(tr('правлено вручную'));
+  if (info.running) parts.push(tr('сейчас обновляю…'));
+  const bg = info.background;
+  if (bg && (bg.free.requests || bg.paid.requests)) {
+    parts.push(tr('фоновые запросы: бесплатно {free}, платно {paid}', { free: bg.free.requests, paid: bg.paid.requests }));
+  }
+  return parts.join(' · ');
+}
+
+function renderMemory(info) {
+  setCompanionLabel(info);
+  $('memory-meta').textContent = memoryMetaText(info);
+  $('memory-text').value = info?.text || '';
+  $('memory-text').disabled = !info?.covered;
+  $('memory-save').disabled = !info?.covered;
+  $('memory-error').hidden = true;
+}
+
+async function openMemory() {
+  renderMemory(await window.d3.memory());
+  $('memory-dialog').showModal();
+}
+
+companion.addEventListener('click', openMemory);
+companion.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    openMemory();
+  }
+});
+
+$('memory-save').onclick = async () => {
+  const res = await window.d3.saveMemory($('memory-text').value);
+  if (!res.ok) {
+    $('memory-error').textContent = res.error;
+    $('memory-error').hidden = false;
+    return;
+  }
+  renderMemory(res.info);
+  $('memory-meta').textContent += ` · ${tr('правка сохранена')}`;
+};
+
+window.d3.memory().then(setCompanionLabel).catch(() => setCompanionLabel(null));
 
 function leaveStart() {
   const big = transcript.querySelector('.start-cat');
@@ -552,6 +613,7 @@ function renderHistory(messages) {
     }
   }
   scrollDown();
+  window.d3.memory().then(setCompanionLabel).catch(() => {});
 }
 
 /* ------------------------------ настройки -------------------------------- */
@@ -621,6 +683,7 @@ async function refreshConfig() {
   $('s-baseurl').value = cfg.baseUrl;
   $('s-apikey').value = cfg.apiKey || '';
   $('s-timeout').value = Math.round((cfg.responseTimeoutMs || 60000) / 1000);
+  $('s-threshold').value = cfg.summarizeThreshold || 70;
   $('s-fallback').value = Array.isArray(cfg.fallbackModels) ? cfg.fallbackModels.join('\n') : '';
   $('s-workdir').value = cfg.workdir;
   $('s-permission').value = cfg.permissionMode;
@@ -638,6 +701,7 @@ async function rerenderForLanguage() {
   await refreshSessions();
   await refreshProfile();
   if (!busy) renderHistory(await window.d3.history());
+  if ($('memory-dialog').open) renderMemory(await window.d3.memory());
   if ($('settings').open) {
     renderLook();
     if (!$('settings').querySelector('[data-pane="plugins"]').hidden) renderPlugins();
@@ -947,6 +1011,13 @@ window.d3.onEvent((ev) => {
     case 'error':
       addError(ev.message);
       break;
+    case 'memory_status':
+      // Фоновое сжатие истории: в чат не пишем, только точка на коте и панель.
+      window.d3.memory().then((info) => {
+        setCompanionLabel(info);
+        if ($('memory-dialog').open && document.activeElement !== $('memory-text')) renderMemory(info);
+      });
+      break;
     case 'mcp_status':
       mcpToolsKnown = true;
       $('mcp-badge').textContent = tr('MCP: {n} инстр.', { n: ev.servers.reduce((n, s) => n + s.tools, 0) });
@@ -1163,6 +1234,12 @@ function renderProviderProfiles({ profiles, active }) {
   for (const p of profiles) sel.append(new Option(`${p.name} — ${p.model}`, p.id));
   sel.value = provActive || '';
 
+  // Фоновые задачи (резюме сессии): своя модель или та же, что у сессии.
+  const bg = $('prov-background');
+  bg.replaceChildren(new Option(tr('— Как в сессии —'), ''));
+  for (const p of profiles) bg.append(new Option(`${p.name} — ${p.model}`, p.id));
+  bg.value = profiles.some((p) => p.id === currentConfig?.backgroundProfile) ? currentConfig.backgroundProfile : '';
+
   const list = $('prov-list');
   list.replaceChildren();
   if (!profiles.length) {
@@ -1178,6 +1255,7 @@ function renderProviderProfiles({ profiles, active }) {
     const limits = [
       Number.isInteger(p.contextBudget) ? tr('бюджет {n}', { n: fmt(p.contextBudget) }) : '',
       Number.isInteger(p.maxResponseTokens) ? tr('ответ {n}', { n: fmt(p.maxResponseTokens) }) : '',
+      Number.isInteger(p.summarizeThreshold) ? tr('сжатие с {n}%', { n: p.summarizeThreshold }) : '',
     ].filter(Boolean);
     text.append(el('div', 'plugin-sub', [p.model, p.baseUrl, p.hasKey ? tr('ключ задан') : tr('без ключа'), ...limits, p.startCommand ? tr('автозапуск') : ''].filter(Boolean).join(' · ')));
     const del = el('button', 'ghost icon-btn', '✕');
@@ -1218,6 +1296,14 @@ $('prov-active').onchange = async () => {
   addInfo(tr('Подключение: {what}', { what }));
 };
 
+$('prov-background').onchange = async () => {
+  const id = $('prov-background').value || null;
+  const res = await window.d3.setConfig({ backgroundProfile: id });
+  if (res && res.ok === false) return setProvStatus(res.error, 'err');
+  await refreshConfig();
+  setProvStatus(id ? tr('Фоновые задачи пойдут через выбранный профиль') : tr('Фоновые задачи пойдут той же моделью, что и сессия'), 'ok');
+};
+
 $('prov-add-btn').onclick = async () => {
   const err = $('prov-error');
   const res = await window.d3.saveProfile({
@@ -1228,6 +1314,7 @@ $('prov-add-btn').onclick = async () => {
     apiKey: $('prov-key').value,
     contextBudget: $('prov-budget').value,
     maxResponseTokens: $('prov-response').value,
+    summarizeThreshold: $('prov-threshold').value,
     startCommand: $('prov-start').value,
   });
   if (!res.ok) {
@@ -1236,11 +1323,11 @@ $('prov-add-btn').onclick = async () => {
     return;
   }
   err.hidden = true;
-  for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response', 'prov-start']) $(id).value = '';
+  for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response', 'prov-threshold', 'prov-start']) $(id).value = '';
   renderProviderProfiles(res);
   setProvStatus(tr('Профиль добавлен. Выберите его в списке «Активный профиль», чтобы включить.'), 'ok');
 };
-for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response', 'prov-start']) $(id).addEventListener('input', () => ($('prov-error').hidden = true));
+for (const id of ['prov-name', 'prov-baseurl', 'prov-model', 'prov-key', 'prov-budget', 'prov-response', 'prov-threshold', 'prov-start']) $(id).addEventListener('input', () => ($('prov-error').hidden = true));
 
 /* ------------------------------ плагины (MCP) ----------------------------- */
 
@@ -1536,6 +1623,7 @@ $('save-settings').onclick = async (e) => {
     baseUrl: $('s-baseurl').value.trim(),
     apiKey: $('s-apikey').value,
     responseTimeoutMs: Math.min(600, Math.max(10, Number($('s-timeout').value) || 60)) * 1000,
+    summarizeThreshold: Math.min(95, Math.max(30, Math.round(Number($('s-threshold').value) || 70))),
     fallbackModels: (() => {
       const list = $('s-fallback').value.split('\n').map((x) => x.trim()).filter(Boolean);
       return list.length ? list : null;
