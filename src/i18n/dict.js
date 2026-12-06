@@ -160,6 +160,7 @@
     ['Разрешать всегда: {rule}', 'Always allow: {rule}', 'Toujours autoriser : {rule}'],
     ['Такие вызовы больше не будут спрашивать. Отменить — Настройки → Работа и доступ', 'Such calls will no longer ask. To undo: Settings → Work and access', 'Ces appels ne demanderont plus. Pour annuler : Paramètres → Travail et accès'],
     ['Готов к работе', 'Ready to work', 'Prêt à travailler'],
+    ['Чем займёмся?', 'What shall we work on?', 'On s’attaque à quoi ?'],
     ['Правки файлов и команды спрашивают подтверждение (режим ask).', 'File edits and commands ask for confirmation (ask mode).', 'Les modifications de fichiers et les commandes demandent une confirmation (mode ask).'],
     ['Правки файлов без спроса, команды и MCP — с подтверждением (режим allow-edits).', 'File edits without asking; commands and MCP with confirmation (allow-edits mode).', 'Modifications de fichiers sans demander ; commandes et MCP avec confirmation (mode allow-edits).'],
     ['Агент ничего не спрашивает (режим yolo). Осторожно.', 'The agent never asks (yolo mode). Be careful.', 'L’agent ne demande rien (mode yolo). Prudence.'],

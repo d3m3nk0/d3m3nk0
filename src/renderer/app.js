@@ -77,7 +77,7 @@ const scrollDown = () => {
 };
 
 function addUser(text) {
-  transcript.querySelector('.empty')?.remove();
+  leaveStart();
   transcript.append(el('div', 'msg user', text));
   scrollDown();
 }
@@ -406,29 +406,63 @@ function showPermission(req) {
 }
 
 /** Пустое состояние: без него первый экран — просто пустая область. */
+/* ---------------------------- стартовый экран ---------------------------- */
+
+// Пока в сессии нет сообщений, по центру — кот, чипы папки и режима и поле
+// ввода, за ними — анимированный фон. Первое сообщение возвращает обычный вид.
+const startBg = window.StartScreen.startBackground($('start-bg'));
+const MODE_TEXT = {
+  ask: 'Правки файлов и команды спрашивают подтверждение (режим ask).',
+  'allow-edits': 'Правки файлов без спроса, команды и MCP — с подтверждением (режим allow-edits).',
+  yolo: 'Агент ничего не спрашивает (режим yolo). Осторожно.',
+};
+
+function folderName(dir) {
+  const parts = String(dir || '').split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] || String(dir || '—');
+}
+
+// Чипы зависят от настроек: обновляются и при их смене, пока экран открыт.
+function updateStartChips() {
+  const box = transcript.querySelector('.start-chips');
+  if (!box) return;
+  const cur = currentConfig?.live || currentConfig || {};
+  const dir = cur.workdir || currentConfig?.workdir || '';
+  const mode = currentConfig?.permissionMode || 'ask';
+  const chip = (icon, text, title, tab) => {
+    const b = el('button', 'start-chip');
+    b.type = 'button';
+    b.title = title;
+    b.append(el('span', 'start-chip-icon', icon), el('span', 'start-chip-text', text));
+    b.onclick = () => openSettings(tab);
+    return b;
+  };
+  box.replaceChildren(
+    chip('📁', folderName(dir), `${tr('Рабочая папка')}: ${dir}`, 'work'),
+    chip(mode === 'yolo' ? '⚠' : '🛡', mode, tr(MODE_TEXT[mode] || MODE_TEXT.ask), 'work'),
+  );
+}
+
 function showEmptyState() {
   if (transcript.querySelector('.empty')) return;
   // init() асинхронный: если пользователь успел отправить сообщение раньше,
-  // заметка «Готов к работе» дорисовалась бы под ним.
+  // стартовый экран дорисовался бы под ним.
   if (transcript.querySelector('.msg.user, .msg.assistant')) return;
-  const box = el('div', 'empty');
-  box.append(el('h3', null, tr('Готов к работе')));
-  const list = el('ul');
-  const modeText = {
-    ask: 'Правки файлов и команды спрашивают подтверждение (режим ask).',
-    'allow-edits': 'Правки файлов без спроса, команды и MCP — с подтверждением (режим allow-edits).',
-    yolo: 'Агент ничего не спрашивает (режим yolo). Осторожно.',
-  };
-  for (const line of [
-    'Опишите задачу — агент сам прочитает нужные файлы и покажет, что делает.',
-    modeText[currentConfig?.permissionMode] || modeText.ask,
-    'MCP-серверы подключаются в настройках и приносят свои инструменты.',
-    'Модель меняется кликом по её названию вверху.',
-  ]) {
-    list.append(el('li', null, tr(line)));
-  }
-  box.append(list);
+  const box = el('div', 'empty start');
+  box.append(window.StartScreen.catLogo('start-cat'));
+  box.append(el('h3', null, tr('Чем займёмся?')));
+  box.append(el('p', 'start-sub', tr('Опишите задачу — агент сам прочитает нужные файлы и покажет, что делает.')));
+  box.append(el('div', 'start-chips'));
   transcript.append(box);
+  updateStartChips();
+  document.body.classList.add('starting');
+  startBg.start();
+}
+
+function leaveStart() {
+  transcript.querySelector('.empty')?.remove();
+  document.body.classList.remove('starting');
+  startBg.stop();
 }
 
 /* ------------------------- контекст в строке состояния ------------------------ */
@@ -457,6 +491,7 @@ async function refreshContext() {
 
 function renderHistory(messages) {
   refreshContext();
+  leaveStart();
   transcript.replaceChildren();
   toolCards.clear();
   pendingTools.clear();
@@ -536,6 +571,7 @@ async function refreshConfig() {
   $('workdir-badge').textContent = cur.creator ? `${tr('Создатель')} · ${workdir}` : workdir;
   $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
+  updateStartChips();
   // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
   $('creator-toggle').classList.toggle('on', !!cur.creator);
   $('creator-toggle').setAttribute('aria-checked', String(!!cur.creator));
@@ -1474,6 +1510,9 @@ const savedSidebar = () => Number(localStorage.getItem(SIDEBAR.key)) || SIDEBAR.
 window.addEventListener('resize', () => setSidebarWidth(savedSidebar(), false));
 
 setSidebarWidth(savedSidebar(), false);
+
+// Логотип-кот у названия: белый на тёмной теме, чёрный на светлой (currentColor).
+$('brand-cat').append(window.StartScreen.catLogo());
 
 /* --------------------------------- старт --------------------------------- */
 

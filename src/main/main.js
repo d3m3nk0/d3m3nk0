@@ -167,6 +167,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: windowBg(),
     title: `d3m3nk0 ${VERSION_SHORT}`,
+    icon: path.join(__dirname, 'icon.png'), // кот: окно и панель задач
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

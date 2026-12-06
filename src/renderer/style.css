@@ -818,3 +818,68 @@ body.dropping footer #input { border-color: var(--accent); box-shadow: 0 0 0 2px
 .creator-toggle.on .ct-dot::after { transform: translateX(10px); background: var(--on-accent); }
 body.creator main { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); }
 body.creator header { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+
+/* ---------------------------- логотип и старт ---------------------------- */
+
+/* Кот — currentColor: белый на тёмной теме, чёрный на светлой. */
+svg.cat { display: block; fill: currentColor; }
+.brand { display: flex; align-items: center; gap: 7px; }
+.brand-cat { color: var(--strong); display: inline-flex; }
+.brand-cat svg.cat { width: 22px; height: 22px; }
+
+/* Фон стартового экрана: за всем содержимым main, виден только на старте. */
+main { position: relative; }
+main > :not(#start-bg) { position: relative; z-index: 1; }
+#start-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+body.starting #start-bg { opacity: 1; }
+
+/* Пока чат пуст, карточка и поле ввода — одной группой по центру окна. */
+body.starting #transcript { flex: 0 0 auto; margin-top: auto; overflow: visible; padding-bottom: 18px; }
+body.starting footer { margin-bottom: auto; border-top: none; padding-bottom: 12vh; }
+body.starting footer #input {
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.empty.start {
+  margin: 0 auto;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+.start-cat { width: 64px; height: 64px; color: var(--strong); margin-bottom: 8px; }
+.empty.start h3 { font-size: 22px; margin: 0; letter-spacing: 0.2px; }
+.start-sub { margin: 0; font-size: 13px; color: var(--muted); }
+.start-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
+.start-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.start-chip:hover { color: var(--text); border-color: var(--line-strong); }
+.start-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  #start-bg { transition: none; }
+}
