@@ -825,7 +825,7 @@ body.creator header { background: color-mix(in srgb, var(--accent) 7%, transpare
 svg.cat { display: block; fill: currentColor; }
 .brand { display: flex; align-items: center; gap: 7px; }
 .brand-cat { color: var(--strong); display: inline-flex; }
-.brand-cat svg.cat { width: 22px; height: 22px; }
+.brand-cat svg.cat { width: 30px; height: 30px; }
 
 /* Фон стартового экрана: за всем содержимым main, виден только на старте. */
 main { position: relative; }
@@ -840,6 +840,32 @@ main > :not(#start-bg) { position: relative; z-index: 1; }
   transition: opacity 0.6s ease;
 }
 body.starting #start-bg { opacity: 1; }
+/* В чатах звёзды приглушены, чтобы не мешать читать; настройка — «Звёздный фон». */
+:root[data-bg='chats'] body:not(.starting) #start-bg { opacity: 0.55; }
+:root[data-bg='off'] #start-bg { opacity: 0; }
+
+/* Живой кот: хвост покачивается от основания, глаза иногда моргают. */
+.cat-tail {
+  transform-box: view-box;
+  transform-origin: 23.6px 49.6px;
+  animation: cat-tail 3.4s ease-in-out infinite alternate;
+}
+body.busy .cat-tail { animation-duration: 0.9s; }
+.cat-lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  animation: cat-blink 5.5s infinite;
+}
+.brand-cat .cat-lid { animation-delay: -2.3s; }
+@keyframes cat-tail {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(9deg); }
+}
+@keyframes cat-blink {
+  0%, 90%, 100% { transform: scaleY(0); }
+  93%, 95% { transform: scaleY(1); }
+}
 
 /* Пока чат пуст, карточка и поле ввода — одной группой по центру окна. */
 body.starting #transcript { flex: 0 0 auto; margin-top: auto; overflow: visible; padding-bottom: 18px; }
@@ -859,7 +885,7 @@ body.starting footer #input {
   text-align: center;
   gap: 6px;
 }
-.start-cat { width: 64px; height: 64px; color: var(--strong); margin-bottom: 8px; }
+.start-cat { width: 104px; height: 104px; color: var(--strong); margin-bottom: 8px; }
 .empty.start h3 { font-size: 22px; margin: 0; letter-spacing: 0.2px; }
 .start-sub { margin: 0; font-size: 13px; color: var(--muted); }
 .start-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
@@ -882,6 +908,7 @@ body.starting footer #input {
 
 @media (prefers-reduced-motion: reduce) {
   #start-bg { transition: none; }
+  .cat-tail, .cat-lid { animation: none; }
 }
 
 /* ---------------------------- папки-проекты слева ---------------------------- */

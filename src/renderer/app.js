@@ -456,14 +456,23 @@ function showEmptyState() {
   transcript.append(box);
   updateStartChips();
   document.body.classList.add('starting');
-  startBg.start();
+  syncBackground();
 }
 
 function leaveStart() {
   transcript.querySelector('.empty')?.remove();
   document.body.classList.remove('starting');
-  startBg.stop();
+  syncBackground();
 }
+
+// Фон рисуется, только когда он виден: настройка «Звёздный фон» (Look, data-bg).
+function syncBackground() {
+  const mode = document.documentElement.dataset.bg || 'chats';
+  const on = mode === 'chats' || (mode === 'start' && document.body.classList.contains('starting'));
+  if (on) startBg.start();
+  else startBg.stop();
+}
+new MutationObserver(syncBackground).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bg'] });
 
 /* ------------------------- контекст в строке состояния ------------------------ */
 
@@ -927,6 +936,7 @@ window.d3.onPermission((req) => showPermission(req));
 
 function setBusy(value) {
   busy = value;
+  document.body.classList.toggle('busy', value); // кот машет хвостом быстрее, пока агент работает
   sendBtn.disabled = value;
   stopBtn.hidden = !value;
   input.disabled = value;
@@ -1362,7 +1372,7 @@ function renderLook(look = window.Look.load()) {
     b.onclick = () => renderLook(window.Look.set('accent', o.value));
     sw.append(b);
   }
-  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
+  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
   window.Markdown.renderMarkdownInto($('look-preview'), preview());
 }
 
