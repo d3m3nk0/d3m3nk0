@@ -141,7 +141,10 @@ function addUsage(afterNode, usage) {
   const meta = el('div', 'msg-meta', usageText(usage));
   meta.title =
     tr('Вход — история, правила и схемы инструментов; выход — ответ модели; кэш — часть входа, прочитанная из кэша провайдера (дешевле обычного входа).');
+  const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
   afterNode.after(meta);
+  // Строка токенов — последняя в ответе: докрутить, чтобы её не закрывал кот над полем ввода.
+  if (atBottom) scrollDown();
   return meta;
 }
 
@@ -459,10 +462,33 @@ function showEmptyState() {
   syncBackground();
 }
 
+// Кот-спутник: в чатах сидит на краю поля ввода и всегда на виду; хвостом
+// машет быстрее, пока агент работает (body.busy). На стартовом экране спрятан —
+// там большой кот, и при первом сообщении он «перепрыгивает» на своё место.
+const companion = el('div', 'companion');
+companion.setAttribute('aria-hidden', 'true');
+companion.append(window.StartScreen.catLogo('companion-cat'));
+document.querySelector('main > footer').prepend(companion);
+
 function leaveStart() {
+  const big = transcript.querySelector('.start-cat');
+  const from = big?.getBoundingClientRect();
   transcript.querySelector('.empty')?.remove();
   document.body.classList.remove('starting');
   syncBackground();
+  if (!from?.width || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // FLIP: кот стартует с места большого кота и долетает до поля ввода.
+  const to = companion.getBoundingClientRect();
+  if (!to.width) return;
+  const scale = from.width / to.width;
+  companion.animate(
+    [
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${scale})`, offset: 0 },
+      { transform: `translate(${(from.left - to.left) * 0.45}px, ${(from.top - to.top) * 0.45 - 60}px) scale(${(scale + 1) / 2})`, offset: 0.55 },
+      { transform: 'none', offset: 1 },
+    ],
+    { duration: 650, easing: 'cubic-bezier(.3,.7,.4,1)' },
+  );
 }
 
 // Фон рисуется, только когда он виден: настройка «Звёздный фон» (Look, data-bg).
