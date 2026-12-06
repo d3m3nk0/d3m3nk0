@@ -14,6 +14,7 @@ d3m3nk0 — десктопный агент для работы с кодом н
 |---|---|
 | `src/core/agent.js` | агентный цикл, системный промпт, политика доступа |
 | `src/core/tools.js` | встроенные инструменты и границы рабочей папки |
+| `src/core/rules.js` | правила проекта `agent.permissions.json`, единая точка проверки `checkAction()` |
 | `src/core/providers.js` | запросы к Anthropic и OpenAI-совместимым API |
 | `src/core/mcp.js` | клиент MCP-серверов |
 | `src/core/context.js` | обрезка контекста |
