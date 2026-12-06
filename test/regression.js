@@ -1813,6 +1813,68 @@ async function main() {
     assert.ok(raw.includes('"path":"pic.png"'), 'в журнале нет пути картинки');
   });
 
+  /* Закрытие окна посреди ответа (LIVE_CHECK 2.3) ---------------------------- */
+
+  const { killRunning } = require('../src/core/tools');
+  const waitFor = async (cond, ms, what) => {
+    const end = Date.now() + ms;
+    while (!cond()) {
+      if (Date.now() > end) throw new Error(`не дождались: ${what}`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  };
+  const closeAgent = (events) => {
+    const config = { ...loadConfig(), provider: 'openai', baseUrl: llm.url('stream'), apiKey: 'test', workdir: TMP_ROOT, permissionMode: 'yolo', mcpServers: {} };
+    const session = new Session();
+    return { session, agent: new Agent({ config, session, mcp: null, emit: (ev) => events.push(ev) }) };
+  };
+
+  await check('закрытие окна посреди текста: показанное сохранено с пометкой, без дублей', async () => {
+    const events = [];
+    const { session, agent } = closeAgent(events);
+    const run = agent.send('расскажи долго');
+    await waitFor(() => events.filter((e) => e.type === 'assistant_text').length >= 3, 10000, 'три куска текста');
+    agent.shutdown();
+    await run;
+    const msgs = fileMessages(session.file);
+    assert.strictEqual(msgs.length, 2, `сообщений в журнале: ${msgs.length}`);
+    const text = msgs[1].blocks[0].text;
+    assert.match(text, /^слово1 слово2 слово3 /, 'нет показанного текста');
+    assert.match(text, /\n\n\[прервано: окно закрыто\]$/, 'нет пометки');
+  });
+
+  await check('закрытие окна до первого слова: в журнале пометка вместо пустоты', async () => {
+    const events = [];
+    const { session, agent } = closeAgent(events);
+    const run = agent.send('жди');
+    await new Promise((r) => setTimeout(r, 100));
+    agent.shutdown();
+    await run;
+    const msgs = fileMessages(session.file);
+    assert.deepStrictEqual(msgs.map((m) => m.role), ['user', 'assistant']);
+    assert.strictEqual(msgs[1].blocks[0].text, '[прервано: окно закрыто]');
+  });
+
+  await check('закрытие окна во время команды: команда погашена, у вызова есть результат', async () => {
+    const events = [];
+    const { session, agent } = closeAgent(events);
+    const started = Date.now();
+    const run = agent.send('долгая команда');
+    await waitFor(() => events.some((e) => e.type === 'tool_start' && e.name === 'run_command'), 10000, 'запуск команды');
+    await new Promise((r) => setTimeout(r, 300));
+    agent.shutdown();
+    assert.strictEqual(killRunning(), 1, 'killRunning не нашёл идущую команду');
+    await run;
+    assert.ok(Date.now() - started < 10000, 'команда не погашена: send ждал её конца');
+    const msgs = fileMessages(session.file);
+    assert.deepStrictEqual(msgs.map((m) => m.role), ['user', 'assistant', 'user'], 'журнал оборван не там');
+    const res = msgs[2].blocks[0];
+    assert.strictEqual(res.type, 'tool_result');
+    assert.strictEqual(res.id, msgs[1].blocks.find((b) => b.type === 'tool_use').id, 'результат не к тому вызову');
+    assert.ok(res.is_error && /окно закрыто/.test(res.content), `результат: ${res.content}`);
+    assert.strictEqual(killRunning(), 0, 'команда осталась в списке идущих');
+  });
+
   await llm.close();
 }
 

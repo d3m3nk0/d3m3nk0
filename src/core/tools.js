@@ -13,7 +13,7 @@ const { tr } = require('../i18n/i18n');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { childEnv } = require('./child-env');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
@@ -234,19 +234,41 @@ function toGlobRegex(pattern) {
   return new RegExp(out + '$', 'i');
 }
 
+// Команды, которые ещё идут, не гаснут вместе с d3m3nk0: на POSIX они в своей
+// группе процессов, а на Windows у окна Electron нет консоли, и дерево
+// (cmd.exe и его потомки) переживает выход. При выходе гасим их сами.
+const running = new Set();
+
+/**
+ * Погасить все идущие команды синхронно: в 'exit' и will-quit асинхронный
+ * taskkill уже не успевает. Возвращает, сколько команд было погашено.
+ */
+function killRunning({ kill = killTreeSync } = {}) {
+  const n = running.size;
+  for (const child of running) kill(child);
+  running.clear();
+  return n;
+}
+process.once('exit', () => killRunning());
+
+function killTreeSync(child) {
+  if (!child.pid) return;
+  if (process.platform !== 'win32') return killTree(child); // process.kill и так синхронный
+  const r = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 });
+  if (r.error) {
+    try {
+      child.kill();
+    } catch {
+      // уже завершился
+    }
+  }
+}
+
 /**
  * Завершить команду вместе с её потомками. Windows: taskkill /T убивает дерево
  * (child.kill() гасит только cmd.exe). POSIX: сигнал всей группе процессов —
  * run_command запускает оболочку с detached, она лидер своей группы.
  */
-// Команды, которые ещё идут: на POSIX они в своей группе процессов и не
-// получат сигнал вместе с d3m3nk0 — при выходе гасим их сами.
-const running = new Set();
-process.once('exit', () => {
-  if (process.platform === 'win32') return; // там группа не отделялась: дерево гаснет с окном консоли
-  for (const child of running) killTree(child);
-});
-
 function killTree(child) {
   if (!child.pid) return;
   try {
@@ -662,4 +684,4 @@ async function runTool(name, input, ctx, extra = []) {
   return await tool.run(input, ctx);
 }
 
-module.exports = { tools, toolSchemas, runTool, resolvePath, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };
+module.exports = { tools, toolSchemas, runTool, killRunning, resolvePath, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };

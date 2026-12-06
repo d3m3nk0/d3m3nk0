@@ -23,7 +23,7 @@ const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
 const { NVIDIA_FAST_MODELS } = require('../core/resilience');
 const attachments = require('../core/attachments');
-const { cropPlan } = require('../core/tools');
+const { cropPlan, killRunning } = require('../core/tools');
 
 // Режим скриншота: GPU-композитинг в удалённой сессии не отдаёт кадр
 // (capturePage падает с UnknownVizError), поэтому рисуем программно.
@@ -291,6 +291,9 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', async () => {
+  // Окно закрыли посреди ответа: показанное сохраняется в журнал сразу,
+  // синхронно — до выхода асинхронная отмена дойти не успеет.
+  agent?.shutdown();
   try {
     await mcp.closeAll();
   } catch {
@@ -375,6 +378,8 @@ ipcMain.handle('creator:transfer', async () => {
 
 app.on('will-quit', () => {
   creator.stopCopy();
+  // Команды агента (cmd.exe и потомки) иначе переживают закрытие окна.
+  killRunning();
 });
 
 /* ------------------------- профили провайдеров (Пункт 11) ------------------------ */
