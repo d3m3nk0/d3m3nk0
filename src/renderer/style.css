@@ -806,3 +806,15 @@ body.dropping footer #input { border-color: var(--accent); box-shadow: 0 0 0 2px
 ::-webkit-scrollbar-thumb:hover { background: var(--line-strong); background-clip: padding-box; border: 3px solid transparent; }
 ::-webkit-scrollbar-corner { background: transparent; }
 ::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+
+/* Режим создателя: переключатель в шапке и рамка окна, пока режим включён */
+.creator-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; background: transparent; cursor: pointer; font: inherit; font-size: 11.5px; }
+.creator-toggle + .lang-switch { margin-left: 0; }
+.creator-toggle:hover { color: var(--text); border-color: var(--line-strong); background: var(--panel-2); }
+.ct-dot { width: 22px; height: 12px; border-radius: 999px; background: var(--switch-off); position: relative; transition: background 0.15s; }
+.ct-dot::after { content: ''; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--switch-knob); transition: transform 0.15s; }
+.creator-toggle.on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.creator-toggle.on .ct-dot { background: var(--accent); }
+.creator-toggle.on .ct-dot::after { transform: translateX(10px); background: var(--on-accent); }
+body.creator main { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); }
+body.creator header { background: color-mix(in srgb, var(--accent) 7%, transparent); }
