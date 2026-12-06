@@ -695,44 +695,141 @@ function startRename(btn, s) {
   field.addEventListener('blur', () => finish(field.value.trim() ? true : false));
 }
 
+// Папки-проекты слева: под каждой — её чаты. Пути сравниваются как в folders.js
+// (без регистра на Windows и без хвостового «\»).
+const dirKey = (d) => String(d || '').replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase();
+const COLLAPSED_KEY = 'd3m3nk0.collapsedFolders';
+const collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'));
+
+/**
+ * Группы для списка: папки по свежести чатов (порядок не прыгает при открытии
+ * чата), новая пустая текущая — сверху, другие пустые ниже; чаты без папки
+ * (старые журналы) — в конце.
+ */
+function groupSessions(list, known, current) {
+  const groups = new Map();
+  const group = (dir) => {
+    const key = dir ? dirKey(dir) : '';
+    if (!groups.has(key)) groups.set(key, { key, dir: dir || null, sessions: [], mtime: 0 });
+    return groups.get(key);
+  };
+  if (current) group(current);
+  for (const s of list) {
+    const g = group(s.workdir);
+    g.sessions.push(s);
+    g.mtime = Math.max(g.mtime, s.mtime || 0);
+  }
+  for (const d of known || []) group(d);
+  const cur = current ? groups.get(dirKey(current)) : null;
+  if (cur && !cur.sessions.length) cur.mtime = Infinity;
+  return [...groups.values()].sort((x, y) => Number(!x.dir) - Number(!y.dir) || y.mtime - x.mtime);
+}
+
+function setCollapsed(key, on) {
+  if (on) collapsed.add(key);
+  else collapsed.delete(key);
+  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
+}
+
+// После смены папки (чат из другой папки, новая папка): шапка и стартовый экран — по ней.
+async function afterFolderSwitch(res) {
+  if (res?.workdir && dirKey(res.workdir) !== dirKey((currentConfig?.live || currentConfig)?.workdir)) await refreshConfig();
+}
+
+async function newChatIn(dir) {
+  const res = await window.d3.newSession(dir ? { workdir: dir } : undefined);
+  if (res?.ok === false) {
+    if (res.error) addError(res.error);
+    return;
+  }
+  await afterFolderSwitch(res);
+  renderHistory([]);
+  refreshSessions();
+}
+
+function sessionButton(s, box) {
+  // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
+  const btn = el('button', 'session', s.name || s.title || s.id);
+  btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\n${tr('Правый клик — переименовать, закрепить или удалить')}`;
+  btn.dataset.id = s.id;
+  if (s.pinned) btn.classList.add('pinned');
+  if (s.current) btn.classList.add('active');
+  btn.onclick = async () => {
+    const res = await window.d3.loadSession(s.id);
+    await afterFolderSwitch(res);
+    renderHistory(res.messages);
+    for (const b of box.querySelectorAll('.session')) b.classList.remove('active');
+    btn.classList.add('active');
+    if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
+    refreshSessions();
+  };
+  btn.oncontextmenu = async (e) => {
+    e.preventDefault();
+    const res = await window.d3.sessionMenu(s.id, s.pinned);
+    if (res.error) addError(res.error);
+    if (!res.action) return;
+    if (res.action === 'rename') {
+      startRename(btn, s);
+      return;
+    }
+    if (res.action === 'delete') {
+      if (res.wasCurrent) {
+        renderHistory([]);
+        addInfo(tr('Сессия удалена, начата новая {id}', { id: res.newId }));
+      } else {
+        addInfo(tr('Сессия перемещена в Корзину'));
+      }
+    }
+    refreshSessions();
+  };
+  return btn;
+}
+
 async function refreshSessions() {
   const list = await window.d3.listSessions();
   const box = $('sessions');
+  const cur = currentConfig?.workdir;
   box.replaceChildren();
-  for (const s of list) {
-    // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
-    const btn = el('button', 'session', s.name || s.title || s.id);
-    btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\n${tr('Правый клик — переименовать, закрепить или удалить')}`;
-    btn.dataset.id = s.id;
-    if (s.pinned) btn.classList.add('pinned');
-    if (s.current) btn.classList.add('active');
-    btn.onclick = async () => {
-      const res = await window.d3.loadSession(s.id);
-      renderHistory(res.messages);
-      for (const b of box.children) b.classList.remove('active');
-      btn.classList.add('active');
-      addInfo(tr('Сессия {id} загружена', { id: s.id }));
+  for (const g of groupSessions(list, currentConfig?.folders, cur)) {
+    const wrap = el('div', 'folder');
+    const isCur = g.dir && dirKey(g.dir) === dirKey(cur);
+    const shut = collapsed.has(g.key) && !isCur;
+    wrap.classList.toggle('current', !!isCur);
+    wrap.classList.toggle('collapsed', shut);
+    const head = el('div', 'folder-head');
+    const toggle = el('button', 'folder-toggle');
+    toggle.setAttribute('aria-expanded', String(!shut));
+    toggle.title = g.dir || tr('Чаты, начатые до появления папок');
+    toggle.append(el('span', 'folder-chev', '▸'), el('span', 'folder-icon', g.dir ? '📁' : '💬'), el('span', 'folder-name', g.dir ? folderName(g.dir) : tr('Прочие чаты')));
+    if (g.sessions.length) toggle.append(el('span', 'folder-count', String(g.sessions.length)));
+    toggle.onclick = () => {
+      setCollapsed(g.key, !wrap.classList.contains('collapsed'));
+      wrap.classList.toggle('collapsed');
+      toggle.setAttribute('aria-expanded', String(!wrap.classList.contains('collapsed')));
     };
-    btn.oncontextmenu = async (e) => {
-      e.preventDefault();
-      const res = await window.d3.sessionMenu(s.id, s.pinned);
-      if (res.error) addError(res.error);
-      if (!res.action) return;
-      if (res.action === 'rename') {
-        startRename(btn, s);
-        return;
-      }
-      if (res.action === 'delete') {
-        if (res.wasCurrent) {
-          renderHistory([]);
-          addInfo(tr('Сессия удалена, начата новая {id}', { id: res.newId }));
-        } else {
-          addInfo(tr('Сессия перемещена в Корзину'));
+    head.append(toggle);
+    if (g.dir) {
+      const add = el('button', 'folder-add', '+');
+      add.title = tr('Новый чат в этой папке');
+      add.setAttribute('aria-label', add.title);
+      add.onclick = () => newChatIn(g.dir);
+      head.append(add);
+      toggle.oncontextmenu = async (e) => {
+        e.preventDefault();
+        const res = await window.d3.folderMenu(g.dir, !g.sessions.length);
+        if (res.error) addError(res.error);
+        if (res.action === 'new') newChatIn(g.dir);
+        if (res.action === 'forget') {
+          await refreshConfig();
+          refreshSessions();
         }
-      }
-      refreshSessions();
-    };
-    box.append(btn);
+      };
+    }
+    const items = el('div', 'folder-items');
+    for (const s of g.sessions) items.append(sessionButton(s, box));
+    if (!g.sessions.length) items.append(el('div', 'folder-empty', tr('Пока нет чатов')));
+    wrap.append(head, items);
+    box.append(wrap);
   }
 }
 
@@ -941,10 +1038,15 @@ input.addEventListener('keydown', (e) => {
   }
 });
 
-$('new-session').onclick = async () => {
-  const res = await window.d3.newSession();
+$('new-session').onclick = () => newChatIn(null);
+
+// «Новая папка»: системный выбор папки, она становится рабочей, в ней — новый чат.
+$('new-folder').onclick = async () => {
+  const res = await window.d3.pickFolder();
+  if (res.error) addError(res.error);
+  if (!res.ok) return;
+  await refreshConfig();
   renderHistory([]);
-  addInfo(tr('Новая сессия {id}', { id: res.id }));
   refreshSessions();
 };
 
