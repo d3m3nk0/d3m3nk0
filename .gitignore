@@ -24,7 +24,7 @@ deepseek-harness-*.exe
 shot-*.txt
 smoke-*.txt
 
-# Скриншот снимается тестовым сценарием
+# Старое место скриншота (снимки теперь в docs/screenshots/) — не коммитить
 docs/screenshot.png
 
 # Настройки агента с API-ключом и история сессий (D3M3NK0_HOME)

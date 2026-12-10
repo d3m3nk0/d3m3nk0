@@ -201,7 +201,7 @@ app.whenReady().then(async () => {
   const smoke = !!process.env.D3M3NK0_SMOKE;
 
   if (screenshotTo) {
-    // Снимок настоящего окна для документации: docs/screenshot.png.
+    // Снимок настоящего окна для документации (docs/screenshots/).
     onRendererReady(async () => {
       const out = path.resolve(screenshotTo);
       let saved = false;
