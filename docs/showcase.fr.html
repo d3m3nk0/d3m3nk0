@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>d3m3nk0 — présentation</title>
+<meta name="description" content="d3m3nk0 — un agent IA de bureau pour travailler sur du code, écrit en Node.js et Electron : modèles dans le cloud et modèles locaux, règles d'accès dans un fichier du projet, résumé des longues sessions.">
+<link rel="alternate" hreflang="ru" href="showcase.html">
+<link rel="alternate" hreflang="fr" href="showcase.fr.html">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (06.12.2026). */
+:root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,4vw,42px);font-weight:600}
+h3{font-size:19px;font-weight:600}
+p{margin:0}
+a{color:var(--rose)}
+code{font:.92em ui-monospace,Consolas,monospace;background:var(--bg2);border:1px solid var(--line);border-radius:5px;padding:0 .3em}
+.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--mute);max-width:64ch;margin-top:12px;font-size:17px}
+.alt{background:var(--bg2)}
+.alt code{background:var(--bg)}
+/* небо */
+.sky{position:relative;min-height:min(92svh,760px);display:grid;align-items:end;overflow:hidden;background:radial-gradient(120% 90% at 70% 110%,#232646 0%,var(--bg) 62%)}
+.sky canvas{position:absolute;inset:0;width:100%;height:100%}
+.langs{position:absolute;top:18px;right:max(5vw,16px);z-index:2;display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;letter-spacing:.04em;color:var(--mute)}
+.langs a,.langs b{padding:4px 8px;border-radius:999px;text-decoration:none}
+.langs a{color:var(--mute)}
+.langs a:hover,.langs a:focus-visible{color:var(--ink);outline:1px solid var(--rose)}
+.langs b{color:var(--ink);border:1px solid var(--line)}
+.hero{position:relative;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:end;max-width:1240px;width:100%;margin:0 auto;padding:0 max(5vw,16px)}
+.hero h1{font-size:clamp(56px,9vw,112px);font-weight:300}
+.hero .lead{color:#cfd2e6}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:12px 20px;border-radius:999px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:rgba(24,26,43,.7)}
+.btn svg{width:20px;height:20px;fill:currentColor}
+.btn.main{background:var(--rose);border-color:var(--rose);color:#1a1020}
+.btn:hover,.btn:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:18px 28px;margin:30px 0 0;padding:22px 0 34px;border-top:1px solid var(--line)}
+.stats div{display:flex;flex-direction:column}
+.stats b{font-family:"Inter Tight",sans-serif;font-size:clamp(30px,3.6vw,42px);font-weight:500;line-height:1;white-space:nowrap}
+.stats span{color:var(--mute);font-size:14px;margin-top:6px}
+.catbox{position:relative;align-self:end;display:flex;justify-content:center}
+.cat{width:min(100%,360px);height:auto;color:#fff;filter:drop-shadow(0 0 40px rgba(157,139,192,.25));display:block}
+.ground{position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,var(--bg))}
+.tail{transform-box:view-box;transform-origin:23.6px 49.6px;animation:tail 3.4s ease-in-out infinite alternate}
+.lid{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0);animation:blink 5.5s infinite}
+@keyframes tail{from{transform:rotate(-7deg)}to{transform:rotate(9deg)}}
+@keyframes blink{0%,90%,100%{transform:scaleY(0)}93%,95%{transform:scaleY(1)}}
+/* скриншоты */
+.shots{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:26px 0 10px;scrollbar-color:var(--line) transparent}
+.shot{flex:0 0 min(86%,760px);scroll-snap-align:start;margin:0}
+.shot img{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line);background:var(--bg2)}
+.shot figcaption{color:var(--mute);font-size:14.5px;margin-top:10px}
+.shot figcaption b{color:var(--ink);font-weight:600}
+.nav{display:flex;gap:10px;margin-top:8px}
+.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font-size:18px;cursor:pointer}
+.nav button:hover,.nav button:focus-visible{border-color:var(--rose);outline:none}
+/* новое: два крупных блока */
+.new{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:34px}
+.feat{display:flex;flex-direction:column;gap:14px;padding:26px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+.feat .tag{align-self:flex-start;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--rose);border:1px solid var(--rose);border-radius:999px;padding:2px 10px}
+.feat p{color:var(--mute)}
+.feat img{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);margin-top:auto}
+.feat .lim{font-size:14px;border-top:1px dashed var(--line);padding-top:12px}
+/* маршрут */
+.route{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-top:34px}
+.route::before{content:"";position:absolute;left:4%;right:4%;top:27px;height:2px;background:linear-gradient(90deg,var(--dusk),var(--rose))}
+.token{position:absolute;top:21px;left:4%;width:14px;height:14px;border-radius:50%;background:var(--rose);box-shadow:0 0 16px var(--rose);animation:travel 7s linear infinite}
+@keyframes travel{0%{left:4%}70%{left:calc(96% - 14px)}100%{left:calc(96% - 14px);opacity:0}}
+.st{position:relative;display:flex;flex-direction:column;gap:8px}
+.st i{width:56px;height:56px;border-radius:50%;background:var(--bg);border:2px solid var(--dusk);display:grid;place-items:center}
+.st:last-child i{border-color:var(--rose)}
+.st svg{width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.st p{color:var(--mute);font-size:14.5px}
+/* умения */
+.caps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 40px;margin-top:34px}
+.cap{display:flex;gap:14px;align-items:flex-start}
+.cap div{display:flex;flex-direction:column;gap:4px}
+.cap svg{flex:none;width:30px;height:30px;fill:none;stroke:var(--rose);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cap p{color:var(--mute);font-size:15px}
+/* лента */
+.time{position:relative;height:220px;margin:44px 0 10px}
+.axis{position:absolute;left:0;right:0;bottom:30px;height:2px;background:var(--line)}
+.day{position:absolute;bottom:0;transform:translateX(-50%);color:var(--mute);font-size:13px;white-space:nowrap}
+.star{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:4px}
+.gap{position:absolute;bottom:22px;width:22%;transform:translateX(-50%);height:18px;background:var(--bg);border-left:2px dotted var(--dusk);border-right:2px dotted var(--dusk)}
+.star svg{width:18px;height:18px;fill:var(--ink)}
+.star.now svg{fill:var(--rose);width:24px;height:24px}
+.star span{font-size:13px;color:var(--mute);white-space:nowrap}
+.vers{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:26px 32px;margin-top:30px}
+.ver h3 span{color:var(--mute);font-weight:400;font-size:14px;margin-left:8px;font-family:Inter,sans-serif}
+.ver.now h3{color:var(--rose)}
+.ver ul{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:15px}
+.ver li{margin:3px 0}
+/* тесты */
+.tests{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:40px;margin-top:34px;align-items:start}
+.big{font-family:"Inter Tight",sans-serif;font-size:clamp(64px,10vw,120px);font-weight:300;line-height:.9}
+.big small{display:block;font-size:17px;color:var(--mute);font-family:Inter,sans-serif;margin-top:14px;line-height:1.5}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.n b{color:var(--ok);font-weight:600}
+td small{color:var(--mute);display:block;font-size:13.5px}
+/* чего нет */
+.nots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 40px;margin:30px 0 0;padding:0;list-style:none}
+.nots li{color:var(--mute);padding-left:22px;position:relative}
+.nots li::before{content:"";position:absolute;left:2px;top:.7em;width:10px;height:2px;background:var(--dusk)}
+.nots b{color:var(--ink);font-weight:600}
+.req{margin-top:30px;padding:18px 22px;border:1px solid var(--line);border-radius:12px;color:var(--mute)}
+.req b{color:var(--ink)}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;align-items:center}
+footer nav{display:flex;gap:20px;flex-wrap:wrap}
+.note{color:var(--mute);font-size:13px;margin-top:14px}
+@media(max-width:900px){.caps{grid-template-columns:repeat(2,minmax(0,1fr))}.new,.tests{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:30px}.route::before,.token{display:none}}
+@media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.catbox{order:-1;margin-top:40px}.cat{width:180px}.caps,.nots{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.st{flex-direction:row;align-items:flex-start}.st i{flex:none}.star span{font-size:12px}.gaptxt{display:none}.feat{padding:18px}thead{display:none}tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding:8px 0}td{border:0;padding:3px 0}td:nth-child(2){grid-column:1/-1;grid-row:2}}
+@media(prefers-reduced-motion:reduce){.tail,.lid,.token{animation:none}}
+</style>
+</head>
+<body>
+
+<header class="sky" id="top">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <nav class="langs" aria-label="Langue de la page"><a href="showcase.html" hreflang="ru" lang="ru">RU</a><span aria-hidden="true">|</span><b aria-current="page">FR</b></nav>
+  <div class="hero">
+    <div>
+      <h1>d3m3nk0</h1>
+      <p class="lead">Un agent IA de bureau pour travailler sur du code : on décrit la tâche avec des mots, et il lit les fichiers du projet, les modifie, lance des commandes et des tests, en montrant chaque étape. Écrit de zéro en Node.js et Electron, il fonctionne avec des modèles dans le cloud comme avec des modèles locaux sur sa propre carte graphique ; ce que l'agent a le droit de faire dans un projet est écrit dans un fichier à côté du code.</p>
+      <div class="cta">
+        <a class="btn main" href="https://github.com/d3m3nk0/d3m3nk0"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Dépôt GitHub</a>
+        <a class="btn" href="https://github.com/d3m3nk0/d3m3nk0#readme">README : installation et configuration</a>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="catbox">
+      <svg class="cat" viewBox="0 0 64 64" role="img" aria-label="Chat noir — logo de d3m3nk0">
+        <path fill="currentColor" fill-rule="evenodd" d="M20.8 19.6C20 14.6 20.6 9.6 22.2 5L28.8 10C30.9 9.4 33.1 9.4 35.2 10L41.8 5C43.4 9.6 44 14.6 43.2 19.6C42.3 25.4 37.8 28.6 32 28.6C26.2 28.6 21.7 25.4 20.8 19.6ZM24.6 18C26.1 16 28.8 16.2 29.8 18.8C28.1 20.2 25.9 19.9 24.6 18ZM39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
+        <path fill="currentColor" fill-rule="evenodd" d="M26.6 26C24.2 30.4 23 36 22.4 41C21.8 46 21.4 51.4 22.6 55.6C23.6 59 25.6 60.8 28.2 60.8L35.8 60.8C38.4 60.8 40.4 59 41.4 55.6C42.6 51.4 42.2 46 41.6 41C41 36 39.8 30.4 37.4 26ZM31.5 46.5C31.3 51 31.3 56 31.4 60.8L32.6 60.8C32.7 56 32.7 51 32.5 46.5Z"/>
+        <path class="tail" fill="currentColor" d="M24.2 51.4C19.4 56.6 13 58.4 8 56.2C5.8 55.2 6.4 52.6 8.6 53.2C13 54.4 18 53.2 23 48.4Z"/>
+        <path class="lid" fill="currentColor" stroke="currentColor" stroke-width="0.6" d="M24.6 18C26.1 16 28.8 16.2 29.8 18.8C28.1 20.2 25.9 19.9 24.6 18Z"/>
+        <path class="lid" fill="currentColor" stroke="currentColor" stroke-width="0.6" d="M39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
+      </svg>
+    </div>
+  </div>
+  <div class="ground"></div>
+</header>
+
+<section class="band" id="look">
+  <div class="wrap">
+    <h2>À quoi il ressemble</h2>
+    <p class="lead">Une fenêtre Electron. Les captures d'écran ont été prises dans la vraie fenêtre, avec un modèle simulé et un dossier de démonstration sur le disque X:, sans chemins personnels.</p>
+    <div class="shots" id="shots" tabindex="0" aria-label="Captures d'écran, défilement avec les flèches"></div>
+    <div class="nav"><button id="prev" aria-label="Capture précédente">←</button><button id="next" aria-label="Capture suivante">→</button></div>
+  </div>
+</section>
+
+<section class="band alt" id="new">
+  <div class="wrap">
+    <h2>Nouveautés de la 0.5.0</h2>
+    <p class="lead">Les deux changements qui modifient le plus le travail avec l'agent. Tous deux font partie de la version 0.5.0 du 6 décembre.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">le chat résumeur</span>
+        <h3>Une longue session ne perd pas son début</h3>
+        <p>Auparavant, quand la conversation ne tenait plus dans le contexte, les anciens messages étaient simplement supprimés et le modèle oubliait pourquoi tout avait commencé. Désormais, quand la requête dépasse 70&nbsp;% du budget, le chat, après le tour, résume en arrière-plan la partie ancienne en cinq rubriques : la tâche, ce qui est fait, les fichiers touchés, les décisions et leurs raisons, ce qui reste. Le code y est repris mot pour mot. Le journal de la session n'est pas modifié, le résumé survit à un redémarrage, et un clic sur le chat près du champ de saisie montre ce dont il se souvient et permet de le corriger. Pour ce travail en arrière-plan, on peut choisir un modèle distinct, par exemple un modèle local gratuit, dont la consommation est comptée à part.</p>
+        <p class="lim">Limite : le modèle d'arrière-plan voit tout ce que l'agent a lu (sauf les fichiers interdits), y compris si un autre fournisseur est choisi pour ce travail.</p>
+        <img src="screenshots/memory.png" alt="Panneau « Ce dont je me souviens de la session » : résumé en cinq rubriques" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">règles du projet</span>
+        <h3>L'accès est défini par un fichier à côté du code</h3>
+        <p>Les modes ask / allow-edits / yolo ne suffisent pas quand, dans un même projet, <code>src/</code> peut être modifié librement, <code>.env</code> ne doit jamais être touché et <code>git push</code> ne se fait qu'à la main. Le fichier <code>agent.permissions.json</code> à la racine du projet l'exprime par chemins, commandes et outils MCP : allow, ask ou deny. Une interdiction s'applique dans tous les modes, yolo compris. Les autorisations ne valent qu'une fois le fichier accepté : l'agent montre exactement ce qu'il autorisera et redemande si le fichier change. L'agent lui-même ne peut pas modifier ce fichier, et la recherche n'affiche pas les fichiers interdits.</p>
+        <p class="lim">Limite : les règles portent sur les actions de l'agent, pas sur les programmes lancés — <code>npm test</code> ou un script peuvent lire n'importe quoi avec vos droits. Les commandes sont analysées par une heuristique, pas par un vrai shell.</p>
+        <img src="screenshots/rules.png" alt="Question « Accepter les règles du projet ? » avec la liste de ce que le fichier autorisera" loading="lazy" width="1264" height="795">
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <h2>Ce qui se passe quand on écrit une tâche</h2>
+    <p class="lead">La boucle de l'agent : interroger le modèle, exécuter les outils qu'il a demandés, lui renvoyer le résultat — et ainsi de suite jusqu'à la réponse finale.</p>
+    <div class="route" id="route"><span class="token" aria-hidden="true"></span></div>
+  </div>
+</section>
+
+<section class="band alt" id="can">
+  <div class="wrap">
+    <h2>Ce qu'il sait faire</h2>
+    <div class="caps" id="caps"></div>
+  </div>
+</section>
+
+<section class="band" id="story">
+  <div class="wrap">
+    <h2>Comment il a grandi : 16 jours</h2>
+    <p class="lead">Premier commit le 21 novembre 2026, plus de 180 commits au 6 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; l'essentiel a été fait les 5 et 6 décembre.</p>
+    <div class="time" id="time"><div class="axis"></div></div>
+    <div class="vers" id="vers"></div>
+    <p class="note">D'après <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> (en russe) et l'historique git.</p>
+  </div>
+</section>
+
+<section class="band alt" id="tests">
+  <div class="wrap">
+    <h2>Vérifié par des tests</h2>
+    <p class="lead">Aucune suite n'a besoin d'une clé API ni du réseau : le modèle est remplacé par un faux serveur, les réglages et les sessions vivent dans un dossier temporaire. L'intégration continue (CI) sur GitHub exécute les trois groupes à chaque push et chaque pull request.</p>
+    <div class="tests">
+      <div class="big"><span id="total">314</span><small>tests automatisés, tous réussis sur <code>main</code> (06.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
+      <table>
+        <thead><tr><th>Suite</th><th>Ce qu'elle vérifie</th><th class="n">Tests</th></tr></thead>
+        <tbody id="suites"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="not">
+  <div class="wrap">
+    <h2>Ce qui manque encore</h2>
+    <p class="lead">D'après le README, sections « Limites » et « Ce que la protection ne fait pas ».</p>
+    <ul class="nots">
+      <li><b>Pas de sous-agents, de hooks ni de commandes slash personnalisées.</b> Un dialogue par fenêtre.</li>
+      <li><b>Pas d'installateur.</b> Le programme se lance depuis le dossier du dépôt avec <code>npm start</code>.</li>
+      <li><b>Pas de bac à sable.</b> Les commandes s'exécutent sous votre utilisateur, avec vos droits.</li>
+      <li><b>Pas d'autorisation pour les interpréteurs.</b> <code>python</code>, <code>node</code>, <code>powershell</code> demandent toujours confirmation, même sous une règle allow : leurs arguments peuvent contenir n'importe quel code.</li>
+      <li><b>Pas de contrôle des arguments MCP.</b> Une règle ne porte que sur le nom de l'outil.</li>
+      <li><b>Pas de prise en charge complète de Linux et macOS.</b> Le noyau et la CLI y fonctionnent, mais la liste des commandes dangereuses est pensée pour Windows.</li>
+    </ul>
+    <p class="req"><b>Prérequis :</b> Node.js 22+ et git ; Windows 10/11 (fenêtre), le noyau et la CLI aussi sous Linux et macOS. Une carte graphique n'est pas obligatoire : elle ne sert qu'aux modèles locaux via Ollama ou un serveur à soi. Par exemple, Qwen3 8B avec un contexte de 16k occupe environ 6,3 Go de mémoire vidéo.</p>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <span>d3m3nk0 — code source ouvert en Node.js et Electron, licence MIT</span>
+    <nav>
+      <a href="https://github.com/d3m3nk0/d3m3nk0#readme">README</a>
+      <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">Journal des modifications</a>
+      <a href="https://github.com/d3m3nk0/d3m3nk0">github.com/d3m3nk0/d3m3nk0</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+{
+const suites=[
+ ["npm test","outils, limites du dossier de travail, dossiers fermés contenant des clés, noyau, gestion des erreurs, liste blanche de l'environnement",[["chat résumeur",28],["règles du projet",35],["noyau (unit)",60],["six autres suites",66]]],
+ ["npm run test:regression","l'agent entier avec un faux modèle : streaming, Ctrl+C, coupures, compression, longue session pour le chat",[["",113]]],
+ ["npm run test:window","la vraie fenêtre Electron : pièces jointes, profils, changement de langue, console sans erreurs",[["",12]]]
+];
+const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
+document.getElementById('total').textContent=total;
+document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
+
+const stats=[["0.5.0","version, 6 décembre"],["180+","commits en 16 jours"],["9 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
+document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+
+const shots=[
+ ["screenshots/start.png","Écran d'accueil","le chat, la question « Чем займёмся? » (« On s'occupe de quoi ? »), les puces du dossier et du mode ; à gauche, les dossiers-projets avec leurs conversations."],
+ ["screenshots/chat.png","Travail sur une tâche","recherche, modification d'un fichier avec diff, lancement des tests et réponse. Les règles du projet sont acceptées, donc aucune question n'a été posée."],
+ ["screenshots/rules.png","Règles du projet","avant la première action, l'agent montre ce que le fichier agent.permissions.json autorisera sans demander."],
+ ["screenshots/memory.png","Ce dont se souvient le chat","clic sur le chat : le résumé de la partie compressée de la session, que l'on peut corriger."],
+ ["screenshots/light.png","Thème clair","le même écran d'accueil en journée : le chat et les étoiles deviennent noirs."]
+];
+const sh=document.getElementById('shots');
+sh.innerHTML=shots.map(([src,t,d],i)=>`<figure class="shot"><img src="${src}" alt="${t}" loading="${i?'lazy':'eager'}" width="1264" height="795"><figcaption><b>${t}:</b> ${d}</figcaption></figure>`).join('');
+const go=dir=>{const w=sh.querySelector('.shot').getBoundingClientRect().width+18;sh.scrollBy({left:dir*w,behavior:'smooth'})};
+document.getElementById('prev').onclick=()=>go(-1);
+document.getElementById('next').onclick=()=>go(1);
+sh.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){go(1);e.preventDefault()}if(e.key==='ArrowLeft'){go(-1);e.preventDefault()}});
+
+const I={
+ you:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5',
+ ctx:'M5 4.5h9l5 5v10H5zM14 4.5v5h5M8 13h8M8 16.5h5',
+ model:'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM12 12l7.5-4.3M12 12v8.5M12 12L4.5 7.7',
+ tools:'M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z',
+ shield:'M12 3.5l7 2.7v5.1c0 4.3-2.9 7.6-7 9.2-4.1-1.6-7-4.9-7-9.2V6.2zM9 12l2 2 4-4',
+ done:'M5 12.5l4.5 4.5L19 7.5',
+ folder:'M3.5 7.2c0-.9.7-1.7 1.7-1.7h3.9c.5 0 .9.2 1.2.5l1.4 1.5h7.1c.9 0 1.7.8 1.7 1.7v8.4c0 .9-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7zM3.5 10h17',
+ chip:'M7 7h10v10H7zM10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5',
+ plug:'M9 3.5v5M15 3.5v5M6.5 8.5h11v3a5.5 5.5 0 0 1-11 0zM12 17v3.5',
+ lang:'M4 6h9M8.5 4v2M6 6c.7 3 2.6 5.5 5.5 7M11 6c-.8 3.5-3 6.5-6.5 8M13.5 20l3.5-9 3.5 9M14.7 17h4.6',
+ star:'M12 3.5l2.4 5.6 6.1.5-4.6 4 1.4 6-5.3-3.2-5.3 3.2 1.4-6-4.6-4 6.1-.5z',
+ cat:'M8 9.5V4l3.2 2.6a5 5 0 0 1 1.6 0L16 4v5.5c0 3-1.8 4.5-4 4.5s-4-1.5-4-4.5zM9 14.5c-1 2.2-1.3 4.2-1 6h8c.3-1.8 0-3.8-1-6',
+ doc:'M6 3.5h8l4 4v13H6zM9 12h6M9 15.5h6M9 8.5h3',
+ term:'M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4'
+};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>`;
+
+const route=[
+ ["you","Vous écrivez la tâche","Avec des mots ordinaires ; on peut joindre une capture d'écran ou un fichier."],
+ ["ctx","L'agent rassemble le contexte","Règles du projet, historique de la conversation ou résumé du chat, pièces jointes — dans la limite du budget de tokens."],
+ ["model","Le modèle réfléchit","Claude, tout modèle compatible OpenAI ou un modèle local via Ollama. La réponse arrive en flux."],
+ ["tools","Les outils","Lecture, recherche, modification et écriture de fichiers, commandes, PDF, images et plugins MCP."],
+ ["shield","Contrôle d'accès","Un point unique : interdictions, règles du projet, commandes dangereuses, puis le mode ask, allow-edits ou yolo."],
+ ["done","Réponse finale","Avec le diff des modifications, la durée des étapes et le compteur de tokens."]
+];
+document.getElementById('route').insertAdjacentHTML('beforeend',route.map(([k,t,d])=>`<div class="st"><i>${svg(k)}</i><div><h3>${t}</h3><p>${d}</p></div></div>`).join(''));
+
+const caps=[
+ ["model","Plusieurs modèles","Profils de fournisseurs, avec changement dans l'en-tête. Si le modèle principal ne répond pas ou renvoie 429/5xx : un nouvel essai, puis le modèle de secours."],
+ ["chip","En local sur la carte graphique","Ollama ou un serveur de modèle à soi, que l'agent lance lui-même. Pas besoin de clés, le code ne quitte pas l'ordinateur."],
+ ["tools","9 outils propres","Lecture et modification de fichiers, recherche grep et glob, commandes, read_pdf et view_image avec agrandissement d'une zone."],
+ ["plug","Plugins MCP","Des serveurs externes apportent leurs outils. Les clés de l'environnement ne leur sont pas visibles : seule une liste blanche de variables est transmise."],
+ ["shield","Protection par défaut","Travail à l'intérieur du dossier de travail, les commandes dangereuses demandent toujours confirmation, les clés API n'apparaissent ni dans les commandes ni dans les journaux."],
+ ["folder","Dossiers-projets","Chaque conversation se souvient de son dossier : on ouvre la conversation, le dossier de travail change tout seul."],
+ ["cat","Mode créateur","L'agent améliore une copie de son propre code et en exécute les tests ; les changements passent dans la version de travail d'un clic."],
+ ["lang","Trois langues","Interface et réponses en russe, en anglais et en français, changement à la volée."],
+ ["term","Fenêtre et terminal","Un seul noyau dans la fenêtre et en ligne de commande, avec des réglages et des journaux de session communs."]
+];
+document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
+
+// Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
+const POS={'21.11':4,'23.11':24,'5.12':64,'6.12':90},day=d=>POS[d.join('.')];
+const NOW='0.5.0';
+const vers=[
+ ["0.1.0",[21,11],"21.11",["fenêtre et terminal, réponses en streaming","plugins MCP et compression du contexte"]],
+ ["0.2.0",[23,11],"23.11",["profils de fournisseurs","compteur de tokens","règles du projet depuis AGENTS.md"]],
+ ["0.2.5",[5,12],"5.12",["langue des réponses de l'agent","protection contre les commandes dangereuses"]],
+ ["0.3.0",[5,12],"5.12",["interface en trois langues"]],
+ ["0.3.1",[5,12],"5.12",["mode créateur","lancement automatique du modèle local"]],
+ ["0.3.2",[5,12],"5.12",["intégration continue (CI) sur GitHub","tests unitaires et couverture","revue de sécurité"]],
+ ["0.4.0",[6,12],"6.12",["liste blanche de l'environnement","fermeture de la fenêtre sans perte"]],
+ [NOW,[6,12],"6.12",["chat résumeur","règles du projet agent.permissions.json","yolo demande avant de sortir du dossier","dossiers-projets, le chat, nouvel aspect de la fenêtre"]]
+];
+const t=document.getElementById('time');
+t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[24,'23 nov.'],[44,'11 jours de pause','gaptxt'],[64,'5 déc.'],[90,'6 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:44%"></span>');
+const groups=[];
+for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
+const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];
+t.insertAdjacentHTML('beforeend',groups.map(gr=>{const x=day(gr.d);return gr.names.map((v,i)=>`<div class="star${v===NOW?' now':''}" style="left:${x}%;bottom:${40+i*24}px"><svg viewBox="0 0 24 24"><path d="${I.star}"/></svg>${i===gr.names.length-1?`<span>${label(gr.names)}</span>`:''}</div>`).join('')}).join(''));
+document.getElementById('vers').innerHTML=vers.map(([v,,d,items])=>`<div class="ver${v===NOW?' now':''}"><h3>${v}<span>${d}</span></h3><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul></div>`).join('');
+
+/* небо: мерцающие звёзды, созвездия и падающие звёзды, как в самом агенте */
+const c=document.getElementById('sky'),g=c.getContext('2d'),still=matchMedia('(prefers-reduced-motion: reduce)');
+let W=0,H=0,dots=[],met=[],next=0,last=0;
+const size=()=>{const r=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*r;c.height=H*r;g.setTransform(r,0,0,r,0,0);const n=Math.round(W*H/9000);while(dots.length<n)dots.push({x:Math.random()*W,y:Math.random()*H*.85,r:.6+Math.random()*1.5,tw:700+Math.random()*1800,ph:Math.random()*6.3,vx:(Math.random()-.5)*.08});dots.length=n};
+const frame=now=>{const dt=last?Math.min(now-last,50):16;last=now;g.clearRect(0,0,W,H);
+ g.strokeStyle='#fff';g.lineWidth=.6;
+ for(let i=0;i<dots.length;i++){const a=dots[i];if(!still.matches){a.x+=a.vx*dt/16;if(a.x<-5)a.x=W+5;if(a.x>W+5)a.x=-5}
+  for(let j=i+1;j<dots.length;j++){const b=dots[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<110){g.globalAlpha=.1*(1-d/110);g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()}}}
+ g.fillStyle='#fff';for(const a of dots){g.globalAlpha=.3+.35*(.5+.5*Math.sin(now/a.tw+a.ph));g.beginPath();g.arc(a.x,a.y,a.r,0,7);g.fill()}
+ if(!still.matches){if(!next)next=now+600;if(now>=next){const ang=(Math.random()<.5?1:-1)*(.5+Math.random()*.3),sp=.6+Math.random()*.4;met.push({x:Math.random()*W,y:Math.random()*H*.3,vx:Math.sin(ang)*sp,vy:Math.cos(ang)*sp,tail:100+Math.random()*120,b:now,life:1000+Math.random()*700});next=now+1800+Math.random()*3800}
+  met=met.filter(m=>{const age=(now-m.b)/m.life;if(age>=1)return false;m.x+=m.vx*dt;m.y+=m.vy*dt;const f=age<.15?age/.15:1-(age-.15)/.85,l=Math.hypot(m.vx,m.vy),tx=m.x-m.vx/l*m.tail,ty=m.y-m.vy/l*m.tail,gr=g.createLinearGradient(m.x,m.y,tx,ty);gr.addColorStop(0,'#fff');gr.addColorStop(1,'rgba(255,255,255,0)');g.globalAlpha=.85*f;g.strokeStyle=gr;g.lineWidth=1.7;g.beginPath();g.moveTo(m.x,m.y);g.lineTo(tx,ty);g.stroke();g.strokeStyle='#fff';g.lineWidth=.6;return true})}
+ g.globalAlpha=1;if(!still.matches)requestAnimationFrame(frame)};
+new ResizeObserver(()=>{size();if(still.matches)frame(performance.now())}).observe(c);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

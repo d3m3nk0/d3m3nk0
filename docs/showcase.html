@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>d3m3nk0 — витрина</title>
 <meta name="description" content="d3m3nk0 — десктопный агент для работы с кодом на Node.js и Electron: облачные и локальные модели, правила доступа в файле проекта, сжатие длинных сессий в резюме.">
+<link rel="alternate" hreflang="ru" href="showcase.html">
+<link rel="alternate" hreflang="fr" href="showcase.fr.html">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -28,6 +30,11 @@ code{font:.92em ui-monospace,Consolas,monospace;background:var(--bg2);border:1px
 /* небо */
 .sky{position:relative;min-height:min(92svh,760px);display:grid;align-items:end;overflow:hidden;background:radial-gradient(120% 90% at 70% 110%,#232646 0%,var(--bg) 62%)}
 .sky canvas{position:absolute;inset:0;width:100%;height:100%}
+.langs{position:absolute;top:18px;right:max(5vw,16px);z-index:2;display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;letter-spacing:.04em;color:var(--mute)}
+.langs a,.langs b{padding:4px 8px;border-radius:999px;text-decoration:none}
+.langs a{color:var(--mute)}
+.langs a:hover,.langs a:focus-visible{color:var(--ink);outline:1px solid var(--rose)}
+.langs b{color:var(--ink);border:1px solid var(--line)}
 .hero{position:relative;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:end;max-width:1240px;width:100%;margin:0 auto;padding:0 max(5vw,16px)}
 .hero h1{font-size:clamp(56px,9vw,112px);font-weight:300}
 .hero .lead{color:#cfd2e6}
@@ -123,6 +130,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <header class="sky" id="top">
   <canvas id="sky" aria-hidden="true"></canvas>
+  <nav class="langs" aria-label="Язык страницы"><b aria-current="page">RU</b><span aria-hidden="true">|</span><a href="showcase.fr.html" hreflang="fr" lang="fr">FR</a></nav>
   <div class="hero">
     <div>
       <h1>d3m3nk0</h1>
