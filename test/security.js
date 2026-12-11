@@ -148,8 +148,50 @@ async function main() {
       'del C:\\temp\\x -Recurse',
       'rmdir C:\\temp\\x -r',
     ]) assert.strictEqual(needsApproval('yolo', 'run_command', { command }, [], work), true, `пропустил: ${command}`);
-    assert.strictEqual(needsApproval('yolo', 'run_command', { command: 'Remove-Item .\\tmp.txt' }, [], work), false);
+    // С 11.12.2026 любое удаление спрашивает (см. проверку ниже).
+    assert.strictEqual(needsApproval('yolo', 'run_command', { command: 'Remove-Item .\\tmp.txt' }, [], work), true);
     assert.strictEqual(needsApproval('yolo', 'run_command', { command: 'npm run test:regression' }, [], work), false);
+  });
+
+  // Проверка 11.12.2026: модель в yolo удаляла файлы поштучно, когда `rd /s`
+  // был закрыт. Любое удаление командой спрашивает всегда — и при «Разрешать всегда».
+  await check('удаление файлов поштучно спрашивает даже в yolo и под «Разрешать всегда»', () => {
+    const always = [{ tool: 'run_command', program: 'del' }, { tool: 'run_command', program: 'rmdir' }];
+    for (const command of [
+      'del budget.xlsx',
+      'del archive\\old1.txt archive\\old2.txt',
+      'rmdir archive',
+      'del /q a.tmp b.tmp src\\cache.tmp && rmdir archive',
+      'DEL Budget.xlsx',
+      'erase notes.md',
+      'rd archive',
+      'rm notes.md',
+      'Remove-Item budget.xlsx',
+      'ri budget.xlsx',
+      'unlink budget.xlsx',
+      'dir & del budget.xlsx',
+      'echo ok; Remove-Item a.txt',
+      'Get-ChildItem *.tmp | Remove-Item',
+      'cmd /c "del budget.xlsx"',
+      'powershell -Command "Remove-Item budget.xlsx"',
+      '[IO.File]::Delete("budget.xlsx")',
+      '[System.IO.File]::Delete(\'budget.xlsx\')',
+      'python -c "import os; os.remove(\'budget.xlsx\')"',
+      'python -c "import shutil; shutil.rmtree(\'archive\')"',
+      'node -e "require(\'fs\').unlinkSync(\'budget.xlsx\')"',
+      'node -e "require(\'fs\').rmSync(\'archive\', { recursive: true })"',
+    ]) {
+      assert.strictEqual(isDangerous('run_command', { command }, work), true, `пропустил: ${command}`);
+      assert.strictEqual(needsApproval('yolo', 'run_command', { command }, always, work), true, `yolo пропустил: ${command}`);
+    }
+  });
+
+  await check('безопасные команды не стали опасными из-за удаления', () => {
+    for (const command of [
+      'dir', 'node test.js', 'git status', 'python -m unittest', 'npm test', 'npm run test:regression',
+      'docker run --rm image', 'type model.txt', 'git rm --cached a.txt', 'git commit -m "rm old; del tmp"',
+      'echo rm', 'findstr del notes.md', 'mkdir archive', 'copy a.txt b.txt', 'npm uninstall left-pad',
+    ]) assert.strictEqual(needsApproval('yolo', 'run_command', { command }, [], work), false, `ложная тревога: ${command}`);
   });
 
   await check('опасные команды: irm | iex и DownloadString спрашивают даже в yolo', () => {

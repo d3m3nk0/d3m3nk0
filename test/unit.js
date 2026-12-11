@@ -166,9 +166,45 @@ async function testDangerous() {
     for (const c of ['rm -rf build', 'rm build --recursive', 'Remove-Item x -Recurse -Force', 'rd /s /q x', 'rmdir x /s', 'del /s *.tmp', 'format d:', 'Format-Volume -DriveLetter D']) {
       assert.strictEqual(isDangerous('run_command', { command: c }, wd), true, c);
     }
-    for (const c of ['rm file.txt', 'del a.txt', 'npm test', 'git status']) {
+    for (const c of ['npm test', 'git status']) {
       assert.strictEqual(isDangerous('run_command', { command: c }, wd), false, c);
     }
+  });
+
+  const { fileDeletions } = require('../src/core/dangerous');
+
+  await check('dangerous: любое удаление файлов (cmd, PowerShell, sh, код в -c/-e), без учёта регистра', () => {
+    for (const c of [
+      'rm file.txt', 'del a.txt', 'Del A.TXT', 'ERASE a.txt', 'rmdir archive', 'RD archive', 'Remove-Item a.txt', 'REMOVE-ITEM a.txt',
+      'ri a.txt', 'unlink a.txt', '@del a.txt', 'C:\\Windows\\System32\\cmd.exe /c del a.txt',
+      'Microsoft.PowerShell.Management\\Remove-Item a.txt', 'sudo rm a.txt', 'xargs -0 rm', 'ls *.tmp | xargs rm',
+      'gci *.log | % { rm $_ }', 'gci *.log | ForEach-Object { Remove-Item $_ }', 'for %f in (*.tmp) do del %f',
+      'for f in *.tmp; do rm "$f"; done', 'if exist a.txt del a.txt', 'if not exist b (rd archive)',
+      'bash -c "rm a.txt"', 'wsl rm a.txt', 'iex "rm a.txt"', 'forfiles /m *.tmp /c "cmd /c del @path"',
+      'find . -name "*.tmp" -delete', 'find . -name "*.tmp" -exec rm {} \\;', 'git rm a.txt', 'git clean -fdx',
+      'robocopy src dst /MIR', 'rsync -a --delete src/ dst/', 'sdelete a.txt', 'Clear-RecycleBin -Force',
+      '(Get-Item a.txt).Delete()', '[IO.Directory]::Delete("d", $true)', 'perl -e "unlink \'a.txt\'"',
+      'python -c "from pathlib import Path; Path(\'a.txt\').unlink()"', 'python3 -c "import os;os.unlink(\'a\')"',
+      'node -e "fs.unlinkSync(\'a\')"', 'node -e "require(\'fs/promises\').rm(\'a\')"',
+      'cscript //e:jscript x.js & wscript -e "fso.DeleteFile(\'a\')"',
+    ]) assert.strictEqual(isDangerous('run_command', { command: c }, wd), true, c);
+  });
+
+  await check('dangerous: удаление не путается со словами внутри (model, --rm, rm-dist, текст в кавычках)', () => {
+    for (const c of [
+      'dir', 'node test.js', 'git status', 'python -m unittest', 'model list', 'docker run --rm img', 'npm run rm-dist',
+      'git rm --cached a.txt', 'git clean -n', 'git clean --dry-run', 'git commit -m "rm x; del y"', 'echo del',
+      'type rd.txt', 'notepad del.txt', 'cd src\\del', 'python -c "print(1)"', 'node -e "m.delete(k)"', 'node -e "set.delete(1)"',
+      'robocopy src dst /E', 'rsync -a src/ dst/', 'git log --format=%H', 'Get-ChildItem -Recurse', 'npm uninstall left-pad',
+    ]) assert.strictEqual(isDangerous('run_command', { command: c }, wd), false, c);
+  });
+
+  await check('dangerous: fileDeletions показывает, что именно удаляет каждая часть цепочки', () => {
+    assert.deepStrictEqual(fileDeletions('del /q a.tmp b.tmp src\\cache.tmp && rmdir archive'), ['del /q a.tmp b.tmp src\\cache.tmp', 'rmdir archive']);
+    assert.deepStrictEqual(fileDeletions('npm test & del budget.xlsx'), ['del budget.xlsx']);
+    // голая программа без аргументов (из конвейера) — показываем всю команду
+    assert.deepStrictEqual(fileDeletions('gci *.tmp | Remove-Item'), ['gci *.tmp | Remove-Item']);
+    assert.deepStrictEqual(fileDeletions('git status'), []);
   });
 
   await check('dangerous: скачать и сразу запустить', () => {
