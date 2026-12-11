@@ -714,7 +714,7 @@ src/i18n/                    перевод ru/en/fr: словарь dict.js и 
 scripts/                     launch.js (запуск), session-tokens.js, clean-test-sessions.js
 test/                        smoke, security, regression, window-attachments, mcp-smoke
 test/helpers/                поддельные модель и MCP, эмулятор терминала
-docs/                        ARCHITECTURE.md, DEVELOPMENT.md, скриншоты (docs/screenshots/)
+docs/                        ARCHITECTURE.md, DEVELOPMENT.md, BACKLOG.md, CHANGELOG.md, скриншоты (docs/screenshots/), archive/ (старые отчёты)
 AGENTS.md                    правила для ИИ, который разрабатывает d3m3nk0
 SECURITY_NOTES.md            заметки по безопасности
 ```
