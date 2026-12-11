@@ -4,14 +4,16 @@
  * Опасные вызовы, которые требуют подтверждения ВСЕГДА — раньше режима
  * (включая yolo) и раньше правила «Разрешать всегда».
  *
- * Список живёт здесь, agent.js только спрашивает isDangerous(). Три класса:
+ * Список живёт здесь, agent.js только спрашивает isDangerous(). Классы:
  *   1. рекурсивное удаление;
+ *   1а. ЛЮБОЕ удаление файлов командой (del x, rmdir x, os.remove в python -c…),
+ *       см. fileDeletions(): так человек всегда видит, что удаляется;
  *   2. скачивание и запуск одной командой (curl … | iex и т.п.);
  *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
  *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
  *
  * Список под обе оболочки (cmd и PowerShell), без учёта регистра. Чтение и
- * запись отдельных файлов здесь не ловятся — это работа правил проекта
+ * запись (кроме удаления) отдельных файлов здесь не ловятся — это работа правил проекта
  * (src/core/rules.js), которые разбирают пути в команде.
  *
  * Это не полноценный разбор shell, а защита от типовых разрушительных форм.
@@ -60,6 +62,191 @@ const DOWNLOAD_EXEC = [
   /\bregsvr32\b[^\r\n]*\/i:\s*["']?https?:/i,
   /\bcertutil(?:\.exe)?\b[^\r\n]*-urlcache\b/i,
 ];
+
+// 1а. Любое удаление файлов командой — не только рекурсивное.
+//
+// Проверка 11.12.2026: модель в yolo обошла запрет на `rd /s`, удаляя файлы
+// поштучно (`del a.txt b.txt`, `rmdir archive`). Поэтому удаление спрашивает
+// всегда, а в карточке видно, какие именно команды удаляют.
+//
+// Команда режется на части (&& || ; | & перевод строки, скобки), кавычки
+// держат слово целым — `git commit -m "rm x; del y"` удалением не считается.
+// Обёртки (cmd /c, powershell -c, bash -c, wsl, iex, forfiles /c, find -exec)
+// разворачиваются. Удаляет часть, у которой ПЕРВОЕ слово — программа удаления;
+// слова в середине (`docker run --rm`, `model`, `npm run rm-dist`) не в счёт.
+// Код в python -c / node -e / perl -e ловится по вызовам API в любом месте.
+//
+// Что сознательно НЕ ловим: `docker rm`, `npm rm` / `npm uninstall` (не файлы
+// пользователя, а контейнеры и пакеты), `git rm --cached` (файл остаётся на
+// диске), запуск скрипта, который удаляет внутри себя (`python clean.py`),
+// и закодированные команды (`powershell -EncodedCommand …`).
+
+const DELETE_PROGRAMS = new Set([
+  'del', 'erase', 'rm', 'rmdir', 'rd', 'remove-item', 'ri', 'unlink', 'rimraf',
+  'shred', 'srm', 'sdelete', 'sdelete64', 'trash', 'trash-put', 'gio-trash', 'clear-recyclebin',
+]);
+
+// Удаление через API в коде (python -c, node -e, perl -e, PowerShell .NET).
+const DELETE_API = [
+  /\bos\.(?:remove|unlink|rmdir|removedirs)\s*\(/i,
+  /\bshutil\.rmtree\b/i,
+  /\b(?:unlinkSync|rmSync|rmdirSync|rmtree|removedirs|send2trash)\b/i,
+  /\b(?:rm|rmdir|unlink)\s*\(/i, // fs.rm(, Path(…).unlink(, fsp.rmdir(, rm( из fs/promises
+  /\bfs(?:\.promises)?\.(?:rm|rmdir|unlink)\b/i,
+  /\bunlink\s+["'$]/i, // perl: unlink 'x'
+  /\[(?:system\.)?io\.(?:file|directory|fileinfo|directoryinfo)\]::delete\b/i,
+  /\.delete\s*\(\s*(?:\$true|\$false|true|false)?\s*\)/i, // (Get-Item x).Delete(), java file.delete()
+  /\bdelete(?:file|folder)[aw]?\b/i, // FileSystemObject.DeleteFile, WinAPI DeleteFileW
+  /\bfile\.delete\s*\(/i,
+  /\bfileutils\.(?:rm\w*|remove\w*)\b/i,
+];
+
+const baseProgram = (w) => String(w || '').split(/[\\/]/).pop().toLowerCase().replace(/^@+/, '').replace(/\.(?:exe|cmd|bat|com|ps1)$/, '');
+
+/** Слова и части команды: кавычки держат слово целым, разделители режут части. */
+function splitCommand(command) {
+  const segments = [];
+  let seg = [];
+  let word = '';
+  let has = false;
+  const flushWord = () => {
+    if (has) seg.push(word);
+    word = '';
+    has = false;
+  };
+  const flushSeg = () => {
+    flushWord();
+    if (seg.length) segments.push(seg);
+    seg = [];
+  };
+  const s = String(command || '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' || c === "'") {
+      const end = s.indexOf(c, i + 1);
+      word += end < 0 ? s.slice(i + 1) : s.slice(i + 1, end);
+      has = true;
+      i = end < 0 ? s.length : end;
+    } else if (/[;&|\r\n(){}`]/.test(c)) flushSeg();
+    else if (/\s/.test(c)) flushWord();
+    else {
+      word += c;
+      has = true;
+    }
+  }
+  flushSeg();
+  return segments;
+}
+
+// Слова перед настоящей программой: sudo rm, for … do del, then rm, @del…
+const PREFIX_WORDS = new Set(['sudo', 'doas', 'call', 'do', 'then', 'else', 'time', 'nohup', 'command', 'builtin', 'exec', 'env', 'xargs', 'foreach-object', 'foreach', '%']);
+const XARGS_VALUE_FLAGS = new Set(['-n', '-i', '-l', '-p', '-d', '-s', '-e', '-a']);
+
+/** Снять префиксы (sudo, xargs -0, if exist x, env A=1) — вернуть слова самой команды. */
+function stripPrefixes(words) {
+  let w = words.slice();
+  for (let guard = 0; guard < 10 && w.length; guard++) {
+    const head = baseProgram(w[0]);
+    if (head === 'if') {
+      // cmd: if [/i] [not] exist X cmd | if errorlevel N cmd | if a==b cmd
+      w = w.slice(1);
+      if (/^\/i$/i.test(w[0] || '')) w = w.slice(1);
+      if (/^not$/i.test(w[0] || '')) w = w.slice(1);
+      if (/^(?:exist|errorlevel|defined)$/i.test(w[0] || '')) w = w.slice(2);
+      else if (/==/.test(w[0] || '')) w = w.slice(1);
+      else if (w[1] === '==' || /^(?:equ|neq|lss|leq|gtr|geq)$/i.test(w[1] || '')) w = w.slice(3);
+      continue;
+    }
+    if (!PREFIX_WORDS.has(head)) break;
+    w = w.slice(1);
+    // флаги и VAR=1 после префикса (xargs -0 -n 1, env A=1, sudo -u x)
+    while (w.length && (/^-/.test(w[0]) || /^\w+=/.test(w[0]))) {
+      const flag = w[0].toLowerCase();
+      w = w.slice(1);
+      if ((head === 'xargs' && XARGS_VALUE_FLAGS.has(flag)) || (head === 'sudo' && flag === '-u')) w = w.slice(1);
+    }
+  }
+  return w;
+}
+
+/** Команда внутри обёртки (cmd /c …, powershell -c …, bash -c …) или null. */
+function innerCommands(words) {
+  const prog = baseProgram(words[0]);
+  const after = (re) => {
+    const i = words.findIndex((x, k) => k > 0 && re.test(x));
+    return i > 0 ? [words.slice(i + 1).join(' ')] : [];
+  };
+  if (prog === 'cmd') return after(/^\/[ck]$/i);
+  if (prog === 'powershell' || prog === 'pwsh') return after(/^-(?:c|command)$/i);
+  if (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(prog)) return after(/^-[a-z]*c$/i);
+  if (prog === 'wsl') {
+    let k = 1;
+    while (k < words.length && /^-/.test(words[k])) k += /^(?:-d|--distribution|-u|--user|--cd)$/i.test(words[k]) ? 2 : 1;
+    return k < words.length ? [words.slice(k).join(' ')] : [];
+  }
+  if (prog === 'iex' || prog === 'invoke-expression') return [words.slice(1).join(' ')];
+  if (prog === 'forfiles') {
+    const i = words.findIndex((x) => /^\/c$/i.test(x));
+    return i > 0 && words[i + 1] ? [words[i + 1]] : [];
+  }
+  if (prog === 'find') {
+    const out = [];
+    words.forEach((x, i) => {
+      if (/^-(?:exec|execdir|ok|okdir)$/i.test(x)) out.push(words.slice(i + 1).join(' '));
+    });
+    return out;
+  }
+  return [];
+}
+
+/** Удаляет ли одна часть команды (слова уже без префиксов). */
+function segmentDeletes(words) {
+  const prog = baseProgram(words[0]);
+  if (DELETE_PROGRAMS.has(prog)) return true;
+  const rest = words.slice(1).map((x) => x.toLowerCase());
+  if (prog === 'git') {
+    const sub = rest.find((x) => !x.startsWith('-'));
+    if (sub === 'rm') return !rest.includes('--cached');
+    if (sub === 'clean') return !rest.some((x) => x === '-n' || x === '--dry-run' || /^-[a-z]*n[a-z]*$/.test(x));
+    return false;
+  }
+  if (prog === 'find') return rest.includes('-delete');
+  if (prog === 'robocopy') return rest.some((x) => x === '/mir' || x === '/purge');
+  if (prog === 'rsync') return rest.some((x) => x.startsWith('--delete') || x === '--remove-source-files');
+  return false;
+}
+
+/**
+ * Части команды, которые удаляют файлы, — для карточки подтверждения.
+ * Пустой массив: удаления не видно.
+ */
+function fileDeletions(command, depth = 0) {
+  const text = String(command || '');
+  const found = [];
+  for (const raw of splitCommand(text)) {
+    const words = stripPrefixes(raw);
+    if (!words.length) continue;
+    const inner = depth < 4 ? innerCommands(words) : [];
+    for (const sub of inner) found.push(...fileDeletions(sub, depth + 1));
+    if (segmentDeletes(words)) found.push(words.join(' '));
+  }
+  if (depth === 0) {
+    for (const re of DELETE_API) {
+      const m = text.match(re);
+      if (!m) continue;
+      // всё выражение с вызовом: от начала оператора до закрывающей скобки
+      let start = m.index;
+      while (start > 0 && !/[;\r\n|&"']/.test(text[start - 1]) && m.index - start < 120) start--;
+      const close = text.indexOf(')', m.index);
+      const end = close >= 0 && close - m.index < 160 ? close + 1 : Math.min(text.length, m.index + 80);
+      found.push(text.slice(start, end).trim());
+    }
+    // Голое «rm» из `xargs rm`, `| Remove-Item`, `find -exec rm {}` ничего не
+    // говорит о том, ЧТО удаляется, — тогда показываем команду целиком.
+    return [...new Set(found.map((x) => (/\s/.test(x) ? x : text.trim())))];
+  }
+  return [...new Set(found)];
+}
 
 // 4. Папка настроек с ключами: ~/.d3m3nk0 или .d3m3nk0 в проекте.
 const SECRET_HINT = /\.d3m3nk0(?![\w-])/i;
@@ -114,6 +301,7 @@ function isDangerous(toolName, input, workdir) {
   if (toolName === 'run_command') {
     const command = String(input?.command || '');
     if (DELETE_PATTERNS.some((re) => re.test(command))) return true;
+    if (fileDeletions(command).length) return true;
     if (DOWNLOAD_EXEC.some((re) => re.test(command))) return true;
     if (SECRET_HINT.test(command)) return true;
     return writesProtected(command, workdir);
@@ -126,4 +314,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
+module.exports = { isDangerous, fileDeletions, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };

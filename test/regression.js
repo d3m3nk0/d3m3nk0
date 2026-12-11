@@ -1502,7 +1502,8 @@ async function main() {
       'New-Item C:\\x.txt',
     ]) assert.strictEqual(yolo(command), true, `пропустил в yolo: ${command}`);
 
-    assert.strictEqual(yolo('Remove-Item .\\tmp.txt'), false, 'безопасное удаление внутри папки спросило');
+    // С 11.12.2026 любое удаление файлов спрашивает, даже внутри папки и в yolo.
+    assert.strictEqual(yolo('Remove-Item .\\tmp.txt'), true, 'поштучное удаление прошло без вопроса');
     assert.strictEqual(yolo('echo hi > .\\x.txt'), false, 'запись внутри папки спросила');
     assert.strictEqual(yolo('dir C:\\Windows'), false, 'чтение C:\\Windows спросило');
 

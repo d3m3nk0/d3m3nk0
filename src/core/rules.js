@@ -32,7 +32,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { tr } = require('../i18n/i18n');
 const { coveredByProgramRule, isAlwaysAllowed, isInterpreter, programOf } = require('./permissions');
-const { isDangerous, WRITE_HINTS } = require('./dangerous');
+const { isDangerous, fileDeletions, WRITE_HINTS } = require('./dangerous');
 const { creatorBlock } = require('./creator');
 
 const RULES_FILE = 'agent.permissions.json';
@@ -495,6 +495,14 @@ function analyzeCommand(command, cwd, depth = 0) {
 
 const VERB_OF = (tool) => (WRITE_TOOLS.has(tool) ? 'write' : 'read');
 
+/** Причина для опасного вызова; для удаления — какие именно части команды удаляют. */
+function dangerReason(tool, input) {
+  const deletes = tool === 'run_command' ? fileDeletions(input?.command) : [];
+  if (!deletes.length) return tr('Опасное действие: подтверждение нужно всегда');
+  const lines = deletes.map((d) => '  • ' + d).join('\n');
+  return tr('Удаление файлов: подтверждение нужно всегда, даже в yolo. Удаляет:') + '\n' + lines;
+}
+
 function ruleReason(hit) {
   const vars = { match: hit.rule.match, verb: hit.verb, file: RULES_FILE };
   return hit.policy === 'deny'
@@ -583,7 +591,7 @@ function checkAction(action, ctx) {
   if (outside && mode === 'yolo') {
     return ask(tr('Путь вне рабочей папки: {path}. В yolo выход наружу — только с подтверждения', { path: outside }), 'outside', { outside: true });
   }
-  if (isDangerous(tool, input, workdir)) return ask(tr('Опасное действие: подтверждение нужно всегда'), 'danger');
+  if (isDangerous(tool, input, workdir)) return ask(dangerReason(tool, input), 'danger');
   const asked = hits.find((h) => h.policy === 'ask');
   if (asked) return ask(ruleReason(asked), 'rules');
   if (opaque) return ask(tr('Команду не удалось разобрать (переменные, экранирование), а в проекте есть запреты на пути — нужно подтверждение'), 'opaque');

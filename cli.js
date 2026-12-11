@@ -110,7 +110,9 @@ async function main() {
         return /^y/i.test(ans.trim());
       }
       if (reason) console.log(`\n${reason}`);
-      ans = await ask(`\n${tr('Разрешить {name} {input}? [y/N] ', { name, input: JSON.stringify(input).slice(0, 200) })}`);
+      // Команду показываем целиком: удаление в хвосте длинной цепочки не должно прятаться за обрезкой.
+      const shown = name === 'run_command' ? JSON.stringify(input) : JSON.stringify(input).slice(0, 200);
+      ans = await ask(`\n${tr('Разрешить {name} {input}? [y/N] ', { name, input: shown })}`);
     } catch {
       return false; // вопрос отменён через Ctrl+C — считаем отказом
     }
