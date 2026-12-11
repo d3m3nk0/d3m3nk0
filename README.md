@@ -417,6 +417,16 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
 
 Даже в `yolo` и даже при правиле «Разрешать всегда» агент спрашивает перед:
 
+- **любым удалением файлов командой**, не только рекурсивным: `del a.txt`,
+  `rmdir archive`, `rm`, `erase`, `rd`, `Remove-Item` / `ri`, `unlink`,
+  `git rm`, `git clean`, `find -delete`, `robocopy /mir`, а также удалением из
+  кода в командной строке (`python -c "os.remove(…)"`, `shutil.rmtree`,
+  `node -e "fs.unlinkSync(…)"`, `[IO.File]::Delete(…)`). Каждая часть цепочки
+  (`&&`, `;`, `|`, `cmd /c`, `powershell -c`) проверяется отдельно, а карточка
+  перечисляет, какие именно части удаляют. Не считаются удалением `docker rm`,
+  `npm uninstall`, `git rm --cached` и слова внутри других команд
+  (`docker run --rm`, текст в кавычках). Скрипт, который удаляет сам
+  (`python clean.py`), не распознаётся;
 - рекурсивным удалением: `Remove-Item -Recurse`, `rm -rf`, `rd /s`, `del /s /q`,
   `format`;
 - скачиванием и запуском одной командой: `curl … | iex`, `iwr … | sh`,
@@ -580,8 +590,9 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
   программ, которые он запустил: `npm test`, `node script.js` или `python`
   прочитают и запишут что угодно с вашими правами.
 - **Git — тоже запущенный процесс.** `git checkout -- dist/`, `git stash pop`,
-  `git clean -fd`, `git restore` могут перезаписать или удалить файлы под
-  `write: deny`: пути в git-командах не разбираются (решает режим).
+  `git restore` могут перезаписать файлы под `write: deny`: пути в
+  git-командах не разбираются (решает режим). `git rm` и `git clean` удаляют
+  — они спрашивают всегда, как любое удаление.
 - **Hardlink** на запрещённый файл не распознаётся: это обычный файл с другим
   именем. Symlink и junction распознаются.
 - **Аргументы MCP не проверяются** — правило только по имени инструмента.
