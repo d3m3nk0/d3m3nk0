@@ -30,6 +30,9 @@
 - Документы разложены по ролям: открытые задачи — в одном `docs/BACKLOG.md`;
   `DEVELOPMENT.md` без устаревшего «состояния на 23.11»; разовые отчёты
   (`REVIEW`, `LIVE_CHECK`, `DEPENDENCIES`) — в `docs/archive/`.
+- `ARCHITECTURE.md` сверен с кодом: добавлены `summarizer.js`, `child-env.js`,
+  `folders.js`; `test:regression` проверяет, что каждый модуль `src/core/`
+  описан. В `AGENTS.md` — кто какой документ обновляет.
 
 ## 0.5.0 — 06.12.2026
 

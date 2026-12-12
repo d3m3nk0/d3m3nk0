@@ -801,6 +801,16 @@ async function main() {
     }
   });
 
+  /* ---------------------------- документация ---------------------------- */
+
+  await check('документация: каждый модуль src/core/ описан в docs/ARCHITECTURE.md', () => {
+    const doc = fs.readFileSync(path.join(ROOT, 'docs', 'ARCHITECTURE.md'), 'utf8');
+    const modules = fs.readdirSync(path.join(ROOT, 'src', 'core')).filter((f) => f.endsWith('.js'));
+    assert.ok(modules.length > 10, 'не нашлись модули src/core');
+    const missing = modules.filter((f) => !doc.includes('`src/core/' + f + '`'));
+    assert.deepStrictEqual(missing, [], 'новый модуль — добавьте строку в таблицу «Модули» docs/ARCHITECTURE.md');
+  });
+
   /* ------------------------------ перевод ------------------------------ */
 
   const I18N = require('../src/i18n/i18n');
