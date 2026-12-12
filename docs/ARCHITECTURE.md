@@ -4,13 +4,17 @@
 от окна до модели и обратно, где хранятся сессии и настройки. Схемы — в
 Mermaid, GitHub рисует их прямо на странице.
 
-Состояние кода — версия 0.4.0 (06.12.2026). Открытые PR
-могут менять детали; если код и документ расходятся, прав код.
+Сверено с кодом: `main` на `d64d6a5` (12.12.2026, версия 0.5.0 и новее).
+Сессия, которая меняет модули, обновляет документ и эту строку в том же PR
+(правило — `AGENTS.md`; `npm run test:regression` падает, если модуль из
+`src/core/` здесь не упомянут). Если код и документ расходятся, прав код.
 
 Смежные документы:
 
 - [`README.md`](../README.md) — что это, установка, запуск;
-- [`docs/DEVELOPMENT.md`](DEVELOPMENT.md) — порядок работы, план и бэклог;
+- [`docs/DEVELOPMENT.md`](DEVELOPMENT.md) — порядок работы;
+- [`docs/BACKLOG.md`](BACKLOG.md) — что делать дальше;
+- [`SECURITY_NOTES.md`](../SECURITY_NOTES.md) — риски и что осталось;
 - [`AGENTS.md`](../AGENTS.md) — правила для ИИ, который пишет код d3m3nk0;
 - [`.github/CONTRIBUTING.md`](../.github/CONTRIBUTING.md) — как предложить правку;
 - [`docs/CHANGELOG.md`](CHANGELOG.md) — что менялось.
@@ -63,6 +67,9 @@ flowchart TB
     AS["autostart.js<br/>запуск сервера модели"]
     AT["attachments.js<br/>вложения в чат"]
     CR["creator.js<br/>режим создателя"]
+    SU["summarizer.js<br/>кот-суммаризатор"]
+    CE["child-env.js<br/>окружение дочерних процессов"]
+    FO["folders.js<br/>папки-проекты"]
   end
 
   I18N["src/i18n<br/>tr / t, словарь ru-en-fr"]
@@ -80,7 +87,9 @@ flowchart TB
   A --> RS --> PR --> API
   A --> T --> FS
   A --> MC --> MCPS
-  A --> CX & PE & D & CR
+  A --> CX & PE & D & CR & SU
+  T & MC --> CE
+  M --> FO
   PF --> PR
   AS --> PF
   CORE -.-> I18N
@@ -89,7 +98,7 @@ flowchart TB
 
 | Модуль | Отвечает за | Главное API |
 |---|---|---|
-| `src/core/agent.js` | цикл «модель → инструменты → модель», системный промпт, правила проекта из рабочей папки, гейт подтверждений, сжатие истории, защита от метаний | `Agent`, `buildSystemPrompt()`, `needsApproval()`, `LoopGuard` |
+| `src/core/agent.js` | цикл «модель → инструменты → модель», системный промпт (с разделом «Чьи указания выполнять»: текст из файлов и инструментов — данные), правила проекта из рабочей папки, гейт подтверждений, сжатие истории, защита от метаний | `Agent`, `buildSystemPrompt()`, `needsApproval()`, `LoopGuard` |
 | `src/core/providers.js` | перевод канонической истории в запрос Anthropic или OpenAI-совместимого API, разбор SSE-стрима, единый `usage`, оценка токенов | `runTurn()`, `endpoint()`, `estimateTokens()` |
 | `src/core/resilience.js` | ожидание первого байта и тишины в стриме, повтор при 429/5xx и сбое сети, переход на запасную модель | `runWithRetry()` |
 | `src/core/console-encoding.js` | вывод команд → текст: UTF-8 или OEM-кодировка консоли Windows | `decodeOutput()` |
@@ -98,7 +107,7 @@ flowchart TB
 | `src/core/context.js` | что из истории реально уходит в модель: старые результаты инструментов обрезаются, старые картинки не отправляются | `prepareForRequest()` |
 | `src/core/permissions.js` | правила «Разрешать всегда» (инструмент целиком или программа для `run_command`) | `isAlwaysAllowed()`, `suggestRule()` |
 | `src/core/rules.js` | правила проекта `agent.permissions.json` и единая точка проверки каждого действия (жёсткие запреты → deny → вопросы → allow → режим) | `checkAction()`, `loadRules()`, `readDenied()` |
-| `src/core/dangerous.js` | вызовы, которые спрашивают подтверждение в любом режиме: рекурсивное удаление, скачать-и-запустить, запись в системные папки | `isDangerous()` |
+| `src/core/dangerous.js` | вызовы, которые спрашивают подтверждение в любом режиме, даже в `yolo`: любое удаление файлов командой (`del`, `rm`, `Remove-Item`, `git clean`…), скачать-и-запустить, запись в системные папки | `isDangerous()` |
 | `src/core/session.js` | журнал сессии, имя, закрепление, удаление | `Session` |
 | `src/core/session-name.js` | авто-имя сессии из первых слов, без модели | `sessionName()` |
 | `src/core/config.js` | чтение и запись `config.json`, значения по умолчанию, пути | `loadConfig()`, `saveConfig()`, `HOME` |
@@ -106,10 +115,13 @@ flowchart TB
 | `src/core/autostart.js` | запуск локального сервера модели по `startCommand` профиля, если сервер не отвечает | `ensureServer()` |
 | `src/core/attachments.js` | вставленные и перетащенные файлы копируются в подпапку `Вложения` рабочей папки | `saveBytes()`, `attachFile()` |
 | `src/core/creator.js` | режим создателя (см. раздел 8) | `creatorConfig()`, `creatorBlock()` |
+| `src/core/summarizer.js` | кот-суммаризатор: при заполнении бюджета выше порога (70 %) старая часть активной истории сжимается в резюме отдельным запросом; журнал не меняется, только запись `summary` | `shouldSummarize()`, `summarize()`, `applyToHistory()` |
+| `src/core/child-env.js` | окружение для `run_command` и MCP: только белый список системных переменных + `envPassthrough` из конфига, без имён-секретов | `childEnv()`, `isSecretName()` |
+| `src/core/folders.js` | папки-проекты в левой колонке окна (`config.folders`), сравнение путей без учёта регистра | `addFolder()`, `removeFolder()`, `sameDir()` |
 | `src/i18n/` | строки интерфейса и промпта на ru/en/fr; ключ словаря — русская строка | `tr()`, `t()`, `setLang()` |
 | `src/main/main.js` | окно Electron, сборка агента, IPC-обработчики, подтверждения, обрезка картинок через `nativeImage` | — |
 | `src/main/preload.js` | единственный мост окна к главному процессу (`window.d3`) | — |
-| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `markdown.js` (Markdown и KaTeX), `look.js` (тема, шрифты) | — |
+| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `markdown.js` (Markdown и KaTeX), `look.js` (тема, шрифты), `start.js` (стартовый экран: кот и звёздный фон) | — |
 | `cli.js` | тот же агент в терминале, подтверждения через readline | — |
 | `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
 
@@ -386,8 +398,8 @@ flowchart LR
 
 | Команда | Файл | Что проверяет |
 |---|---|---|
-| `npm test` | `test/smoke.js` | инструменты, границы папки, адаптеры провайдеров |
-| `npm run test:regression` | `test/regression.js` | цикл агента, стрим, отмена, контекст, сессии, профили, i18n и др. |
+| `npm test` | `test/smoke.js`, `security.js`, `unit.js`, `rules.js`, `env-allowlist.js`, `summarizer.js`, `error-handling.js`, `review-fixes.js`, `review-rest.js` | инструменты, границы папки, адаптеры провайдеров, опасные команды и правила доступа, окружение дочерних процессов, кот-суммаризатор, исправления из ревью |
+| `npm run test:regression` | `test/regression.js` | цикл агента, стрим, отмена, контекст, сессии, профили, i18n; заодно — что каждый модуль `src/core/` описан в этом документе |
 | `npm run test:mcp` | `test/mcp-smoke.js` | клиент MCP |
 | `npm run test:window` | `test/window-attachments.js` | настоящее окно Electron (нужен Electron и дисплей) |
 

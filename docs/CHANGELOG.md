@@ -27,6 +27,12 @@
 - README: раздел «Linux» — Node.js 22 на Ubuntu 24.04 / Mint 22, ручная
   установка Electron на старых процессорах (`Illegal instruction` в
   распаковщике), профиль для модели на другом компьютере в домашней сети.
+- Документы разложены по ролям: открытые задачи — в одном `docs/BACKLOG.md`;
+  `DEVELOPMENT.md` без устаревшего «состояния на 23.11»; разовые отчёты
+  (`REVIEW`, `LIVE_CHECK`, `DEPENDENCIES`) — в `docs/archive/`.
+- `ARCHITECTURE.md` сверен с кодом: добавлены `summarizer.js`, `child-env.js`,
+  `folders.js`; `test:regression` проверяет, что каждый модуль `src/core/`
+  описан. В `AGENTS.md` — кто какой документ обновляет.
 
 ## 0.5.0 — 06.12.2026
 
@@ -117,7 +123,7 @@
 
 ## 0.4.0 — 06.12.2026
 
-Первая версия после живой проверки по `docs/LIVE_CHECK.md` на Windows:
+Первая версия после живой проверки по `docs/archive/LIVE_CHECK.md` на Windows:
 61 из 63 пунктов; найденное в 2.3 исправлено ниже.
 
 ### Безопасность
@@ -163,12 +169,12 @@
   правило на `git` не покрывает рискованные подкоманды (push, reset, clean и
   др.) ([PR #36](https://github.com/d3m3nk0/d3m3nk0/pull/36), b81ae37).
 - Патч-обновления зависимостей в `package-lock.json`, `cross-spawn` 7.1.2:
-  `npm audit` — 0 уязвимостей; отчёт `docs/DEPENDENCIES.md`
+  `npm audit` — 0 уязвимостей; отчёт `docs/archive/DEPENDENCIES.md`
   ([PR #33](https://github.com/d3m3nk0/d3m3nk0/pull/33), bb82e98).
 
 ### Исправлено
 
-- Ревью кода: `docs/REVIEW.md` со списком проблем и исправление пяти ошибок с
+- Ревью кода: `docs/archive/REVIEW.md` со списком проблем и исправление пяти ошибок с
   тестами ([PR #3](https://github.com/d3m3nk0/d3m3nk0/pull/3), b133eee).
 - Остаток ревью: квадратичный разбор Markdown, вложения из подпапки `..data`,
   маршрут MCP-инструментов с `__` в имени сервера, `%…%` в пути автозапуска

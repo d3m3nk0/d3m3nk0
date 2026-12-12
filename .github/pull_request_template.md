@@ -26,4 +26,4 @@ npm run test:regression
 - [ ] новые строки интерфейса — через `tr()` и в словаре
 - [ ] в изменениях нет ключей API, токенов и личных путей
 - [ ] новых файлов в корне репозитория нет
-- [ ] документация обновлена (README, `docs/ARCHITECTURE.md`, `docs/CHANGELOG.md`)
+- [ ] документация обновлена по таблице п. 9 `AGENTS.md` (ARCHITECTURE, CHANGELOG, BACKLOG, SECURITY_NOTES)
