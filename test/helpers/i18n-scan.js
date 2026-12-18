@@ -24,9 +24,13 @@ const FILES = [
   'cli.js',
   'src/main/main.js',
   'src/renderer/app.js',
+  'src/renderer/attach-view.js',
+  'src/renderer/learn.js',
   'src/renderer/look.js',
   'src/renderer/markdown.js',
+  'src/renderer/search.js',
   'src/renderer/voice.js',
+  'src/renderer/work-fold.js',
   'src/core/voice.js',
   'src/core/tts.js',
   'src/core/azure-tts.js',
@@ -37,6 +41,8 @@ const FILES = [
   'src/core/attachments.js',
   'src/core/mcp.js',
   'src/core/session.js',
+  'src/core/memory.js',
+  'src/core/skills.js',
   'src/core/tools.js',
   'src/core/autostart.js',
   'src/core/creator.js',
@@ -56,6 +62,10 @@ const IGNORE = {
   'src/core/attachments.js': [/^Вложения$/, /^вложение$/],
   // Описания инструментов и параметров — для модели (JSON-схемы), не для человека.
   'src/core/tools.js': ['description'],
+  // Буквы для поиска без учёта «ё».
+  'src/renderer/search.js': [/^[её]$/],
+  'src/core/memory.js': ['description'],
+  'src/core/skills.js': ['description'],
   // Слово «код» в списке языков подсветки: метка блока без языка.
   // Обратные кавычки Markdown (```) в коде парсера сбивают простой разбор литералов.
   'src/renderer/markdown.js': [/^~\]/, /buildInline/],

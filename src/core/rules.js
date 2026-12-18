@@ -44,6 +44,9 @@ const SECTIONS = { paths: ['read', 'write'], commands: ['run'], tools: ['call'] 
 const RANK = { deny: 3, ask: 2, none: 1, allow: 0 };
 
 const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_search', 'view_image', 'read_pdf']);
+// Память и скиллы остаются на все будущие чаты: указание из прочитанного файла
+// не должно попасть туда молча, поэтому спрашивают и в allow-edits.
+const LASTING_TOOLS = new Set(['memory', 'skill_save']);
 const WRITE_TOOLS = new Set(['write_file', 'edit_file']);
 const PATH_TOOLS = new Set([...READ_ONLY_TOOLS, ...WRITE_TOOLS]);
 
@@ -543,8 +546,8 @@ function ruleReason(hit) {
 function modeAsks(mode, toolName, input, alwaysAllow) {
   if (mode === 'yolo') return false;
   if (isAlwaysAllowed(toolName, input, alwaysAllow)) return false;
-  if (mode === 'allow-edits') return toolName === 'run_command' || toolName.startsWith('mcp__');
-  return !READ_ONLY_TOOLS.has(toolName);
+  if (mode === 'allow-edits') return toolName === 'run_command' || toolName.startsWith('mcp__') || LASTING_TOOLS.has(toolName);
+  return !READ_ONLY_TOOLS.has(toolName) && toolName !== 'skill_read';
 }
 
 /**

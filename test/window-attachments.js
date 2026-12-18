@@ -17,9 +17,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const zlib = require('node:zlib');
 const assert = require('node:assert');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'd3m3nk0-window-'));
@@ -31,96 +30,7 @@ const CHECK_TIMEOUT_MS = 90000; // дольше — что-то зависло, 
 
 /* ------------------------------- вспомогательное ------------------------------ */
 
-/**
- * Настоящий PNG без зависимостей: сигнатура, IHDR, IDAT (zlib), IEND.
- * Нужен именно корректный файл — nativeImage иначе не построит превью.
- */
-function pngBytes(width, height, rgb) {
-  // rgb — [r, g, b] на всю картинку или функция (x, y) => [r, g, b].
-  const colorAt = typeof rgb === 'function' ? rgb : () => rgb;
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (buf) => {
-    let c = 0xffffffff;
-    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-    const sum = Buffer.alloc(4);
-    sum.writeUInt32BE(crc(body));
-    return Buffer.concat([len, body, sum]);
-  };
-
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // бит на канал
-  ihdr[9] = 2; // truecolor RGB
-  const raw = Buffer.alloc((width * 3 + 1) * height); // фильтр 0 в начале каждой строки
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * (width * 3 + 1) + 1 + x * 3;
-      const [r, g, b] = colorAt(x, y);
-      raw[i] = r;
-      raw[i + 1] = g;
-      raw[i + 2] = b;
-    }
-  }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', zlib.deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Подключение к вкладке по WebSocket + обещания на ответы CDP. */
-function connect(wsUrl) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    const waiting = new Map();
-    const events = [];
-    let nextId = 1;
-    ws.onmessage = (m) => {
-      const msg = JSON.parse(m.data);
-      if (msg.id && waiting.has(msg.id)) {
-        const { resolve: res, reject: rej } = waiting.get(msg.id);
-        waiting.delete(msg.id);
-        if (msg.error) rej(new Error(JSON.stringify(msg.error)));
-        else res(msg.result);
-      } else if (msg.method) {
-        events.push(msg);
-      }
-    };
-    ws.onerror = (e) => reject(new Error(String(e.message || e)));
-    ws.onopen = () =>
-      resolve({
-        events,
-        send(method, params = {}) {
-          const id = nextId++;
-          return new Promise((res, rej) => {
-            waiting.set(id, { resolve: res, reject: rej });
-            ws.send(JSON.stringify({ id, method, params }));
-          });
-        },
-        close: () => ws.close(),
-      });
-  });
-}
-
-function killApp(child) {
-  if (!child || child.exitCode != null) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill('SIGKILL');
-}
+const { pngBytes, sleep, connect, killApp, AWAKE } = require('./helpers/window');
 
 async function main() {
   // В Node require('electron') — это путь к исполняемому файлу, а не API.
@@ -172,7 +82,7 @@ async function main() {
   delete env.D3M3NK0_SMOKE;
   delete env.D3M3NK0_SHOT_PROMPT;
 
-  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream'], {
+  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...AWAKE], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -305,27 +215,45 @@ async function main() {
     });
 
     // 3. Отправка: модель недоступна, но пузырь пользователя и ошибка уже видны.
-    await check('отправка: в сообщении оба вложения с подсказками, чипы убраны', async () => {
+    await check('отправка: вместо служебного списка — миниатюра и карточка PDF, клик открывает картинку крупно', async () => {
       await evaluate(`document.getElementById('input').value = 'Проверка вложений'; document.getElementById('send').click();`);
       await sleep(2500);
       const res = await evaluate(`(() => {
         const bubble = document.querySelector('.msg.user');
         return {
-          text: bubble ? bubble.textContent : '',
+          text: bubble ? bubble.querySelector('.msg-text').textContent : '',
+          all: bubble ? bubble.textContent : '',
+          thumb: !!bubble?.querySelector('.att-image img[src^="data:image/"]'),
+          pdf: bubble?.querySelector('.att-pdf')?.textContent || '',
           chips: document.querySelectorAll('#attachments .chip').length,
         };
       })()`);
       assert.ok(/Проверка вложений/.test(res.text), 'текста пользователя нет в пузыре');
-      assert.ok(/Вложения:/.test(res.text), 'нет списка вложений');
-      assert.ok(/view_image/.test(res.text), 'нет подсказки про view_image');
-      assert.ok(/read_pdf/.test(res.text), 'нет подсказки про read_pdf');
+      assert.strictEqual(res.text, 'Проверка вложений', 'в тексте сообщения лишнее');
+      assert.ok(!/view_image|read_pdf/.test(res.all), 'служебные подсказки видны пользователю');
+      assert.ok(res.thumb, 'нет миниатюры картинки');
+      assert.strictEqual(res.pdf, 'PDFсхема задачи.pdf');
       assert.strictEqual(res.chips, 0, 'чипы остались после отправки');
+      const big = await evaluate(`(async () => {
+        document.querySelector('.msg.user .att-image').click();
+        const box = document.getElementById('lightbox');
+        for (let i = 0; i < 40 && !box.open; i++) await new Promise((r) => setTimeout(r, 50));
+        const out = { open: box.open, src: document.getElementById('lightbox-img').src.slice(0, 11) };
+        document.getElementById('lightbox-close').click();
+        return { ...out, closed: !box.open };
+      })()`);
+      assert.deepStrictEqual(big, { open: true, src: 'data:image/', closed: true });
+      // Модель получила прежний текст: пути и чем открыть.
+      const sent = await evaluate(`window.d3.history().then((h) => h[0].blocks[0].text)`);
+      assert.ok(/Вложения:/.test(sent) && /view_image/.test(sent) && /read_pdf/.test(sent), sent);
+      const bad = await evaluate(`Promise.all(['../home/config.json', ${JSON.stringify(PDF)}].map((p) => window.d3.viewAttachment(p))).then((r) => r.map((x) => x.ok))`);
+      assert.deepStrictEqual(bad, [false, false], 'окно получило файл вне рабочей папки');
     });
 
     await check('ошибка модели показана, окно вернулось в рабочее состояние', async () => {
       const res = await evaluate(`(() => ({
         err: [...document.querySelectorAll('.msg.error')].map((e) => e.textContent).join(' | '),
-        busy: document.getElementById('send').disabled,
+        busy: document.body.classList.contains('busy'),
       }))()`);
       assert.ok(/Сеть недоступна|не ответила|Ошибка/i.test(res.err), `нет сообщения об ошибке: ${res.err}`);
       assert.strictEqual(res.busy, false, 'окно осталось занятым');
@@ -526,7 +454,7 @@ async function main() {
           await evaluate(`document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click();`);
           for (let i = 0; i < 40; i++) {
             await sleep(250);
-            const st = await evaluate(`({ n: document.querySelectorAll('#transcript .tool').length, busy: document.getElementById('send').disabled })`);
+            const st = await evaluate(`({ n: document.querySelectorAll('#transcript .tool').length, busy: document.body.classList.contains('busy') })`);
             if (st.n > before && !st.busy) break;
           }
         };
@@ -677,7 +605,7 @@ async function main() {
         let meta = '';
         for (let i = 0; i < 40 && !meta; i++) {
           await sleep(250);
-          meta = await evaluate(`(() => { const m = [...document.querySelectorAll('#transcript .msg-meta')].pop(); return m && !document.getElementById('send').disabled ? m.textContent : ''; })()`);
+          meta = await evaluate(`(() => { const m = [...document.querySelectorAll('#transcript .msg-meta')].pop(); return m && !document.body.classList.contains('busy') ? m.textContent : ''; })()`);
         }
         assert.strictEqual(local.requests.length, 1, `запросов к профилю: ${local.requests.length}`);
         assert.deepStrictEqual([local.requests[0].model, local.requests[0].authorization], ['local-model', null], 'ушёл заголовок ключа или не та модель');
@@ -756,7 +684,7 @@ async function main() {
             fs.writeFileSync(path.join(process.env.D3M3NK0_SHOT_DIR, `card-${command.split(' ')[1].replace(/\W/g, '')}.png`), Buffer.from(shot.data, 'base64'));
           }
           await evaluate("document.querySelector('.perm button').click()"); // первая — «Отклонить»
-          for (let i = 0; i < 40 && (await evaluate("document.getElementById('send').disabled || !!document.querySelector('.perm')")); i++) await sleep(150);
+          for (let i = 0; i < 40 && (await evaluate("document.body.classList.contains('busy') || !!document.querySelector('.perm')")); i++) await sleep(150);
         }
         assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'цел', 'отклонённая команда выполнилась');
       } finally {

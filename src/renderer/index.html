@@ -30,7 +30,9 @@
         <button id="new-session" class="ghost">+ Новая сессия</button>
         <button id="new-folder" class="ghost" title="Новая папка: выбрать папку проекта, в ней начнётся новый чат" aria-label="Новая папка">+</button>
       </div>
+      <input id="chat-search" class="chat-search" type="search" placeholder="Поиск по чатам" title="Поиск по всем чатам (Ctrl+Shift+F)" aria-label="Поиск по чатам" spellcheck="false" />
       <div id="sessions" class="sessions"></div>
+      <div id="chat-results" class="sessions" hidden></div>
       <div class="sidebar-foot">
         <div id="profile-menu" class="popover" role="menu" hidden>
           <div id="pm-head" class="pop-head"></div>
@@ -57,6 +59,10 @@
           <button id="model-badge" class="badge badge-btn" title="Сменить модель">—</button>
           <span id="workdir-badge" class="badge path" title="Рабочая папка">—</span>
           <span id="mcp-badge" class="badge">MCP: 0</span>
+          <span class="mode-wrap">
+            <button id="mode-badge" class="badge badge-btn" title="Режим доступа" aria-haspopup="menu" aria-expanded="false">ask</button>
+            <div id="mode-menu" class="popover" role="menu" hidden></div>
+          </span>
         </div>
         <button id="creator-toggle" class="badge creator-toggle" role="switch" aria-checked="false"
                 title="Режим создателя: агент правит копию d3m3nk0. Клик — включить или выключить">
@@ -69,16 +75,25 @@
         </select>
       </header>
 
+      <div id="find-bar" class="find-bar" role="search" hidden>
+        <input id="find-input" type="text" placeholder="Найти в чате" aria-label="Найти в чате" spellcheck="false" />
+        <span id="find-count" class="find-count" role="status"></span>
+        <button type="button" id="find-prev" class="icon-btn" title="Выше (Enter)" aria-label="Выше (Enter)">↑</button>
+        <button type="button" id="find-next" class="icon-btn" title="Ниже (Shift+Enter)" aria-label="Ниже (Shift+Enter)">↓</button>
+        <button type="button" id="find-close" class="icon-btn" title="Закрыть" aria-label="Закрыть">✕</button>
+      </div>
+
       <section id="transcript" aria-live="polite"></section>
 
       <section id="permission-area"></section>
 
       <footer>
+        <div id="queue" class="queue" role="status" hidden></div>
         <div id="attachments" class="attachments" hidden></div>
         <textarea id="input" rows="3" placeholder="Опиши задачу… Enter — отправить, Shift+Enter — новая строка"></textarea>
         <div class="composer-actions">
           <span id="hint" class="hint"></span>
-          <span id="ctx-status" class="ctx-status" hidden><span class="ctx-meter"><span id="ctx-fill" class="ctx-fill"></span></span><span id="ctx-text"></span></span>
+          <span class="ctx-wrap"><button id="ctx-status" type="button" class="ctx-status" aria-haspopup="dialog" aria-expanded="false" hidden><span class="ctx-meter"><span id="ctx-fill" class="ctx-fill"></span></span><span id="ctx-text"></span></button><div id="ctx-menu" class="popover ctx-menu" role="dialog" aria-label="Что занимает контекст" hidden></div></span>
           <button id="mic" type="button" class="mic" title="Голосовой ввод (Ctrl+M)" aria-label="Голосовой ввод (Ctrl+M)" aria-pressed="false"></button>
           <button id="stop" class="danger" hidden>Стоп</button>
           <button id="send">Отправить</button>
@@ -101,6 +116,7 @@
             <button type="button" data-tab="creator">Режим создателя</button>
             <button type="button" data-tab="appearance">Внешний вид</button>
             <button type="button" data-tab="voice">Голос</button>
+            <button type="button" data-tab="learn">Память и скиллы</button>
             <div class="sv2-sep"></div>
             <button type="button" data-tab="plugins">Плагины</button>
           </nav>
@@ -108,6 +124,18 @@
           <div class="sv2-pane settings-form">
             <section data-pane="profile">
               <h3>Профиль</h3>
+              <div class="avatar-row">
+                <span id="s-avatar" class="avatar avatar-big" aria-hidden="true">?</span>
+                <div>
+                  <div class="lr-title">Фото профиля</div>
+                  <div class="pane-note">Видно только в этом окне, внизу слева. Хранится на этом компьютере.</div>
+                  <div class="avatar-actions">
+                    <button type="button" id="avatar-pick">Выбрать фото</button>
+                    <button type="button" id="avatar-clear" class="ghost" hidden>Убрать фото</button>
+                  </div>
+                  <div id="avatar-error" class="field-error" role="status" hidden></div>
+                </div>
+              </div>
               <label>Ваше имя (для меню внизу слева)
                 <input id="s-name" placeholder="по умолчанию — имя пользователя Windows" />
               </label>
@@ -332,6 +360,37 @@
               </div>
             </section>
 
+            <section data-pane="learn" hidden>
+              <h3>Память</h3>
+              <p class="pane-note">Агент помнит это в каждом новом чате и дописывает сам, спросив разрешение. Файлы лежат только на этом компьютере, но их текст уходит модели вместе с запросом: в облачной модели его увидит провайдер.</p>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><div class="lr-title">Память и скиллы включены</div><div class="pane-note">Выключено — агент их не видит и не пишет, файлы остаются.</div></div>
+                  <input id="learn-on" type="checkbox" class="switch" role="switch" aria-label="Память и скиллы включены" />
+                </div>
+              </div>
+              <label><span class="learn-head"><span>О вас (USER.md)</span><span id="learn-user-n"></span></span>
+                <textarea id="learn-user" rows="6" spellcheck="false"></textarea>
+              </label>
+              <label><span class="learn-head"><span>Заметки агента (MEMORY.md)</span><span id="learn-notes-n"></span></span>
+                <textarea id="learn-notes" rows="6" spellcheck="false"></textarea>
+              </label>
+              <p class="pane-note">Записи разделяет строка со знаком §.</p>
+              <div id="learn-state" class="pane-note" role="status"></div>
+              <div class="dialog-actions">
+                <button type="button" id="learn-folder" class="ghost">Открыть папку</button>
+                <button type="button" id="learn-hermes" class="ghost">Добавить память из Hermes</button>
+                <button type="button" id="learn-save">Сохранить память</button>
+              </div>
+
+              <h3 class="look-sub">Скиллы</h3>
+              <p class="pane-note">Инструкции, которые агент пишет себе после сложных задач. Он открывает нужную, когда задача похожа. Можно попросить: «сохрани это как скилл».</p>
+              <div id="skill-list" class="plugin-list"></div>
+              <div class="dialog-actions">
+                <button type="button" id="skill-folder" class="ghost">Открыть папку скиллов</button>
+              </div>
+            </section>
+
             <section data-pane="plugins" hidden>
               <h3>Плагины</h3>
               <p class="pane-note">Плагины — это MCP-серверы: они дают агенту новые инструменты. Выключенный плагин не запускается и не тратит токены.</p>
@@ -393,6 +452,15 @@
       </form>
     </dialog>
 
+    <dialog id="lightbox" class="lightbox" aria-label="Картинка">
+      <img id="lightbox-img" alt="" />
+      <div class="lightbox-bar">
+        <span id="lightbox-name"></span>
+        <button type="button" id="lightbox-reveal" class="ghost">Показать в папке</button>
+        <button type="button" id="lightbox-close" class="ghost" aria-label="Закрыть">✕</button>
+      </div>
+    </dialog>
+
     <dialog id="info-dialog">
       <form method="dialog" class="settings-form">
         <h2 id="info-title"></h2>
@@ -407,6 +475,10 @@
     <script src="markdown.js"></script>
     <script src="start.js"></script>
     <script src="voice.js"></script>
+    <script src="attach-view.js"></script>
+    <script src="work-fold.js"></script>
     <script src="app.js"></script>
+    <script src="search.js"></script>
+    <script src="learn.js"></script>
   </body>
 </html>

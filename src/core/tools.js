@@ -17,6 +17,8 @@ const { spawn, spawnSync } = require('node:child_process');
 const { Worker } = require('node:worker_threads');
 const { childEnv } = require('./child-env');
 const { decodeOutput } = require('./console-encoding');
+const { tool: memoryTool } = require('./memory');
+const { tools: skillTools } = require('./skills');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache', '.d3m3nk0']);
@@ -787,6 +789,9 @@ const tools = [
       };
     },
   },
+  // Память и скиллы: живут в папке настроек, а не в рабочей.
+  memoryTool,
+  ...skillTools,
 ];
 
 const byName = new Map(tools.map((t) => [t.name, t]));

@@ -115,7 +115,11 @@ const promptAfter = (re) => `${re}[\\s\\S]*${PROMPT}`;
 
 /* ---------------------------------- тесты ---------------------------------- */
 
-async function main() {
+/**
+ * Сценарии CLI: у каждого свой процесс и своя папка, сервер модели — отдельный
+ * от main(). Поэтому идут одновременно с остальными проверками.
+ */
+async function cliScenarios() {
   const llm = await startFakeLlm({ chunkDelayMs: 300, slowChunks: 60, slowDelayMs: 300, cutAfter: 3 });
 
   /* 1. Стриминг ------------------------------------------------------------ */
@@ -135,22 +139,6 @@ async function main() {
     });
     await check('стриминг: в журнал попадает ответ целиком, а не кусками', () => {
       assert.deepStrictEqual(assistantTexts(journal(home)), [STREAM_CHUNKS.join('')]);
-    });
-  }
-
-  for (const mode of ['nostream', 'json']) {
-    const config = { ...loadConfig(), provider: 'openai', baseUrl: llm.url(mode), apiKey: 'test', workdir: TMP_ROOT, mcpServers: {} };
-    const session = new Session();
-    const deltas = [];
-    const agent = new Agent({ config, session, mcp: null, emit: (ev) => ev.type === 'assistant_text' && deltas.push(ev.text) });
-    const before = llm.requests.length;
-    await agent.send('ответь');
-    const reqs = llm.requests.slice(before);
-    const what = mode === 'nostream' ? 'провайдер отверг stream (400)' : 'вместо SSE пришёл JSON';
-    await check(`запасной режим: ${what} — ответ собран целиком`, () => {
-      assert.deepStrictEqual(assistantTexts(Session.load(session.id).messages), [WHOLE_TEXT]);
-      assert.strictEqual(deltas.join(''), WHOLE_TEXT);
-      if (mode === 'nostream') assert.deepStrictEqual(reqs.map((q) => q.stream), [true, false], 'ожидался повтор без stream');
     });
   }
 
@@ -251,6 +239,28 @@ async function main() {
       assert.doesNotMatch(r.out, /Сеть недоступна/, 'отмена показана как сетевой сбой');
       assert.deepStrictEqual(assistantTexts(journal(home)), [STREAM_CHUNKS.join('')]);
       assert.strictEqual(r.exit, 0);
+    });
+  }
+
+  await llm.close();
+}
+
+async function main() {
+  const llm = await startFakeLlm({ chunkDelayMs: 300, slowChunks: 60, slowDelayMs: 300, cutAfter: 3 });
+
+  for (const mode of ['nostream', 'json']) {
+    const config = { ...loadConfig(), provider: 'openai', baseUrl: llm.url(mode), apiKey: 'test', workdir: TMP_ROOT, mcpServers: {} };
+    const session = new Session();
+    const deltas = [];
+    const agent = new Agent({ config, session, mcp: null, emit: (ev) => ev.type === 'assistant_text' && deltas.push(ev.text) });
+    const before = llm.requests.length;
+    await agent.send('ответь');
+    const reqs = llm.requests.slice(before);
+    const what = mode === 'nostream' ? 'провайдер отверг stream (400)' : 'вместо SSE пришёл JSON';
+    await check(`запасной режим: ${what} — ответ собран целиком`, () => {
+      assert.deepStrictEqual(assistantTexts(Session.load(session.id).messages), [WHOLE_TEXT]);
+      assert.strictEqual(deltas.join(''), WHOLE_TEXT);
+      if (mode === 'nostream') assert.deepStrictEqual(reqs.map((q) => q.stream), [true, false], 'ожидался повтор без stream');
     });
   }
 
@@ -809,6 +819,63 @@ async function main() {
     assert.ok(modules.length > 10, 'не нашлись модули src/core');
     const missing = modules.filter((f) => !doc.includes('`src/core/' + f + '`'));
     assert.deepStrictEqual(missing, [], 'новый модуль — добавьте строку в таблицу «Модули» docs/ARCHITECTURE.md');
+  });
+
+  await check('поиск по чатам: регистр и «ё», только слова людей и модели, битые строки не мешают', async () => {
+    const { searchSessions } = require('../src/core/session-search');
+    const dir = fs.mkdtempSync(path.join(TMP_ROOT, 'search-'));
+    const rec = (role, b) => JSON.stringify({ ts: 1, entry: { kind: 'message', message: { role, blocks: [b] } } });
+    fs.writeFileSync(path.join(dir, 'a.jsonl'), [rec('user', { type: 'text', text: 'Расчёт "балки"\nна изгиб' }), 'битая {', rec('assistant', { type: 'text', text: 'РАСЧЕТ готов' })].join('\n'));
+    fs.writeFileSync(path.join(dir, 'b.jsonl'), rec('user', { type: 'tool_result', content: 'расчет из файла' }));
+    const r = await searchSessions('расчет', { dir });
+    assert.deepStrictEqual(r, [{ id: 'a', count: 2, snippet: { before: '', match: 'Расчёт', after: ' "балки" на изгиб' } }]);
+    assert.strictEqual((await searchSessions('"балки"\nна', { dir })).length, 1, 'кавычки и перенос строки');
+    assert.deepStrictEqual(await searchSessions('р', { dir }), []);
+    assert.deepStrictEqual(await searchSessions('расчет', { dir: path.join(dir, 'нет') }), []);
+  });
+
+  /* ------------------------ вложения в чате ------------------------ */
+
+  await check('вложения: текст для модели разбирается обратно на любом языке, чужой текст — нет', async () => {
+    const V = require('../src/renderer/attach-view');
+    const A = require('../src/core/attachments');
+    const L = require('../src/i18n/i18n');
+    assert.deepStrictEqual(V.NOTES, A.NOTE, 'подсказки в окне и в ядре разошлись');
+    const list = [
+      { rel: 'Вложения\\20261218-101112-скрин (2).png', kind: 'image' },
+      { rel: 'docs/a.pdf', kind: 'pdf' },
+      { rel: 'b.txt', kind: 'file' },
+    ];
+    const before = L.getLang();
+    try {
+      for (const lang of L.LANGS) {
+        L.setLang(lang);
+        const out = V.parseAttachments('Посмотри\n\nсюда' + A.attachmentNote(list));
+        assert.strictEqual(out.text, 'Посмотри\n\nсюда');
+        assert.deepStrictEqual(out.items.map(({ rel, kind }) => ({ rel, kind })), list, lang);
+        assert.strictEqual(out.items[0].name, 'скрин (2).png');
+      }
+    } finally {
+      L.setLang(before);
+    }
+    for (const t of ['просто', 'Список\n\nВложения:\n- молоко', 'x' + A.attachmentNote(list) + '\nещё строка']) {
+      assert.deepStrictEqual(V.parseAttachments(t), { text: t, items: [] });
+    }
+  });
+
+  await check('вложения: окно не получает файл вне рабочей папки — ни по «..», ни через junction', async () => {
+    const { findInside } = require('../src/core/attachments');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'd3-att-'));
+    const work = path.join(base, 'work');
+    fs.mkdirSync(work);
+    fs.mkdirSync(path.join(base, 'out'));
+    fs.writeFileSync(path.join(base, 'out', 'a.png'), 'x');
+    fs.writeFileSync(path.join(work, 'a.png'), 'x');
+    fs.symlinkSync(path.join(base, 'out'), path.join(work, 'link'), 'junction');
+    assert.strictEqual(path.basename(await findInside(work, 'a.png')), 'a.png');
+    for (const p of ['../out/a.png', path.join(base, 'out', 'a.png'), 'link/a.png', '', 'нет.png']) {
+      await assert.rejects(findInside(work, p), undefined, p);
+    }
   });
 
   /* ------------------------------ перевод ------------------------------ */
@@ -2068,7 +2135,7 @@ function fileMessages(file) {
         .map((e) => e.message);
 }
 
-main()
+Promise.all([main(), cliScenarios()])
   .catch((e) => {
     console.error(e);
     failed = true;

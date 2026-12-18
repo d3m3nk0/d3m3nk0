@@ -11,7 +11,7 @@ const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeIma
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { loadConfig, saveConfig } = require('../core/config');
+const { HOME, loadConfig, saveConfig } = require('../core/config');
 const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
@@ -19,6 +19,9 @@ const profiles = require('../core/profiles');
 const autostart = require('../core/autostart');
 const creator = require('../core/creator');
 const { Session } = require('../core/session');
+const { searchSessions } = require('../core/session-search');
+const memory = require('../core/memory');
+const skills = require('../core/skills');
 const folders = require('../core/folders');
 const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
@@ -237,7 +240,7 @@ app.whenReady().then(async () => {
           );
           for (let i = 0; i < 240; i++) {
             await new Promise((r) => setTimeout(r, 500));
-            const busy = await win.webContents.executeJavaScript("document.getElementById('send').disabled");
+            const busy = await win.webContents.executeJavaScript("document.body.classList.contains('busy')");
             if (!busy) break;
           }
         } catch (e) {
@@ -369,6 +372,15 @@ ipcMain.handle('config:set', async (_e, patch) => {
   return { ok: true, workdir: cur.workdir, model: cur.model, provider: cur.provider };
 });
 
+// Режим доступа из шапки: сразу, без пересборки агента и переподключения MCP.
+ipcMain.handle('mode:set', (_e, mode) => {
+  if (!['ask', 'allow-edits', 'yolo'].includes(mode)) return { ok: false, error: tr('Неизвестный режим доступа') };
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — смените режим после ответа') };
+  config = saveConfig({ permissionMode: mode });
+  agent?.updateConfig(live());
+  return { ok: true };
+});
+
 /* ----------------------------- режим создателя ----------------------------- */
 
 const creatorRepoOrError = () => {
@@ -461,6 +473,13 @@ ipcMain.handle('profiles:activate', async (_e, id) => {
 
 ipcMain.handle('session:list', () => Session.list().map((s) => ({ ...s, current: s.id === session.id })));
 
+// Поиск по всем чатам: найденное — с именем и папкой, свежие сверху.
+ipcMain.handle('session:search', async (_e, query) => {
+  const found = new Map((await searchSessions(query)).map((h) => [h.id, h]));
+  if (!found.size) return [];
+  return Session.list().filter((s) => found.has(s.id)).sort((a, b) => b.mtime - a.mtime).slice(0, 50).map((s) => ({ ...s, ...found.get(s.id) }));
+});
+
 // Быстрые модели NVIDIA — общий список в core/resilience.js (они же запасные).
 
 function quickModels(cfg) {
@@ -526,9 +545,48 @@ function providerLabel(cfg) {
   return hit ? known[hit] : host;
 }
 
+// Фото профиля: квадрат 256×256 в папке настроек. В окно уходит data URL.
+const AVATAR = path.join(HOME, 'avatar.png');
+const AVATAR_SIDE = 256;
+
+function avatarData() {
+  try {
+    return `data:image/png;base64,${fs.readFileSync(AVATAR).toString('base64')}`;
+  } catch {
+    return null; // фото не выбрано — в окне первая буква имени
+  }
+}
+
+ipcMain.handle('avatar:pick', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: tr('Фото профиля'),
+    properties: ['openFile'],
+    filters: [{ name: tr('Картинки'), extensions: ['png', 'jpg', 'jpeg'] }],
+  });
+  if (res.canceled || !res.filePaths[0]) return { ok: false };
+  const img = nativeImage.createFromPath(res.filePaths[0]);
+  if (img.isEmpty()) return { ok: false, error: tr('Не удалось прочитать картинку. Подойдёт PNG или JPEG') };
+  // Середина по короткой стороне: лицо обычно в центре.
+  const { width, height } = img.getSize();
+  const side = Math.min(width, height);
+  const rect = { x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side };
+  try {
+    fs.writeFileSync(AVATAR, img.crop(rect).resize({ width: AVATAR_SIDE, height: AVATAR_SIDE, quality: 'best' }).toPNG());
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+  return { ok: true };
+});
+
+ipcMain.handle('avatar:clear', () => {
+  fs.rmSync(AVATAR, { force: true });
+  return { ok: true };
+});
+
 // Меню профиля внизу слева: имя, через кого подключена модель, есть ли ключ.
 ipcMain.handle('app:info', () => ({
   name: (config.displayName || '').trim() || os.userInfo().username,
+  avatar: avatarData(),
   provider: live().activeProfileName || providerLabel(live()),
   // Профиль без ключа (локальная модель) — нормально, предупреждение «нет ключа» не нужно.
   hasKey: !!live().apiKey || !!live().activeProfileName,
@@ -543,6 +601,9 @@ ipcMain.handle('usage:get', () => ({
   sessionId: session.id,
   messages: agent ? agent.history.length : 0,
   contextTokens: agent ? agent.requestTokens() : 0,
+  contextParts: agent ? agent.contextParts() : [],
+  reserve: agent ? agent.requestLimits().reserve : 0, // место под ответ
+  threshold: live().summarizeThreshold || 70,
   // Бюджет активного профиля (у локальной модели окно меньше), как в agent.js.
   budget: live().contextBudget || 120000,
   // Фоновые запросы (кот-суммаризатор) — отдельно, по маршруту free/paid.
@@ -583,14 +644,51 @@ ipcMain.handle('attach:file', async (_e, src) => {
   }
 });
 
+// Картинка из сообщения: миниатюра (big: false) или крупно. Путь приходит из
+// окна, поэтому только картинка и только внутри рабочей папки (findInside).
+const VIEW_SIDE = { small: 360, big: 2400 };
+const VIEW_RAW_MAX = 12 * 1048576; // gif и webp nativeImage не читает: отдаём как есть
+ipcMain.handle('attach:view', async (_e, { rel, big } = {}) => {
+  try {
+    const file = await attachments.findInside(config.workdir, rel);
+    if (attachments.kindOf(file) !== 'image') throw new Error(tr('Не картинка'));
+    const { size } = await fs.promises.stat(file);
+    const side = big ? VIEW_SIDE.big : VIEW_SIDE.small;
+    const img = size <= 40 * 1048576 ? nativeImage.createFromPath(file) : nativeImage.createEmpty();
+    if (!img.isEmpty()) {
+      const { width, height } = img.getSize();
+      const k = Math.min(1, side / Math.max(width, height));
+      return { ok: true, data: (k < 1 ? img.resize({ width: Math.max(1, Math.round(width * k)), quality: 'good' }) : img).toDataURL() };
+    }
+    const type = { '.gif': 'image/gif', '.webp': 'image/webp' }[path.extname(file).toLowerCase()];
+    if (!type || size > VIEW_RAW_MAX) throw new Error(tr('Не картинка'));
+    return { ok: true, data: `data:${type};base64,${(await fs.promises.readFile(file)).toString('base64')}` };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Файл из сообщения — показать в проводнике. Не открываем: вложением может быть программа.
+ipcMain.handle('attach:reveal', async (_e, rel) => {
+  try {
+    shell.showItemInFolder(await attachments.findInside(config.workdir, rel));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
 // Открыть в проводнике только известные места: окно не передаёт сюда путь.
 ipcMain.handle('shell:openPlace', async (_e, place) => {
   const places = {
     workdir: config.workdir,
     help: path.join(__dirname, '..', '..', 'README.md'),
+    memory: memory.DIR,
+    skills: skills.DIR,
   };
   const target = places[place];
   if (!target) return { ok: false };
+  if (place === 'memory' || place === 'skills') fs.mkdirSync(target, { recursive: true });
   const err = await shell.openPath(target);
   return err ? { ok: false, error: err } : { ok: true };
 });
@@ -751,6 +849,41 @@ ipcMain.handle('memory:save', (_e, text) => {
     return { ok: false, error: e.message };
   }
 });
+
+/* ----------------------------- память и скиллы ----------------------------- */
+
+const learnView = () => ({ enabled: config.memory !== false, limits: memory.LIMITS, ...memory.readMemory(), skills: skills.listSkills() });
+
+/** Правка памяти или скиллов из настроек. Текущий чат видит её сразу, если агент свободен. */
+async function learnChange(fn) {
+  try {
+    await fn();
+    if (agent && !agent.busy) agent.updateConfig(live());
+    return { ok: true, ...learnView() };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+ipcMain.handle('learn:get', learnView);
+ipcMain.handle('learn:save', (_e, next) => learnChange(() => memory.saveMemory({ user: String(next?.user ?? ''), notes: String(next?.notes ?? '') })));
+ipcMain.handle('learn:enable', (_e, on) => learnChange(() => {
+  if (agent?.busy) throw new Error(tr('Агент сейчас отвечает — повторите после ответа'));
+  config = saveConfig({ memory: !!on });
+}));
+ipcMain.handle('learn:hermes', () => learnChange(() => {
+  const found = memory.hermesMemory();
+  if (!found) throw new Error(tr('Память Hermes не найдена'));
+  memory.mergeMemory(found);
+}));
+ipcMain.handle('learn:skill', (_e, name) => {
+  try {
+    return { ok: true, text: skills.readSkill(name) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+ipcMain.handle('learn:deleteSkill', (_e, name) => learnChange(() => shell.trashItem(path.dirname(skills.skillFile(name, skills.DIR)))));
 
 ipcMain.handle('agent:send', async (_e, text) => {
   // Если стартовая сборка ещё идёт, buildAgent() дождётся её, а не начнёт новую.

@@ -39,7 +39,7 @@ const STATIC_TEXT = [];
   }
   // Подсказки этих двух бейджей окно задаёт само (модель с адресом, путь).
   for (const node of document.querySelectorAll('[placeholder], [title], [aria-label]')) {
-    if (node.id === 'model-badge' || node.id === 'workdir-badge') continue;
+    if (node.id === 'model-badge' || node.id === 'mode-badge' || node.id === 'workdir-badge') continue;
     for (const attr of ['placeholder', 'title', 'aria-label']) {
       const ru = node.getAttribute(attr);
       if (ru && cyr.test(ru)) STATIC_TEXT.push({ node, attr, ru });
@@ -78,12 +78,47 @@ const scrollDown = () => {
 
 function addUser(text) {
   leaveStart();
-  const node = el('div', 'msg user', text);
-  rawText.set(node, text);
+  // Служебный список вложений видит только модель: в чате — миниатюры и карточки.
+  const view = window.AttachView.parseAttachments(text);
+  const node = el('div', 'msg user');
+  node.append(el('div', 'msg-text', view.text));
+  if (view.items.length) node.append(window.AttachView.renderAttachmentsView(view.items, attachHooks));
+  rawText.set(node, view.text);
+  attachmentsOf.set(node, view.items);
   transcript.append(node);
   messageTools(node, 'user');
   scrollDown();
 }
+
+const attachmentsOf = new WeakMap(); // пузырь пользователя -> его вложения
+
+async function revealAttachment(a) {
+  const res = await window.d3.revealAttachment(a.rel);
+  if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error }));
+}
+
+/** Картинка крупно поверх окна: клик мимо, ✕ или Esc закрывают. */
+async function openImage(a, from) {
+  const res = await window.d3.viewAttachment(a.rel, true);
+  if (!res.ok) return addError(tr('Не удалось открыть: {error}', { error: res.error }));
+  const box = $('lightbox');
+  if (box.open) return;
+  $('lightbox-img').src = res.data;
+  $('lightbox-img').alt = a.name;
+  $('lightbox-name').textContent = a.name;
+  $('lightbox-reveal').onclick = () => revealAttachment(a);
+  box.onclose = () => {
+    $('lightbox-img').removeAttribute('src');
+    from?.focus();
+  };
+  box.showModal();
+}
+$('lightbox-close').onclick = () => $('lightbox').close();
+$('lightbox').onclick = (e) => {
+  if (e.target === $('lightbox')) $('lightbox').close();
+};
+
+const attachHooks = { tr, thumb: (a) => window.d3.viewAttachment(a.rel), openImage, reveal: revealAttachment };
 
 function addInfo(text) {
   transcript.append(el('div', 'msg info', text));
@@ -181,8 +216,9 @@ async function copyMessage(node, button) {
 }
 
 /** Прошлое сообщение — в поле ввода, к уже набранному: черновик не теряется. */
-function reuseMessage(text) {
-  if (busy) return;
+function reuseMessage(text, items = []) {
+  for (const a of items) if (!pending.some((p) => p.rel === a.rel)) pending.push({ ...a, note: tr(window.AttachView.NOTES[a.kind]) });
+  if (items.length) renderAttachments();
   const draft = input.value.trimEnd();
   input.value = draft ? `${draft}\n\n${text}` : text;
   input.focus();
@@ -199,7 +235,7 @@ function messageTools(node, role) {
   row = el('div', `msg-tools ${role}`);
   row.append(toolButton('copy', tr('Копировать сообщение'), (b) => copyMessage(node, b)));
   if (role === 'assistant') row.append(toolButton('speaker', tr('Прочитать вслух'), (b) => toggleSpeak(node, b)));
-  if (role === 'user') row.append(toolButton('pencil', tr('Вставить в поле ввода'), () => reuseMessage(rawText.get(node) || '')));
+  if (role === 'user') row.append(toolButton('pencil', tr('Вставить в поле ввода'), () => reuseMessage(rawText.get(node) || '', attachmentsOf.get(node))));
   toolRows.set(node, row);
   node.after(row);
   return row;
@@ -311,6 +347,9 @@ const TOOL_ICONS = {
   run_command: '⌨️',
   read_pdf: '📕',
   view_image: '🖼️',
+  memory: '🧠',
+  skill_read: '🎓',
+  skill_save: '🎓',
 };
 
 /** Главный аргумент вызова одной строкой: путь, команда или шаблон поиска. */
@@ -375,6 +414,7 @@ function addToolCard(id, name, input) {
   const card = el('div', 'tool running');
   card.dataset.id = id;
   card.dataset.tool = name;
+  if ((name === 'edit_file' || name === 'write_file') && input?.path) card.dataset.file = String(input.path);
 
   // Шапка — одна строка: значок, имя, главный аргумент, время, статус.
   // Клик раскрывает аргументы и вывод; ошибка раскрывается сама.
@@ -479,13 +519,23 @@ function showRulesTrust(req) {
   scrollDown();
 }
 
+/** Что покажет карточка. Память и скилл — текстом: в JSON переносы строк нечитаемы. */
+function permissionText({ name, input = {} }) {
+  if (name === 'memory') {
+    const file = input.target === 'user' ? 'USER.md' : 'MEMORY.md';
+    return [file, input.old && `− ${input.old}`, input.action !== 'remove' && `+ ${input.text ?? ''}`].filter(Boolean).join('\n');
+  }
+  if (name === 'skill_save') return `${input.name}\n${input.description}\n\n${input.content}`;
+  return JSON.stringify(input, null, 2);
+}
+
 function showPermission(req) {
   if (req.kind === 'rules_trust') return showRulesTrust(req);
   const box = el('div', 'perm');
   box.append(el('div', 'perm-title', tr('Запрос доступа: {name}', { name: req.name })));
   // Почему спрашиваем вопреки режиму: правило проекта, путь наружу, опасное.
   if (req.reason) box.append(el('div', 'perm-reason', req.reason));
-  box.append(el('pre', null, JSON.stringify(req.input, null, 2)));
+  box.append(el('pre', null, permissionText(req)));
 
   const actions = el('div', 'perm-actions');
   const deny = el('button', 'ghost', tr('Отклонить'));
@@ -691,14 +741,67 @@ async function refreshContext() {
   $('ctx-fill').style.width = `${share}%`;
   box.classList.toggle('high', share >= 80);
   $('ctx-text').textContent = tr('контекст {share}%', { share });
-  box.title = tr('Контекст следующего запроса: ~{used} из {budget} токенов', { used: fmt(u.contextTokens), budget: fmt(u.budget) });
+  box.title = `${tr('Контекст следующего запроса: ~{used} из {budget} токенов', { used: fmt(u.contextTokens), budget: fmt(u.budget) })}\n${tr('Клик — что его занимает')}`;
   box.hidden = false;
+  return u;
 }
+
+const CTX_PARTS = {
+  system: 'Инструкция агента',
+  rules: 'Правила проекта',
+  tools: 'Встроенные инструменты',
+  mcp: 'Плагины (MCP)',
+  memory: 'Память о вас',
+  skills: 'Список скиллов',
+  summary: 'Резюме старой части чата',
+  history: 'Сообщения чата',
+};
+const ctxBtn = $('ctx-status');
+const ctxMenu = $('ctx-menu');
+
+/** Клик по полоске: из чего состоит следующий запрос. */
+async function setContextMenu(open) {
+  ctxMenu.hidden = true;
+  ctxBtn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const u = await refreshContext();
+  if (!u) return;
+  const bar = el('div', 'ctx-bar');
+  const list = el('div', 'ctx-list');
+  const row = (key, name, tokens, detail) => {
+    const r = el('div', 'ctx-row');
+    r.dataset.part = key;
+    const text = el('span', 'ctx-name', name);
+    if (detail) text.append(el('span', 'pane-note', detail));
+    r.append(el('i', `ctx-dot p-${key}`), text, el('span', 'ctx-num', fmt(tokens)));
+    list.append(r);
+  };
+  for (const p of u.contextParts) {
+    const seg = el('i', `p-${p.key}`);
+    seg.style.width = `${(p.tokens / u.budget) * 100}%`;
+    bar.append(seg);
+    row(p.key, tr(CTX_PARTS[p.key]), p.tokens, p.detail);
+  }
+  row('reserve', tr('Место под ответ'), u.reserve);
+  row('free', tr('Свободно'), Math.max(0, u.budget - u.contextTokens - u.reserve));
+  ctxMenu.replaceChildren(
+    el('div', 'pop-head', tr('~{used} из {budget} токенов ({share}%)', { used: fmt(u.contextTokens), budget: fmt(u.budget), share: Math.round((u.contextTokens / u.budget) * 100) })),
+    bar,
+    list,
+    el('div', 'pane-note', tr('Когда занято {n}%, старая часть чата сжимается в резюме. Числа — оценка.', { n: u.threshold })),
+  );
+  ctxMenu.hidden = false;
+}
+
+ctxBtn.onclick = () => setContextMenu(ctxMenu.hidden);
 
 let chatEpoch = 0; // растёт при смене чата: голос, начатый в одном, не отправится в другой
 
 function renderHistory(messages) {
   chatEpoch++;
+  closeFind();
+  queuePaused = queue.length > 0; // очередь писали для другого чата
+  renderQueue();
   window.Voice.stopSpeaking();
   refreshContext();
   leaveStart();
@@ -717,8 +820,10 @@ function renderHistory(messages) {
   for (const m of messages) {
     for (const b of m.blocks || []) {
       if (b.type === 'text' && b.text.trim()) {
-        if (m.role === 'user') addUser(b.text);
-        else addAssistant(b.text, m.usage);
+        if (m.role === 'user') {
+          foldWork(transcript); // прошлый ход закончен
+          addUser(b.text);
+        } else addAssistant(b.text, m.usage);
       } else if (b.type === 'tool_use') {
         addToolCard(b.id, b.name, b.input);
         const res = resultsById.get(b.id);
@@ -726,6 +831,7 @@ function renderHistory(messages) {
       }
     }
   }
+  if (!busy) foldWork(transcript);
   scrollDown();
   window.d3.memory().then(setCompanionLabel).catch(() => {});
 }
@@ -761,6 +867,64 @@ function renderAlways() {
     list.append(row);
   });
 }
+
+/* ------------------------ режим доступа в шапке ------------------------ */
+
+const modeBtn = $('mode-badge');
+const modeMenu = $('mode-menu');
+
+function renderMode(mode) {
+  modeBtn.textContent = mode;
+  modeBtn.dataset.mode = mode;
+  modeBtn.title = `${tr('Режим доступа')}\n${tr(MODE_TEXT[mode] || MODE_TEXT.ask)}`;
+}
+
+function setModeMenu(open) {
+  modeMenu.hidden = !open;
+  modeBtn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  modeMenu.replaceChildren(...Object.keys(MODE_TEXT).map((mode) => {
+    const on = mode === currentConfig?.permissionMode;
+    const item = el('button', 'pop-item mode-item');
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', String(on));
+    item.dataset.mode = mode;
+    const text = el('span');
+    text.append(el('b', null, mode), el('span', 'pane-note', tr(MODE_TEXT[mode])));
+    item.append(text, el('span', null, on ? '✓' : ''));
+    item.onclick = async () => {
+      setModeMenu(false);
+      if (on) return;
+      const res = await window.d3.setMode(mode);
+      if (!res.ok) return addError(res.error);
+      await refreshConfig();
+    };
+    return item;
+  }));
+  // Узкое окно: меню не уходит за правый край.
+  modeMenu.style.left = '0';
+  modeMenu.style.left = `${Math.min(0, window.innerWidth - 12 - modeMenu.getBoundingClientRect().right)}px`;
+  (modeMenu.querySelector('[aria-checked="true"]') || modeMenu.firstChild).focus();
+}
+
+modeBtn.onclick = () => setModeMenu(modeMenu.hidden);
+
+// Всплывающие меню шапки и поля ввода: клик мимо и Esc закрывают.
+document.addEventListener('click', (e) => {
+  if (!modeMenu.hidden && !e.target.closest('.mode-wrap')) setModeMenu(false);
+  if (!ctxMenu.hidden && !e.target.closest('.ctx-wrap')) setContextMenu(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !modeMenu.hidden) {
+    setModeMenu(false);
+    modeBtn.focus();
+  }
+  if (e.key === 'Escape' && !ctxMenu.hidden) {
+    setContextMenu(false);
+    ctxBtn.focus();
+  }
+});
+
 let mcpToolsKnown = false;
 
 async function refreshConfig() {
@@ -782,6 +946,7 @@ async function refreshConfig() {
   $('workdir-badge').textContent = cur.creator ? `${tr('Создатель')} · ${workdir}` : workdir;
   $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
+  renderMode(cfg.permissionMode);
   updateStartChips();
   // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
   $('creator-toggle').classList.toggle('on', !!cur.creator);
@@ -960,6 +1125,15 @@ async function newChatIn(dir) {
   refreshSessions();
 }
 
+/** Открыть чат в его папке. */
+async function openSession(id) {
+  const res = await window.d3.loadSession(id);
+  await afterFolderSwitch(res);
+  renderHistory(res.messages);
+  if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
+  refreshSessions();
+}
+
 function sessionButton(s, box) {
   // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
   const btn = el('button', 'session', s.name || s.title || s.id);
@@ -968,13 +1142,9 @@ function sessionButton(s, box) {
   if (s.pinned) btn.classList.add('pinned');
   if (s.current) btn.classList.add('active');
   btn.onclick = async () => {
-    const res = await window.d3.loadSession(s.id);
-    await afterFolderSwitch(res);
-    renderHistory(res.messages);
+    await openSession(s.id);
     for (const b of box.querySelectorAll('.session')) b.classList.remove('active');
     btn.classList.add('active');
-    if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
-    refreshSessions();
   };
   btn.oncontextmenu = async (e) => {
     e.preventDefault();
@@ -1147,9 +1317,12 @@ window.d3.onEvent((ev) => {
       clearPendingTools();
       setPhase(null);
       setBusy(false);
+      finishTurn();
       refreshSessions();
       refreshContext();
+      if (queue.length && !queuePaused && ev.outcome === 'done') lastAnswer = null; // дальше идёт следующее сообщение
       speakLastAnswer();
+      continueQueue(ev.outcome);
       break;
   }
 });
@@ -1161,12 +1334,13 @@ window.d3.onPermission((req) => showPermission(req));
 function setBusy(value) {
   busy = value;
   document.body.classList.toggle('busy', value); // кот машет хвостом быстрее, пока агент работает
-  sendBtn.disabled = value;
+  // Поле остаётся живым: написанное во время работы агента встаёт в очередь.
+  sendBtn.firstChild.nodeValue = tr(value ? 'В очередь' : 'Отправить');
   stopBtn.hidden = !value;
-  input.disabled = value;
   syncMic();
   langSwitch.disabled = value; // смена языка пересобирает агента: только между ответами
-  if (!value) input.focus();
+  // Фокус — в поле, но не из-под рук: человек мог открыть переименование или поиск.
+  if (!value && [document.body, null, stopBtn].includes(document.activeElement)) input.focus();
 }
 
 /* -------------------------------- вложения -------------------------------- */
@@ -1189,7 +1363,7 @@ function renderAttachments() {
       img.alt = '';
       chip.append(img);
     } else {
-      chip.append(el('span', 'chip-icon', a.kind === 'pdf' ? 'PDF' : '📄'));
+      chip.append(el('span', 'chip-icon', { pdf: 'PDF', image: '🖼' }[a.kind] || '📄'));
     }
     chip.append(el('span', 'chip-name', a.name.replace(/^\d{8}-\d{6}-/, '')));
     const x = el('button', 'ghost icon-btn', '✕');
@@ -1243,6 +1417,16 @@ document.addEventListener('drop', (e) => {
   input.focus();
 });
 
+let turnStarted = 0;
+
+/** Ход окончен: сложить шаги под одну строку, не дёргая ленту под глазами. */
+function finishTurn() {
+  const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
+  foldWork(transcript, turnStarted ? Date.now() - turnStarted : 0);
+  turnStarted = 0;
+  if (atBottom) scrollDown();
+}
+
 async function send() {
   // Enter во время записи: сначала дослушать и распознать, потом отправить.
   if (voiceState === 'recording') {
@@ -1252,16 +1436,87 @@ async function send() {
   }
   if (voiceState !== 'idle') return;
   const typed = input.value.trim();
-  if ((!typed && !pending.length) || busy) return;
-  // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
-  // поэтому текст для модели собирается здесь из готовых строк, без своей таблицы.
-  const text = (typed || tr('Посмотри вложения.')) + (pending.length ? `\n\n${tr('Вложения:')}\n${pending.map((a) => `- ${a.rel} (${a.note || tr('файл — read_file')})`).join('\n')}` : '');
+  if (!typed && !pending.length) return;
+  const msg = { typed, items: pending };
   pending = [];
   renderAttachments();
   input.value = '';
+  if (busy) {
+    queue.push(msg);
+    renderQueue();
+    return;
+  }
+  dispatch(msg);
+}
+
+/* Очередь: сообщения, написанные, пока агент работал. Уходят по одному после
+   каждого удачного хода. «Стоп», ошибка, защита от метаний или смена чата ставят
+   её на паузу: продолжать вслепую нельзя, а текст не должен пропасть. */
+const queueBox = $('queue');
+const queue = []; // { typed, items }
+let queuePaused = false;
+
+function renderQueue() {
+  if (!queue.length) queuePaused = false;
+  queueBox.hidden = !queue.length;
+  queueBox.replaceChildren();
+  if (!queue.length) return;
+  const head = el('div', 'queue-head', queuePaused ? tr('Очередь на паузе') : tr('В очереди — уйдёт, когда агент закончит'));
+  if (queuePaused && !busy) {
+    const go = el('button', 'ghost', tr('Отправить очередь'));
+    go.type = 'button';
+    go.onclick = () => {
+      queuePaused = false;
+      nextInQueue();
+    };
+    head.append(go);
+  }
+  queueBox.append(head);
+  queue.forEach((m, i) => {
+    const row = el('div', 'queue-row');
+    const text = el('span', 'queue-text', m.typed || tr('Посмотри вложения.'));
+    text.title = m.typed;
+    row.append(text);
+    if (m.items.length) row.append(el('span', 'queue-files', `📎 ${m.items.length}`));
+    row.append(
+      toolButton('pencil', tr('Изменить: вернуть в поле ввода'), () => editQueued(i)),
+      toolButton('cross', tr('Убрать из очереди'), () => {
+        queue.splice(i, 1);
+        renderQueue();
+      }),
+    );
+    queueBox.append(row);
+  });
+}
+
+function editQueued(i) {
+  const [m] = queue.splice(i, 1);
+  renderQueue();
+  reuseMessage(m.typed, m.items);
+}
+
+function nextInQueue() {
+  if (busy || !queue.length) return;
+  const m = queue.shift();
+  renderQueue();
+  dispatch(m);
+}
+
+/** Ход окончен: следующее из очереди — только после удачного хода. */
+function continueQueue(outcome) {
+  if (outcome !== 'done') queuePaused = true;
+  renderQueue();
+  if (!queuePaused) nextInQueue();
+}
+
+async function dispatch({ typed, items }) {
+  // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
+  // поэтому текст для модели собирается здесь из готовых строк, без своей таблицы.
+  const text = (typed || tr('Посмотри вложения.')) + (items.length ? `\n\n${tr('Вложения:')}\n${items.map((a) => `- ${a.rel} (${a.note || tr('файл — read_file')})`).join('\n')}` : '');
   window.Voice.stopSpeaking();
   lastAnswer = null;
   addUser(text);
+  turnStarted = Date.now();
   setBusy(true);
   setPhase(tr('ждём ответ сервера…'));
   try {
@@ -1293,7 +1548,7 @@ function syncMic() {
   const on = voiceState === 'recording';
   micBtn.classList.toggle('on', on);
   micBtn.setAttribute('aria-pressed', String(on));
-  micBtn.disabled = busy || voiceState === 'starting' || voiceState === 'working';
+  micBtn.disabled = voiceState === 'starting' || voiceState === 'working';
   micBtn.replaceChildren(window.StartScreen.icon(on ? 'square' : 'mic'));
   if (!on) micBtn.style.removeProperty('--level');
 }
@@ -1313,7 +1568,7 @@ function micError(e) {
 
 async function dictate() {
   if (voiceState === 'recording') return recording.stop();
-  if (busy || voiceState !== 'idle') return;
+  if (voiceState !== 'idle') return;
   if (!voiceCfg().hasKey) return openSettings('voice');
   window.Voice.stopSpeaking();
   setVoiceState('starting');
@@ -1409,7 +1664,7 @@ function speakLastAnswer() {
   const skip = stopped;
   lastAnswer = null;
   stopped = false;
-  if (!node || skip || !voiceCfg().speak) return;
+  if (!node || skip || voiceState !== 'idle' || !voiceCfg().speak) return;
   const button = toolRows.get(node)?.querySelector('.msg-tool:nth-child(2)');
   if (button) toggleSpeak(node, button);
 }
@@ -1559,11 +1814,16 @@ $('voice-test').onclick = async () => {
 input.addEventListener('keydown', (e) => {
   // ↑ в пустом поле — последнее своё сообщение, как в терминале.
   if (e.key === 'ArrowUp' && !input.value && !e.shiftKey && !e.ctrlKey && !e.altKey) {
-    const mine = transcript.querySelectorAll('.msg.user');
-    const text = mine.length ? rawText.get(mine[mine.length - 1]) : '';
-    if (text) {
+    if (queue.length) { // сначала — последнее из очереди
       e.preventDefault();
-      reuseMessage(text);
+      editQueued(queue.length - 1);
+      return;
+    }
+    const mine = transcript.querySelectorAll('.msg.user');
+    const last = mine[mine.length - 1];
+    if (last) {
+      e.preventDefault();
+      reuseMessage(rawText.get(last) || '', attachmentsOf.get(last));
     }
     return;
   }
@@ -1622,11 +1882,13 @@ async function openSettings(tab = 'profile') {
   mcpDraft = structuredClone(currentConfig?.mcpServers || {});
   syncMcpJson();
   $('plugin-filter').value = '';
+  $('avatar-error').hidden = true;
   $('pa-error').hidden = true;
   $('mcp-json-error').hidden = true;
   renderLook();
   if (!voiceLoading) setVoiceNameState(''); // итог прошлой правки, возможно, на другом языке
   renderVoice();
+  refreshLearn();
   renderProviderProfiles({ profiles: currentConfig?.profiles || [], active: currentConfig?.activeProfile || null });
   setProvStatus('');
   $('prov-error').hidden = true;
@@ -1966,12 +2228,33 @@ async function refreshProfile() {
   const info = await window.d3.appInfo();
   $('app-version').textContent = info.versionShort || ''; // из package.json, через главный процесс
   $('pf-name').textContent = info.name;
-  $('pf-avatar').textContent = (info.name.trim()[0] || '?').toUpperCase();
+  // Фото, если выбрано, иначе первая буква имени — внизу слева и в настройках.
+  for (const node of [$('pf-avatar'), $('s-avatar')]) {
+    node.classList.toggle('photo', !!info.avatar);
+    if (info.avatar) {
+      const img = el('img');
+      img.alt = '';
+      img.src = info.avatar;
+      node.replaceChildren(img);
+    } else {
+      node.textContent = (info.name.trim()[0] || '?').toUpperCase();
+    }
+  }
+  $('avatar-clear').hidden = !info.avatar;
   $('pf-sub').textContent = info.hasKey ? info.provider : `${info.provider} · ${tr('нет ключа')}`;
   $('pf-sub').classList.toggle('warn', !info.hasKey);
   $('pm-head').textContent = info.hasKey ? tr('Модель через {provider} по API-ключу', { provider: info.provider }) : tr('API-ключ не задан');
   return info;
 }
+
+async function changeAvatar(promise) {
+  const res = await promise;
+  $('avatar-error').textContent = res.error || '';
+  $('avatar-error').hidden = !res.error;
+  if (res.ok) await refreshProfile();
+}
+$('avatar-pick').onclick = () => changeAvatar(window.d3.pickAvatar());
+$('avatar-clear').onclick = () => changeAvatar(window.d3.clearAvatar());
 
 function setProfileMenu(open) {
   profileMenu.hidden = !open;
@@ -2075,6 +2358,10 @@ $('save-settings').onclick = async (e) => {
   }
   if ((await saveTypedVoice())?.ok === false) {
     selectTab('voice');
+    return;
+  }
+  if ((await saveTypedLearn())?.ok === false) {
+    selectTab('learn');
     return;
   }
   const patch = {
