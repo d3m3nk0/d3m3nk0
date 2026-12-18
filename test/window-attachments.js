@@ -703,6 +703,66 @@ async function main() {
       }
     });
 
+    // Опасные команды в yolo: модель просит, окно показывает карточку с причиной; отказ — команда не выполнена.
+    await check('yolo: карточка показывает расшифровку -EncodedCommand, Start-Process и потерю правок git', async () => {
+      const { startFakeLlm } = require('./helpers/fake-llm');
+      const llm = await startFakeLlm({ chunkDelayMs: 20 });
+      const before = await evaluate('window.d3.getConfig().then((c) => ({ mode: c.permissionMode, active: c.activeProfile, profiles: c.profiles.map((p) => p.id) }))');
+      const marker = path.join(WORK, 'marker.txt');
+      fs.writeFileSync(marker, 'цел');
+      const encoded = Buffer.from('Remove-Item marker.txt', 'utf16le').toString('base64');
+      try {
+        const id = await evaluate(`(async () => {
+          await window.d3.setConfig({ permissionMode: 'yolo' });
+          openSettings('profiles');
+          await new Promise((r) => setTimeout(r, 300));
+          document.getElementById('prov-add').open = true;
+          document.getElementById('prov-name').value = 'Cards';
+          document.getElementById('prov-provider').value = 'openai';
+          document.getElementById('prov-baseurl').value = ${JSON.stringify(llm.url('stream'))};
+          document.getElementById('prov-model').value = 'model-ok';
+          document.getElementById('prov-key').value = '';
+          document.getElementById('prov-add-btn').click();
+          await new Promise((r) => setTimeout(r, 400));
+          const s = document.getElementById('prov-active');
+          s.value = [...s.options].find((o) => o.textContent.startsWith('Cards')).value;
+          s.dispatchEvent(new Event('change'));
+          return s.value;
+        })()`);
+        for (let i = 0; i < 40; i++) {
+          await sleep(150);
+          if (JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8')).activeProfile === id) break;
+        }
+        await evaluate("document.getElementById('settings').close()");
+        for (const [command, reason] of [
+          [`powershell -enc ${encoded}`, /Удаление файлов[\s\S]*Закодированная команда[\s\S]*• Remove-Item marker\.txt/],
+          ['powershell -c "Start-Process notepad"', /Запуск отдельного процесса[\s\S]*• Start-Process notepad/],
+          ['git reset --hard', /Потеря незакоммиченных правок[\s\S]*• git reset --hard/],
+        ]) {
+          const text = `вызови ${JSON.stringify({ name: 'run_command', input: { command } })}`;
+          await evaluate(`document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click();`);
+          let card = null;
+          for (let i = 0; i < 40 && !card; i++) {
+            await sleep(150);
+            card = await evaluate("(() => { const c = document.querySelector('.perm'); return c && { reason: c.querySelector('.perm-reason')?.textContent || '', buttons: c.querySelectorAll('button').length }; })()");
+          }
+          assert.ok(card, `нет карточки: ${command}`);
+          assert.match(card.reason, reason);
+          assert.strictEqual(card.buttons, 2, '«Разрешать всегда» здесь не предлагается');
+          if (process.env.D3M3NK0_SHOT_DIR) {
+            const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+            fs.writeFileSync(path.join(process.env.D3M3NK0_SHOT_DIR, `card-${command.split(' ')[1].replace(/\W/g, '')}.png`), Buffer.from(shot.data, 'base64'));
+          }
+          await evaluate("document.querySelector('.perm button').click()"); // первая — «Отклонить»
+          for (let i = 0; i < 40 && (await evaluate("document.getElementById('send').disabled || !!document.querySelector('.perm')")); i++) await sleep(150);
+        }
+        assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'цел', 'отклонённая команда выполнилась');
+      } finally {
+        await evaluate(`window.d3.setConfig({ permissionMode: ${JSON.stringify(before.mode)} })`);
+        await llm.close();
+      }
+    });
+
     await check('язык: RU → FR → EN → RU в шапке — кнопки, подсказки, меню, история и config.json', async () => {
       const ui = () =>
         evaluate(`({

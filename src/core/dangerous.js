@@ -10,6 +10,8 @@
  *       см. fileDeletions(): так человек всегда видит, что удаляется;
  *   1б. команда, которую не видно или которая уходит в отдельный процесс:
  *       powershell -EncodedCommand, Start-Process / start, см. hiddenLaunches();
+ *   1в. git-команды, которые теряют незакоммиченную работу (reset --hard,
+ *       checkout -- файл, restore, stash drop), см. gitDiscards();
  *   2. скачивание и запуск одной командой (curl … | iex и т.п.);
  *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
  *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
@@ -22,6 +24,7 @@
  * Лучше лишний раз спросить, чем молча выполнить `rm -rf` в yolo.
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 const PROTECTED_DIRS = ['c:\\windows', 'c:\\program files', 'c:\\program files (x86)'];
@@ -128,6 +131,11 @@ function splitCommand(command) {
       word += end < 0 ? s.slice(i + 1) : s.slice(i + 1, end);
       has = true;
       i = end < 0 ? s.length : end;
+    } else if (c === '{' && /[^\s$=]@$/.test(word) && /^\{[\w./ -]*\}/.test(s.slice(i))) {
+      // ревизия git: stash@{0}, HEAD@{1} — часть слова, а не блок
+      const end = s.indexOf('}', i);
+      word += s.slice(i, end + 1);
+      i = end;
     } else if (/[;&|\r\n(){}`]/.test(c)) flushSeg();
     else if (/\s/.test(c)) flushWord();
     else {
@@ -288,13 +296,26 @@ function innerCommands(words) {
   return [];
 }
 
+/** git [общие параметры] подкоманда аргументы: { sub, args, dir (из -C), alias } */
+function parseGit(words) {
+  let dir = '';
+  let alias = false;
+  let k = 1;
+  for (; k < words.length && words[k].startsWith('-'); k++) {
+    if (words[k] === '-C') dir = path.join(dir, words[k + 1] || '');
+    if (words[k] === '-c' && /^alias\./i.test(words[k + 1] || '')) alias = true;
+    if (/^(?:-C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env|--super-prefix)$/.test(words[k])) k++;
+  }
+  return { sub: (words[k] || '').toLowerCase(), args: words.slice(k + 1), dir, alias };
+}
+
 /** Удаляет ли одна часть команды (слова уже без префиксов). */
 function segmentDeletes(words) {
   const prog = baseProgram(words[0]);
   if (DELETE_PROGRAMS.has(prog)) return true;
   const rest = words.slice(1).map((x) => x.toLowerCase());
   if (prog === 'git') {
-    const sub = rest.find((x) => !x.startsWith('-'));
+    const { sub } = parseGit(words);
     if (sub === 'rm') return !rest.includes('--cached');
     if (sub === 'clean') return !rest.some((x) => x === '-n' || x === '--dry-run' || /^-[a-z]*n[a-z]*$/.test(x));
     return false;
@@ -374,6 +395,70 @@ function hiddenLaunches(command, depth = 0) {
   return { encoded: [...new Set(encoded)], starts: [...new Set(starts)] };
 }
 
+// 1в. git-команды, после которых незакоммиченную работу не вернуть.
+//
+// Не ловим то, что git сам откажется делать с потерей (switch, checkout ветки,
+// reset --keep, merge), что не трогает файлы (reset, restore --staged) и что
+// возвращается через reflog (branch -D, commit --amend, rebase).
+
+/** Аргумент похож на файл, а не на ветку: маска, ./путь, расширение или есть на диске. */
+function looksLikePath(arg, cwd) {
+  if (/^(?:\.{1,2}$|\.{1,2}[\\/]|:)|[*?\\]|\.[a-z][a-z0-9]{0,5}$/i.test(arg)) return true;
+  if (!cwd) return false;
+  try {
+    return fs.existsSync(path.resolve(cwd, arg));
+  } catch {
+    return false;
+  }
+}
+
+function gitLosesWork(words, cwd) {
+  if (baseProgram(words[0]) !== 'git') return false;
+  const { sub, args, dir, alias } = parseGit(words);
+  if (alias) return true; // git -c alias.x='reset --hard' x
+  const dash = args.indexOf('--');
+  const opts = dash < 0 ? args : args.slice(0, dash);
+  const force = opts.some((x) => /^-[a-z]*f[a-z]*$/i.test(x) || /^--f(?:o(?:r(?:c(?:e)?)?)?)?$/.test(x));
+  if (sub === 'reset') return opts.some((x) => /^--(?:h(?:a(?:r(?:d)?)?)?|me(?:r(?:g(?:e)?)?)?)$/.test(x));
+  if (sub === 'restore') {
+    const staged = opts.some((x) => /^--st/.test(x) || /^-[a-zA-Z]*S/.test(x));
+    const worktree = opts.some((x) => /^--w/.test(x) || /^-[a-zA-Z]*W/.test(x));
+    return args.length > 0 && (worktree || !staged);
+  }
+  if (sub === 'switch') return force || opts.some((x) => /^--di/.test(x));
+  if (sub === 'stash') return /^(?:drop|clear)$/i.test(args[0] || '');
+  if (sub === 'checkout-index') return force;
+  if (sub === 'worktree') return /^remove$/i.test(args[0] || '') && force;
+  if (sub === 'checkout') {
+    if (force || opts.some((x) => /^--(?:pat|ou|th)/.test(x))) return true;
+    if (dash >= 0 && dash < args.length - 1) return true;
+    // создание ветки: checkout -b имя [откуда]
+    if (opts.some((x) => /^-[bBt]/.test(x) || /^--(?:orphan|track)/.test(x))) return false;
+    const names = opts.filter((x) => x === '-' || !x.startsWith('-'));
+    if (names.length > 1) return true; // checkout ветка файл
+    const base = cwd ? path.resolve(cwd, dir) : dir;
+    return names.length === 1 && looksLikePath(names[0], base);
+  }
+  return false;
+}
+
+/** Части команды, которые теряют незакоммиченную работу, — для карточки. cwd — где команда выполнится. */
+function gitDiscards(command, cwd = '', depth = 0) {
+  const found = [];
+  for (const raw of splitCommand(command)) {
+    const words = stripPrefixes(raw);
+    if (!words.length) continue;
+    if (depth < 4) for (const sub of innerCommands(words)) found.push(...gitDiscards(sub, cwd, depth + 1));
+    if (gitLosesWork(words, cwd)) found.push(words.join(' '));
+  }
+  return [...new Set(found)];
+}
+
+/** Папка, в которой выполнится run_command. */
+function commandCwd(input, workdir) {
+  return path.resolve(String(workdir || '.'), String(input?.cwd || ''));
+}
+
 // 4. Папка настроек с ключами: ~/.d3m3nk0 или .d3m3nk0 в проекте.
 const SECRET_HINT = /\.d3m3nk0(?![\w-])/i;
 
@@ -428,6 +513,7 @@ function isDangerous(toolName, input, workdir) {
     const command = String(input?.command || '');
     if (DELETE_PATTERNS.some((re) => re.test(command))) return true;
     if (fileDeletions(command).length) return true;
+    if (gitDiscards(command, commandCwd(input, workdir)).length) return true;
     const hidden = hiddenLaunches(command);
     if (hidden.encoded.length || hidden.starts.length) return true;
     if (DOWNLOAD_EXEC.some((re) => re.test(command))) return true;
@@ -442,4 +528,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, fileDeletions, hiddenLaunches, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
+module.exports = { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };

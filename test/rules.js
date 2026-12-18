@@ -354,7 +354,8 @@ async function main() {
     const wd = work({ paths: [{ match: 'dist/**', write: 'deny' }] });
     // Пути в git-командах не разбираются: решает режим. Если появится разбор git — тест покажет разницу.
     assert.strictEqual(verdict(wd, 'run_command', { command: 'git stash pop' }, { mode: 'yolo' }), 'allow');
-    assert.strictEqual(verdict(wd, 'run_command', { command: 'git checkout -- dist/' }, { mode: 'yolo' }), 'allow');
+    // Потеря незакоммиченных правок с 18.12.2026 спрашивает всегда — но это вопрос, а не deny из правила.
+    assert.strictEqual(verdict(wd, 'run_command', { command: 'git checkout -- dist/' }, { mode: 'yolo' }), 'ask');
     // git clean удаляет файлы — с 11.12.2026 спрашивает всегда (класс «удаление файлов»).
     assert.strictEqual(verdict(wd, 'run_command', { command: 'git clean -fd' }, { mode: 'yolo' }), 'ask');
     assert.strictEqual(verdict(wd, 'run_command', { command: 'git restore dist' }, { mode: 'ask' }), 'ask');
@@ -540,6 +541,13 @@ async function main() {
       fs.writeFileSync(path.join(wd, rules.RULES_FILE), JSON.stringify({ paths: [{ match: '**', write: 'allow' }] }));
       await agent.send(call('write_file', { path: 'b.js', content: 'x' }));
       assert.strictEqual(asked.filter((r) => r.kind === 'rules_trust').length, 2);
+    });
+
+    await check('git reset --hard: вопрос в yolo и при allow-правиле, карточка называет команду', () => {
+      const wd = work({ commands: [{ match: 'git *', run: 'allow' }] });
+      const d = decide(wd, 'run_command', { command: 'git status && git reset --hard' }, { mode: 'yolo' });
+      assert.deepStrictEqual([d.verdict, d.source, d.offerAlways], ['ask', 'danger', false]);
+      assert.match(d.reason, /Потеря незакоммиченных правок[\s\S]*• git reset --hard$/);
     });
 
     await check('закодированная команда и отдельный процесс: вопрос в yolo, карточка показывает содержимое', () => {

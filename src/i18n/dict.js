@@ -647,6 +647,7 @@
     ['Файл уже существует и будет заменён целиком: {path}', 'The file already exists and will be replaced entirely: {path}', 'Le fichier existe déjà et sera entièrement remplacé : {path}'],
     ['Опасное действие: подтверждение нужно всегда', 'Dangerous action: confirmation is always required', 'Action dangereuse : une confirmation est toujours nécessaire'],
     ['Удаление файлов: подтверждение нужно всегда, даже в yolo. Удаляет:', 'File deletion: confirmation is always required, even in yolo. Deletes:', 'Suppression de fichiers : une confirmation est toujours nécessaire, même en yolo. Supprime :'],
+    ['Потеря незакоммиченных правок: подтверждение нужно всегда, даже в yolo. Теряет:', 'Loss of uncommitted changes: confirmation is always required, even in yolo. Discards:', 'Perte de modifications non validées : une confirmation est toujours nécessaire, même en yolo. Abandonne :'],
     ['Закодированная команда PowerShell: подтверждение нужно всегда, даже в yolo. Внутри:', 'Encoded PowerShell command: confirmation is always required, even in yolo. Contents:', 'Commande PowerShell encodée : une confirmation est toujours nécessaire, même en yolo. Contenu :'],
     ['расшифровать не удалось', 'could not be decoded', 'décodage impossible'],
     ['Запуск отдельного процесса: подтверждение нужно всегда, даже в yolo. Запускает:', 'Starting a separate process: confirmation is always required, even in yolo. Starts:', 'Lancement d’un processus séparé : une confirmation est toujours nécessaire, même en yolo. Lance :'],
