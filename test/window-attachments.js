@@ -30,7 +30,7 @@ const CHECK_TIMEOUT_MS = 90000; // дольше — что-то зависло, 
 
 /* ------------------------------- вспомогательное ------------------------------ */
 
-const { pngBytes, sleep, connect, killApp } = require('./helpers/window');
+const { pngBytes, sleep, connect, killApp, AWAKE } = require('./helpers/window');
 
 async function main() {
   // В Node require('electron') — это путь к исполняемому файлу, а не API.
@@ -82,7 +82,7 @@ async function main() {
   delete env.D3M3NK0_SMOKE;
   delete env.D3M3NK0_SHOT_PROMPT;
 
-  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream'], {
+  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...AWAKE], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],

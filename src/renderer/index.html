@@ -116,6 +116,7 @@
             <button type="button" data-tab="creator">Режим создателя</button>
             <button type="button" data-tab="appearance">Внешний вид</button>
             <button type="button" data-tab="voice">Голос</button>
+            <button type="button" data-tab="learn">Память и скиллы</button>
             <div class="sv2-sep"></div>
             <button type="button" data-tab="plugins">Плагины</button>
           </nav>
@@ -359,6 +360,37 @@
               </div>
             </section>
 
+            <section data-pane="learn" hidden>
+              <h3>Память</h3>
+              <p class="pane-note">Агент помнит это в каждом новом чате и дописывает сам, спросив разрешение. Файлы лежат только на этом компьютере, но их текст уходит модели вместе с запросом: в облачной модели его увидит провайдер.</p>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><div class="lr-title">Память и скиллы включены</div><div class="pane-note">Выключено — агент их не видит и не пишет, файлы остаются.</div></div>
+                  <input id="learn-on" type="checkbox" class="switch" role="switch" aria-label="Память и скиллы включены" />
+                </div>
+              </div>
+              <label><span class="learn-head"><span>О вас (USER.md)</span><span id="learn-user-n"></span></span>
+                <textarea id="learn-user" rows="6" spellcheck="false"></textarea>
+              </label>
+              <label><span class="learn-head"><span>Заметки агента (MEMORY.md)</span><span id="learn-notes-n"></span></span>
+                <textarea id="learn-notes" rows="6" spellcheck="false"></textarea>
+              </label>
+              <p class="pane-note">Записи разделяет строка со знаком §.</p>
+              <div id="learn-state" class="pane-note" role="status"></div>
+              <div class="dialog-actions">
+                <button type="button" id="learn-folder" class="ghost">Открыть папку</button>
+                <button type="button" id="learn-hermes" class="ghost">Добавить память из Hermes</button>
+                <button type="button" id="learn-save">Сохранить память</button>
+              </div>
+
+              <h3 class="look-sub">Скиллы</h3>
+              <p class="pane-note">Инструкции, которые агент пишет себе после сложных задач. Он открывает нужную, когда задача похожа. Можно попросить: «сохрани это как скилл».</p>
+              <div id="skill-list" class="plugin-list"></div>
+              <div class="dialog-actions">
+                <button type="button" id="skill-folder" class="ghost">Открыть папку скиллов</button>
+              </div>
+            </section>
+
             <section data-pane="plugins" hidden>
               <h3>Плагины</h3>
               <p class="pane-note">Плагины — это MCP-серверы: они дают агенту новые инструменты. Выключенный плагин не запускается и не тратит токены.</p>
@@ -447,5 +479,6 @@
     <script src="work-fold.js"></script>
     <script src="app.js"></script>
     <script src="search.js"></script>
+    <script src="learn.js"></script>
   </body>
 </html>

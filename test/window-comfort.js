@@ -113,7 +113,7 @@ async function main() {
       await evaluate(`document.getElementById('ctx-status').click()`);
       await until(`!document.getElementById('ctx-menu').hidden`);
       const parts = await evaluate(`[...document.querySelectorAll('.ctx-row')].map((r) => r.dataset.part)`);
-      assert.deepStrictEqual(parts, ['system', 'rules', 'tools', 'history', 'reserve', 'free']);
+      assert.deepStrictEqual(parts, ['system', 'rules', 'memory', 'skills', 'tools', 'history', 'reserve', 'free']);
       assert.match(await evaluate(`document.querySelector('[data-part=rules]').textContent`), /AGENTS\.md/);
       await snap('context');
       await evaluate(`document.body.click()`);
@@ -154,6 +154,41 @@ async function main() {
       await snap('search');
       await evaluate(`closeFind(); document.getElementById('chat-search').value = ''; runChatSearch()`);
       assert.ok(await evaluate(`!document.getElementById('sessions').hidden`));
+    });
+
+    await check('память: карточка показывает текст, запись видна в настройках и правится; скилл виден в списке', async () => {
+      await evaluate(say('вызови {"name":"memory","input":{"action":"add","target":"user","text":"Любит короткие ответы"}}'));
+      await until(`document.querySelector('.perm pre')?.textContent === 'USER.md\\n+ Любит короткие ответы'`);
+      await evaluate(`[...document.querySelectorAll('.perm button')].pop().click()`);
+      await until(IDLE);
+      fs.mkdirSync(path.join(home, 'skills', 'make-pdf'), { recursive: true });
+      fs.writeFileSync(path.join(home, 'skills', 'make-pdf', 'SKILL.md'), '---\nname: make-pdf\ndescription: Собрать PDF из отчёта\n---\n\n1. шаг');
+      await evaluate(`openSettings('learn')`);
+      await until(`document.getElementById('learn-user').value === 'Любит короткие ответы' && document.querySelectorAll('#skill-list .plugin').length === 1`);
+      await snap('memory');
+      await evaluate(`document.getElementById('learn-notes').value = 'Node 22'; document.getElementById('learn-save').click()`);
+      await until(`document.getElementById('learn-state').classList.contains('ok')`);
+      assert.strictEqual(fs.readFileSync(path.join(home, 'memory', 'MEMORY.md'), 'utf8'), 'Node 22\n');
+      await evaluate(`document.getElementById('learn-notes').value = 'x'.repeat(9000); document.getElementById('learn-save').click()`);
+      await until(`document.getElementById('learn-state').classList.contains('err')`);
+      assert.strictEqual(fs.readFileSync(path.join(home, 'memory', 'MEMORY.md'), 'utf8'), 'Node 22\n', 'неудачная запись испортила файл');
+      // Общая кнопка «Сохранить» тоже записывает правку памяти и закрывает окно.
+      await evaluate(`document.getElementById('learn-notes').value = 'Node 22, окно'; document.getElementById('save-settings').click()`);
+      await until(`!document.getElementById('settings').open`);
+      assert.strictEqual(fs.readFileSync(path.join(home, 'memory', 'MEMORY.md'), 'utf8'), 'Node 22, окно\n');
+      await evaluate(`openSettings('learn')`);
+      await until(`document.querySelectorAll('#skill-list .plugin').length === 1`);
+      await evaluate(`document.querySelector('#skill-list button').click()`);
+      await until(`document.querySelector('#info-body pre')?.textContent === '1. шаг'`);
+      await evaluate(`document.getElementById('info-dialog').close(); document.getElementById('learn-on').click()`);
+      await until(`window.d3.usage().then((u) => !u.contextParts.some((p) => p.key === 'memory'))`);
+      await evaluate(`document.getElementById('settings').close()`);
+    });
+
+    await check('плашка поиска — у правого края, а не на всю ширину', async () => {
+      await evaluate(`openFind('')`);
+      assert.ok(await evaluate(`document.getElementById('find-bar').getBoundingClientRect().width < 420`));
+      await evaluate(`closeFind()`);
     });
 
     // --- следующие проверки ---

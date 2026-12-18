@@ -1139,8 +1139,8 @@ button.ctx-status:hover, button.ctx-status[aria-expanded="true"] { border-color:
 
 /* Поиск: по чату (плашка над лентой) и по всем чатам (слева). */
 main { position: relative; }
-.find-bar { position: absolute; top: 54px; right: 22px; z-index: 15; display: flex; align-items: center; gap: 2px; padding: 5px 6px 5px 12px; border: 1px solid var(--pop-line); border-radius: 10px; background: var(--panel-2); box-shadow: 0 8px 24px var(--shadow); }
-.find-bar[hidden] { display: none; }
+main > #find-bar { position: absolute; left: auto; /* id: иначе сильнее main > :not(#start-bg) */ top: 54px; right: 22px; z-index: 15; display: flex; align-items: center; gap: 2px; padding: 5px 6px 5px 12px; border: 1px solid var(--pop-line); border-radius: 10px; background: var(--panel-2); box-shadow: 0 8px 24px var(--shadow); }
+main > #find-bar[hidden] { display: none; }
 .find-bar input { width: 210px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; outline: none; }
 .find-count { min-width: 52px; padding-right: 6px; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 ::highlight(find) { background: color-mix(in srgb, var(--warn) 35%, transparent); }
@@ -1155,3 +1155,10 @@ main { position: relative; }
 .chat-hit-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
 .chat-hit-text { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .chat-hit mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--text); border-radius: 3px; }
+
+/* «Память и скиллы» */
+.learn-head { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.learn-head .over { color: var(--err); font-weight: 600; }
+.pane-note.ok { color: var(--ok); }
+.pane-note.err { color: var(--err); }
+.skill-text { margin: 12px 0 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 var(--font-code); }

@@ -105,6 +105,10 @@ function killApp(child) {
   else child.kill('SIGKILL');
 }
 
+// Окно, перекрытое другим, Chromium усыпляет: анимации и кадры встают. Тесты
+// идут рядом с другими окнами, поэтому это выключено.
+const AWAKE = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion'];
+
 /**
  * Поднять окно и выполнить run({ evaluate, inMain, until, check, tmp, home, work }).
  * prepare({ home, work }) — файлы до запуска, config — правки config.json.
@@ -125,7 +129,7 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000 }, ru
   const profile = path.join(tmp, 'profile');
   const env = { ...process.env, D3M3NK0_HOME: home, ELECTRON_ENABLE_LOGGING: '0' };
   for (const k of ['D3M3NK0_SCREENSHOT', 'D3M3NK0_SMOKE', 'D3M3NK0_SHOT_PROMPT']) delete env[k];
-  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', '--remote-debugging-port=0', `--user-data-dir=${profile}`], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', '--remote-debugging-port=0', ...AWAKE, `--user-data-dir=${profile}`], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   child.stdout.on('data', (d) => (log += d));
   child.stderr.on('data', (d) => (log += d));
@@ -215,4 +219,4 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000 }, ru
   }
 }
 
-module.exports = { pngBytes, sleep, connect, killApp, withWindow };
+module.exports = { pngBytes, sleep, connect, killApp, AWAKE, withWindow };

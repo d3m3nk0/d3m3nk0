@@ -347,6 +347,9 @@ const TOOL_ICONS = {
   run_command: '⌨️',
   read_pdf: '📕',
   view_image: '🖼️',
+  memory: '🧠',
+  skill_read: '🎓',
+  skill_save: '🎓',
 };
 
 /** Главный аргумент вызова одной строкой: путь, команда или шаблон поиска. */
@@ -516,13 +519,23 @@ function showRulesTrust(req) {
   scrollDown();
 }
 
+/** Что покажет карточка. Память и скилл — текстом: в JSON переносы строк нечитаемы. */
+function permissionText({ name, input = {} }) {
+  if (name === 'memory') {
+    const file = input.target === 'user' ? 'USER.md' : 'MEMORY.md';
+    return [file, input.old && `− ${input.old}`, input.action !== 'remove' && `+ ${input.text ?? ''}`].filter(Boolean).join('\n');
+  }
+  if (name === 'skill_save') return `${input.name}\n${input.description}\n\n${input.content}`;
+  return JSON.stringify(input, null, 2);
+}
+
 function showPermission(req) {
   if (req.kind === 'rules_trust') return showRulesTrust(req);
   const box = el('div', 'perm');
   box.append(el('div', 'perm-title', tr('Запрос доступа: {name}', { name: req.name })));
   // Почему спрашиваем вопреки режиму: правило проекта, путь наружу, опасное.
   if (req.reason) box.append(el('div', 'perm-reason', req.reason));
-  box.append(el('pre', null, JSON.stringify(req.input, null, 2)));
+  box.append(el('pre', null, permissionText(req)));
 
   const actions = el('div', 'perm-actions');
   const deny = el('button', 'ghost', tr('Отклонить'));
@@ -738,6 +751,8 @@ const CTX_PARTS = {
   rules: 'Правила проекта',
   tools: 'Встроенные инструменты',
   mcp: 'Плагины (MCP)',
+  memory: 'Память о вас',
+  skills: 'Список скиллов',
   summary: 'Резюме старой части чата',
   history: 'Сообщения чата',
 };
@@ -1873,6 +1888,7 @@ async function openSettings(tab = 'profile') {
   renderLook();
   if (!voiceLoading) setVoiceNameState(''); // итог прошлой правки, возможно, на другом языке
   renderVoice();
+  refreshLearn();
   renderProviderProfiles({ profiles: currentConfig?.profiles || [], active: currentConfig?.activeProfile || null });
   setProvStatus('');
   $('prov-error').hidden = true;
@@ -2342,6 +2358,10 @@ $('save-settings').onclick = async (e) => {
   }
   if ((await saveTypedVoice())?.ok === false) {
     selectTab('voice');
+    return;
+  }
+  if ((await saveTypedLearn())?.ok === false) {
+    selectTab('learn');
     return;
   }
   const patch = {

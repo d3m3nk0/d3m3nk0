@@ -20,6 +20,8 @@ const autostart = require('../core/autostart');
 const creator = require('../core/creator');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
+const memory = require('../core/memory');
+const skills = require('../core/skills');
 const folders = require('../core/folders');
 const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
@@ -681,9 +683,12 @@ ipcMain.handle('shell:openPlace', async (_e, place) => {
   const places = {
     workdir: config.workdir,
     help: path.join(__dirname, '..', '..', 'README.md'),
+    memory: memory.DIR,
+    skills: skills.DIR,
   };
   const target = places[place];
   if (!target) return { ok: false };
+  if (place === 'memory' || place === 'skills') fs.mkdirSync(target, { recursive: true });
   const err = await shell.openPath(target);
   return err ? { ok: false, error: err } : { ok: true };
 });
@@ -844,6 +849,41 @@ ipcMain.handle('memory:save', (_e, text) => {
     return { ok: false, error: e.message };
   }
 });
+
+/* ----------------------------- память и скиллы ----------------------------- */
+
+const learnView = () => ({ enabled: config.memory !== false, limits: memory.LIMITS, ...memory.readMemory(), skills: skills.listSkills() });
+
+/** Правка памяти или скиллов из настроек. Текущий чат видит её сразу, если агент свободен. */
+async function learnChange(fn) {
+  try {
+    await fn();
+    if (agent && !agent.busy) agent.updateConfig(live());
+    return { ok: true, ...learnView() };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+ipcMain.handle('learn:get', learnView);
+ipcMain.handle('learn:save', (_e, next) => learnChange(() => memory.saveMemory({ user: String(next?.user ?? ''), notes: String(next?.notes ?? '') })));
+ipcMain.handle('learn:enable', (_e, on) => learnChange(() => {
+  if (agent?.busy) throw new Error(tr('Агент сейчас отвечает — повторите после ответа'));
+  config = saveConfig({ memory: !!on });
+}));
+ipcMain.handle('learn:hermes', () => learnChange(() => {
+  const found = memory.hermesMemory();
+  if (!found) throw new Error(tr('Память Hermes не найдена'));
+  memory.mergeMemory(found);
+}));
+ipcMain.handle('learn:skill', (_e, name) => {
+  try {
+    return { ok: true, text: skills.readSkill(name) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+ipcMain.handle('learn:deleteSkill', (_e, name) => learnChange(() => shell.trashItem(path.dirname(skills.skillFile(name, skills.DIR)))));
 
 ipcMain.handle('agent:send', async (_e, text) => {
   // Если стартовая сборка ещё идёт, buildAgent() дождётся её, а не начнёт новую.
