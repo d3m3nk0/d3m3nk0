@@ -995,6 +995,32 @@ async function testTools() {
     assert.strictEqual(limited.split('\n').filter((l) => /:\d+: /.test(l)).length, 2);
     assert.match(limited, /2/);
     assert.strictEqual(await runTool('grep_search', { pattern: 'нет-такого' }, ctx), 'Совпадений нет');
+    await assert.rejects(runTool('grep_search', { pattern: '(' }, ctx), /Invalid regular expression/);
+  });
+
+  await check('tools: grep_search — «тяжёлая» регулярка не вешает процесс: предел времени и «Стоп»', async () => {
+    const slow = tmpDir('grep-slow');
+    fs.writeFileSync(path.join(slow, 'a.txt'), 'aaa\n');
+    fs.writeFileSync(path.join(slow, 'b.txt'), `${'a'.repeat(60)}!\n`);
+    const slowCtx = { workdir: slow, allowOutside: false, grepTimeoutMs: 500 };
+    const pattern = '^(a+)+$';
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 20);
+    try {
+      const part = await runTool('grep_search', { pattern }, slowCtx);
+      assert.match(part, /a\.txt:1: aaa/, 'найденное до остановки не теряется');
+      assert.match(part, /остановлен на файле b\.txt/);
+      assert.ok(ticks >= 5, `главный поток стоял: ${ticks} тиков`);
+      await assert.rejects(runTool('grep_search', { pattern, include: 'b.txt' }, slowCtx), /остановлен на файле b\.txt/, 'не «Совпадений нет»');
+
+      const ac = new AbortController();
+      setTimeout(() => ac.abort(), 200);
+      const started = Date.now();
+      await assert.rejects(runTool('grep_search', { pattern, include: 'b.txt' }, { ...slowCtx, grepTimeoutMs: 20000, signal: ac.signal }), /прервано/);
+      assert.ok(Date.now() - started < 5000, '«Стоп» должен сработать сразу');
+    } finally {
+      clearInterval(timer);
+    }
   });
 
   await check('tools: run_command — код выхода, stdout/stderr, cwd внутри папки, тайм-аут', async () => {
