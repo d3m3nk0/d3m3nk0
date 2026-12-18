@@ -528,4 +528,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
+module.exports = { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, baseProgram, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };

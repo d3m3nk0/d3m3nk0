@@ -704,7 +704,7 @@ async function main() {
     });
 
     // Опасные команды в yolo: модель просит, окно показывает карточку с причиной; отказ — команда не выполнена.
-    await check('yolo: карточка показывает расшифровку -EncodedCommand, Start-Process и потерю правок git', async () => {
+    await check('yolo: карточка показывает расшифровку -EncodedCommand, Start-Process и потерю правок git, путь наружу', async () => {
       const { startFakeLlm } = require('./helpers/fake-llm');
       const llm = await startFakeLlm({ chunkDelayMs: 20 });
       const before = await evaluate('window.d3.getConfig().then((c) => ({ mode: c.permissionMode, active: c.activeProfile, profiles: c.profiles.map((p) => p.id) }))');
@@ -738,6 +738,7 @@ async function main() {
           [`powershell -enc ${encoded}`, /Удаление файлов[\s\S]*Закодированная команда[\s\S]*• Remove-Item marker\.txt/],
           ['powershell -c "Start-Process notepad"', /Запуск отдельного процесса[\s\S]*• Start-Process notepad/],
           ['git reset --hard', /Потеря незакоммиченных правок[\s\S]*• git reset --hard/],
+          ['type ..\\far.txt', /за пределы рабочей папки[\s\S]*• .*far\.txt/],
         ]) {
           const text = `вызови ${JSON.stringify({ name: 'run_command', input: { command } })}`;
           await evaluate(`document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click();`);
