@@ -449,6 +449,10 @@ node scripts/clean-test-sessions.js --delete   # удалить (без корз
   (`python clean.py`), не распознаётся;
 - рекурсивным удалением: `Remove-Item -Recurse`, `rm -rf`, `rd /s`, `del /s /q`,
   `format`;
+- закодированной командой PowerShell (`-EncodedCommand`, `-enc`, `-e`…): карточка
+  показывает расшифровку;
+- запуском отдельного процесса: `Start-Process`, `saps`, `start`,
+  `[Diagnostics.Process]::Start(…)` — его вывода агент не видит;
 - скачиванием и запуском одной командой: `curl … | iex`, `iwr … | sh`,
   `… | bash`;
 - записью вне рабочей папки в `C:\Windows`, `Program Files` и корень `C:\`;

@@ -542,6 +542,25 @@ async function main() {
       assert.strictEqual(asked.filter((r) => r.kind === 'rules_trust').length, 2);
     });
 
+    await check('закодированная команда и отдельный процесс: вопрос в yolo, карточка показывает содержимое', () => {
+      const wd = work();
+      const enc = (s) => Buffer.from(s, 'utf16le').toString('base64');
+      const ask = (command) => {
+        const d = decide(wd, 'run_command', { command }, { mode: 'yolo', alwaysAllow: [{ tool: 'run_command', program: 'saps' }] });
+        assert.strictEqual(d.verdict, 'ask', command);
+        assert.strictEqual(d.source, 'danger', command);
+        assert.strictEqual(d.offerAlways, false);
+        return d.reason;
+      };
+      assert.match(ask(`powershell -enc ${enc('Get-Date')}`), /Закодированная команда[\s\S]*• Get-Date/);
+      assert.match(ask(`powershell -enc ${enc('Remove-Item a.txt')}`), /Удаление файлов[\s\S]*• Remove-Item a\.txt[\s\S]*Закодированная/);
+      assert.match(ask('powershell -enc $x'), /расшифровать не удалось/);
+      assert.match(ask('saps notepad'), /отдельного процесса[\s\S]*• saps notepad/);
+      // длинное не обрезается молча, символы смены направления текста не прячут содержимое
+      assert.match(ask(`powershell -enc ${enc('#'.repeat(2100) + '\u202e')}`), /ещё символов: 101/);
+      assert.ok(!ask(`powershell -enc ${enc('a\u202eb')}`).includes('\u202e'));
+    });
+
     await check('агент: замена истории котом и правка резюме идут через checkAction', async () => {
       const wd = work();
       const { agent } = agentFor(wd);

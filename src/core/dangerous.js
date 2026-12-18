@@ -8,6 +8,8 @@
  *   1. рекурсивное удаление;
  *   1а. ЛЮБОЕ удаление файлов командой (del x, rmdir x, os.remove в python -c…),
  *       см. fileDeletions(): так человек всегда видит, что удаляется;
+ *   1б. команда, которую не видно или которая уходит в отдельный процесс:
+ *       powershell -EncodedCommand, Start-Process / start, см. hiddenLaunches();
  *   2. скачивание и запуск одной командой (curl … | iex и т.п.);
  *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
  *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
@@ -78,8 +80,7 @@ const DOWNLOAD_EXEC = [
 //
 // Что сознательно НЕ ловим: `docker rm`, `npm rm` / `npm uninstall` (не файлы
 // пользователя, а контейнеры и пакеты), `git rm --cached` (файл остаётся на
-// диске), запуск скрипта, который удаляет внутри себя (`python clean.py`),
-// и закодированные команды (`powershell -EncodedCommand …`).
+// диске) и запуск скрипта, который удаляет внутри себя (`python clean.py`).
 
 const DELETE_PROGRAMS = new Set([
   'del', 'erase', 'rm', 'rmdir', 'rd', 'remove-item', 'ri', 'unlink', 'rimraf',
@@ -157,6 +158,16 @@ function stripPrefixes(words) {
       else if (w[1] === '==' || /^(?:equ|neq|lss|leq|gtr|geq)$/i.test(w[1] || '')) w = w.slice(3);
       continue;
     }
+    // PowerShell: $p = Start-Process …, $p=Start-Process …
+    if (/^\$[\w:]+$/.test(w[0]) && w[1] === '=') {
+      w = w.slice(2);
+      continue;
+    }
+    const assigned = w[0].match(/^\$[\w:]+=(.*)$/);
+    if (assigned) {
+      w = assigned[1] ? [assigned[1], ...w.slice(1)] : w.slice(1);
+      continue;
+    }
     if (!PREFIX_WORDS.has(head)) break;
     w = w.slice(1);
     // флаги и VAR=1 после префикса (xargs -0 -n 1, env A=1, sudo -u x)
@@ -169,6 +180,82 @@ function stripPrefixes(words) {
   return w;
 }
 
+/**
+ * Параметр PowerShell: полное имя, любое его сокращение не короче min или псевдоним.
+ * powershell.exe принимает и «/enc», и «--enc», и длинное тире вместо дефиса.
+ */
+function isParam(word, name, min = 1, aliases = []) {
+  const m = String(word || '').match(/^(?:--?|\/|[\u2013-\u2015])([a-z]+)$/i);
+  if (!m) return false;
+  const p = m[1].toLowerCase();
+  return aliases.includes(p) || (p.length >= min && name.startsWith(p));
+}
+
+const isEncodedFlag = (w) => isParam(w, 'encodedcommand', 1, ['ec']);
+const isPowerShell = (prog) => prog === 'powershell' || prog === 'pwsh';
+
+/** Текст из -EncodedCommand (base64 от UTF-16LE) или null, если не расшифровать. */
+function decodeCommand(value) {
+  const v = String(value || '');
+  if (!v || !/^[a-z0-9+/]+={0,2}$/i.test(v)) return null;
+  const bytes = Buffer.from(v, 'base64');
+  if (!bytes.length || bytes.length % 2) return null;
+  return bytes.toString('utf16le');
+}
+
+/** Код, который получит powershell: -EncodedCommand, -Command или просто слова после параметров. */
+function powershellInner(words) {
+  for (let k = 1; k < words.length; k++) {
+    const w = words[k];
+    if (isEncodedFlag(w)) {
+      const text = decodeCommand(words[k + 1]);
+      return text ? [text] : [];
+    }
+    if (isParam(w, 'command')) return [words.slice(k + 1).join(' ')];
+    if (isParam(w, 'file')) return [];
+    if (/^(?:[-\u2013-\u2015]|\/[a-z]+$)/i.test(w)) {
+      const valued = isParam(w, 'executionpolicy', 2, ['ep']) || isParam(w, 'windowstyle') || isParam(w, 'version')
+        || isParam(w, 'inputformat', 2, ['if']) || isParam(w, 'outputformat', 1, ['of']) || isParam(w, 'configurationname', 4)
+        || isParam(w, 'psconsolefile') || isParam(w, 'workingdirectory', 2, ['wd']) || isParam(w, 'settingsfile', 3);
+      if (valued) k++;
+      continue;
+    }
+    return [words.slice(k).join(' ')];
+  }
+  return [];
+}
+
+/** Что запускает Start-Process: программа и её аргументы одной строкой. */
+function startProcessInner(words) {
+  const program = [];
+  const args = [];
+  for (let k = 1; k < words.length; k++) {
+    const w = words[k];
+    if (isParam(w, 'argumentlist', 1, ['args'])) {
+      // Список через запятую может занимать несколько слов: '/c', 'del x'
+      do args.push(words[++k] || '');
+      while (k + 1 < words.length && (/,$/.test(words[k]) || /^,/.test(words[k + 1])));
+    } else if (isParam(w, 'filepath', 1, ['path', 'pspath', 'literalpath'])) program.push(words[++k] || '');
+    else if (isParam(w, 'verb', 4) || isParam(w, 'windowstyle', 2) || isParam(w, 'workingdirectory', 2)
+      || isParam(w, 'credential') || isParam(w, 'environment') || /^-redirectstandard/i.test(w)) k++;
+    else if (['wait', 'nonewwindow', 'passthru', 'loaduserprofile', 'usenewenvironment'].some((n) => isParam(w, n, 2, ['nnw', 'lup']))) continue;
+    else (program.length ? args : program).push(w);
+  }
+  return [[...program, ...args].join(' ').replace(/,/g, ' ')];
+}
+
+/** Что запускает cmd start: [«заголовок»] [/b /wait /d папка …] программа аргументы. */
+function cmdStartInner(words) {
+  const skipFlags = (list) => {
+    let k = 0;
+    while (k < list.length && (list[k] === '' || /^\/[a-z]+/i.test(list[k]))) k += /^\/(?:d|node|affinity)$/i.test(list[k]) ? 2 : 1;
+    return list.slice(k);
+  };
+  const rest = skipFlags(words.slice(1));
+  // Кавычки уже сняты, поэтому первое слово может быть заголовком окна — смотрим оба варианта.
+  return [rest, skipFlags(rest.slice(1))].filter((x) => x.length).map((x) => x.join(' '));
+}
+
 /** Команда внутри обёртки (cmd /c …, powershell -c …, bash -c …) или null. */
 function innerCommands(words) {
   const prog = baseProgram(words[0]);
@@ -177,7 +264,9 @@ function innerCommands(words) {
     return i > 0 ? [words.slice(i + 1).join(' ')] : [];
   };
   if (prog === 'cmd') return after(/^\/[ck]$/i);
-  if (prog === 'powershell' || prog === 'pwsh') return after(/^-(?:c|command)$/i);
+  if (isPowerShell(prog)) return powershellInner(words);
+  if (prog === 'start-process' || prog === 'saps') return startProcessInner(words);
+  if (prog === 'start') return [...cmdStartInner(words), ...startProcessInner(words)]; // cmd start и псевдоним Start-Process
   if (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(prog)) return after(/^-[a-z]*c$/i);
   if (prog === 'wsl') {
     let k = 1;
@@ -248,6 +337,43 @@ function fileDeletions(command, depth = 0) {
   return [...new Set(found)];
 }
 
+// 1б. Команда, которую человек не прочитает или которая уходит из-под надзора.
+//
+// -EncodedCommand прячет текст в base64: спрашиваем всегда, даже если внутри
+// безобидное, а в карточке показываем расшифровку. Start-Process (saps, start,
+// [Diagnostics.Process]::Start) запускает отдельный процесс: его вывода агент
+// не видит, а с -Verb RunAs он получает права администратора.
+const PROCESS_API = /\[(?:system\.)?diagnostics\.process\]::start\s*\(/i;
+
+/**
+ * Скрытые и отдельные запуски в команде — для карточки подтверждения.
+ *   encoded — расшифрованные тексты (null: расшифровать не удалось);
+ *   starts  — части команды, которые запускают отдельный процесс.
+ */
+function hiddenLaunches(command, depth = 0) {
+  const text = String(command || '');
+  const encoded = [];
+  const starts = [];
+  for (const raw of splitCommand(text)) {
+    const words = stripPrefixes(raw);
+    if (!words.length) continue;
+    const prog = baseProgram(words[0]);
+    if (isPowerShell(prog)) {
+      const i = words.findIndex((w, k) => k > 0 && (isEncodedFlag(w) || isParam(w, 'command') || isParam(w, 'file')));
+      if (i > 0 && isEncodedFlag(words[i])) encoded.push(decodeCommand(words[i + 1]));
+    }
+    if (['start-process', 'saps', 'start'].includes(prog)) starts.push(words.filter(Boolean).join(' '));
+    if (depth >= 4) continue;
+    for (const sub of innerCommands(words)) {
+      const r = hiddenLaunches(sub, depth + 1);
+      encoded.push(...r.encoded);
+      starts.push(...r.starts);
+    }
+  }
+  if (depth === 0 && PROCESS_API.test(text)) starts.push(text.trim());
+  return { encoded: [...new Set(encoded)], starts: [...new Set(starts)] };
+}
+
 // 4. Папка настроек с ключами: ~/.d3m3nk0 или .d3m3nk0 в проекте.
 const SECRET_HINT = /\.d3m3nk0(?![\w-])/i;
 
@@ -302,6 +428,8 @@ function isDangerous(toolName, input, workdir) {
     const command = String(input?.command || '');
     if (DELETE_PATTERNS.some((re) => re.test(command))) return true;
     if (fileDeletions(command).length) return true;
+    const hidden = hiddenLaunches(command);
+    if (hidden.encoded.length || hidden.starts.length) return true;
     if (DOWNLOAD_EXEC.some((re) => re.test(command))) return true;
     if (SECRET_HINT.test(command)) return true;
     return writesProtected(command, workdir);
@@ -314,4 +442,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, fileDeletions, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
+module.exports = { isDangerous, fileDeletions, hiddenLaunches, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
