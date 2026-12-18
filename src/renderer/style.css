@@ -346,6 +346,7 @@ footer {
 .msg-tools.assistant { margin-left: -5px; }
 .msg-tool { display: inline-flex; padding: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.6; }
 .msg-tool:hover, .msg-tool:focus-visible, .msg-tool.done, .msg-tool.failed { opacity: 1; color: var(--text); background: var(--panel-2); }
+.msg-tool.on { opacity: 1; color: var(--accent); }
 .msg-tool.done { color: var(--ok); }
 .msg-tool.failed { color: var(--err); }
 .msg-tool:focus-visible { outline: 2px solid var(--accent); }
@@ -617,6 +618,10 @@ button.ghost {
 }
 button.ghost:hover { color: var(--text); background: var(--panel-2); }
 button.danger { background: var(--danger-bg); border-color: var(--danger-border); }
+.mic { display: inline-flex; align-items: center; padding: 6px 9px; background: transparent; border-color: var(--line); color: var(--muted); }
+.mic:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
+/* Запись: кольцо вокруг кнопки растёт с громкостью (--level 0…1 ставит app.js). */
+.mic.on { color: var(--err); border-color: var(--err); box-shadow: 0 0 0 calc(2px + var(--level, 0) * 7px) color-mix(in srgb, var(--err) 25%, transparent); }
 #send { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; padding: 6px 18px; }
 #send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--strong)); }
 button { transition: background 0.15s, border-color 0.15s, color 0.15s; }

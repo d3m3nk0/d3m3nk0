@@ -35,6 +35,10 @@ contextBridge.exposeInMainWorld('d3', {
   abort: () => ipcRenderer.invoke('agent:abort'),
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   plugins: () => ipcRenderer.invoke('mcp:plugins'),
+  // Голос: ключ, как и у профилей, в окно не возвращается.
+  saveVoice: (patch) => ipcRenderer.invoke('voice:save', patch),
+  voiceKeyFromHermes: () => ipcRenderer.invoke('voice:hermesKey'),
+  transcribe: (data, mime) => ipcRenderer.invoke('voice:transcribe', { data, mime }),
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   replyPermission: (id, approved, always = false) => ipcRenderer.send('permission:reply', { id, approved, always }),
   onEvent: (cb) => ipcRenderer.on('agent:event', (_e, ev) => cb(ev)),

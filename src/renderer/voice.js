@@ -1,0 +1,187 @@
+'use strict';
+
+/**
+ * Голос в окне: запись с микрофона и озвучка ответов голосами Windows.
+ * Распознавание — в главном процессе (src/core/voice.js). Озвучка берёт только
+ * локальные голоса: текст ответа не покидает компьютер.
+ *
+ * speakable(), chunks(), pickVoice() — чистые функции, их проверяет test/unit.js.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Voice = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  /** Markdown ответа → текст для чтения вслух. codeNote — что сказать вместо блока кода. */
+  function speakable(markdown, codeNote = '') {
+    return String(markdown || '')
+      .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|$(?![\s\S]))/gm, `\n${codeNote}\n`)
+      .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, ' ')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, ' ')
+      .replace(/^[ \t]*\|?[ \t:|-]*-{3,}[ \t:|-]*$/gm, '') // черта таблицы и <hr>
+      .replace(/^[ \t]*\|(.*)\|[ \t]*$/gm, (_m, row) => row.split('|').map((c) => c.trim()).filter(Boolean).join(', '))
+      .replace(/^[ \t]*(?:#{1,6}|>|[-*+])[ \t]+/gm, '')
+      .replace(/\*\*|__|~~|`/g, '')
+      .replace(/(^|[^\p{L}\p{N}])[*_]([^\s*_](?:[^*_\n]*[^\s*_])?)[*_](?![\p{L}\p{N}])/gu, '$1$2')
+      .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ *\n\s*/g, '\n')
+      .trim();
+  }
+
+  /** Куски по предложениям: длинную реплику Chromium обрывает на середине. */
+  function chunks(text, max = 220) {
+    const out = [];
+    for (const line of String(text).split('\n')) {
+      let cur = '';
+      for (let part of line.match(/[^.!?…;]+[.!?…;]*\s*/g) || (line.trim() ? [line] : [])) {
+        while (part.length > max) {
+          const cut = part.lastIndexOf(' ', max);
+          const at = cut > 0 ? cut : max;
+          if (cur) out.push(cur.trim());
+          cur = '';
+          out.push(part.slice(0, at).trim());
+          part = part.slice(at);
+        }
+        if (cur.length + part.length > max) {
+          out.push(cur.trim());
+          cur = '';
+        }
+        cur += part;
+      }
+      if (cur.trim()) out.push(cur.trim());
+    }
+    return out.filter(Boolean);
+  }
+
+  /** Голос: выбранный в настройках, иначе первый локальный для языка; нет такого — null. */
+  function pickVoice(voices, lang, name) {
+    const local = voices.filter((v) => v.localService);
+    return local.find((v) => v.name === name) || local.find((v) => v.lang.toLowerCase().startsWith(lang)) || null;
+  }
+
+  /* ------------------------------- озвучка ------------------------------- */
+
+  let speaking = null; // { onEnd } текущего чтения
+
+  function stopSpeaking() {
+    const cur = speaking;
+    speaking = null;
+    if (!cur) return;
+    speechSynthesis.cancel();
+    cur.onEnd();
+  }
+
+  /** Прочитать вслух. false — нечего читать или нет голоса; onEnd — закончил или остановлен. */
+  function speak(text, { lang, voiceName, rate = 1, onEnd = () => {} }) {
+    stopSpeaking();
+    const voice = pickVoice(speechSynthesis.getVoices(), lang, voiceName);
+    const parts = chunks(text);
+    if (!voice || !parts.length) return false;
+    const job = { onEnd, keep: [] }; // keep: иначе сборщик мусора съедает реплики вместе с их событиями
+    speaking = job;
+    const finish = () => {
+      if (speaking !== job) return;
+      speaking = null;
+      onEnd();
+    };
+    parts.forEach((part, i) => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.voice = voice;
+      u.lang = voice.lang;
+      u.rate = rate;
+      u.onerror = finish;
+      if (i === parts.length - 1) u.onend = finish;
+      job.keep.push(u);
+      speechSynthesis.speak(u);
+    });
+    return true;
+  }
+
+  /* -------------------------------- запись ------------------------------- */
+
+  const MAX_MS = 5 * 60000;
+  const QUIET = 0.004; // громче этого (RMS) — звук был; тишину Whisper «слышит» как случайные фразы
+
+  /** Самый громкий отрезок (RMS) среди кусков по size отсчётов. */
+  function loudest(samples, size) {
+    let max = 0;
+    for (let from = 0; from < samples.length; from += size) {
+      const to = Math.min(samples.length, from + size);
+      let sum = 0;
+      for (let i = from; i < to; i++) sum += samples[i] * samples[i];
+      max = Math.max(max, Math.sqrt(sum / (to - from)));
+    }
+    return max;
+  }
+
+  /**
+   * Тишина ли в записи. Считаем по готовой записи, а не по таймеру индикатора:
+   * в свёрнутом окне таймеры идут раз в секунду, и короткая фраза терялась.
+   */
+  async function isSilent(ctx, bytes) {
+    try {
+      const audio = await ctx.decodeAudioData(bytes.slice(0)); // slice: decode забирает буфер себе
+      return loudest(audio.getChannelData(0), Math.round(audio.sampleRate / 20)) < QUIET;
+    } catch {
+      return false; // не разобрали — пусть решает сервер
+    }
+  }
+
+  /**
+   * Начать запись. Возвращает { stop(), cancel(), done }: done → { data, mime }
+   * или null (отменено или ничего не слышно: тогда { silent: true }).
+   */
+  async function record({ onLevel = () => {} } = {}) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    let ctx;
+    let recorder;
+    const release = () => {
+      for (const t of stream.getTracks()) t.stop();
+      ctx?.close().catch(() => {});
+    };
+    try {
+      ctx = new AudioContext();
+      const meter = ctx.createAnalyser();
+      meter.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(meter);
+      const buf = new Float32Array(meter.fftSize);
+      const tick = setInterval(() => {
+        meter.getFloatTimeDomainData(buf);
+        onLevel(Math.min(1, loudest(buf, buf.length) * 6));
+      }, 80);
+
+      const parts = [];
+      let cancelled = false;
+      recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 });
+      recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
+      const stop = () => recorder.state !== 'inactive' && recorder.stop();
+      const limit = setTimeout(stop, MAX_MS);
+      const done = new Promise((resolve, reject) => {
+        recorder.onstop = async () => {
+          clearInterval(tick);
+          clearTimeout(limit);
+          for (const t of stream.getTracks()) t.stop(); // индикатор микрофона гаснет сразу
+          try {
+            if (cancelled) return resolve(null);
+            const bytes = await new Blob(parts).arrayBuffer();
+            resolve((await isSilent(ctx, bytes)) ? { silent: true } : { data: new Uint8Array(bytes), mime: 'audio/webm' });
+          } catch (e) {
+            reject(e);
+          } finally {
+            release();
+          }
+        };
+      });
+      recorder.start();
+      return { stop, done, cancel: () => { cancelled = true; stop(); } };
+    } catch (e) {
+      release();
+      throw e;
+    }
+  }
+
+  return { speakable, chunks, pickVoice, loudest, speak, stopSpeaking, record };
+});

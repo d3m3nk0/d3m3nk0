@@ -79,6 +79,7 @@
         <div class="composer-actions">
           <span id="hint" class="hint"></span>
           <span id="ctx-status" class="ctx-status" hidden><span class="ctx-meter"><span id="ctx-fill" class="ctx-fill"></span></span><span id="ctx-text"></span></span>
+          <button id="mic" type="button" class="mic" title="Голосовой ввод (Ctrl+M)" aria-label="Голосовой ввод (Ctrl+M)" aria-pressed="false"></button>
           <button id="stop" class="danger" hidden>Стоп</button>
           <button id="send">Отправить</button>
         </div>
@@ -99,6 +100,7 @@
             <button type="button" data-tab="work">Работа и доступ</button>
             <button type="button" data-tab="creator">Режим создателя</button>
             <button type="button" data-tab="appearance">Внешний вид</button>
+            <button type="button" data-tab="voice">Голос</button>
             <div class="sv2-sep"></div>
             <button type="button" data-tab="plugins">Плагины</button>
           </nav>
@@ -274,6 +276,46 @@
               </div>
             </section>
 
+            <section data-pane="voice" hidden>
+              <h3>Голосовой ввод</h3>
+              <p class="pane-note">Кнопка с микрофоном у поля ввода или Ctrl+M: начать и закончить запись, Esc — отменить. Запись уходит на серверы Groq, где её распознаёт Whisper; на диск она не пишется.</p>
+              <div id="voice-key-state" class="pane-note" role="status"></div>
+              <label>Ключ Groq
+                <input id="voice-key" type="password" autocomplete="off" placeholder="ключ хранится в ~/.d3m3nk0/config.json" />
+              </label>
+              <div class="dialog-actions">
+                <button type="button" id="voice-key-clear" class="ghost">Удалить ключ</button>
+                <button type="button" id="voice-key-hermes" class="ghost">Взять ключ из Hermes</button>
+                <button type="button" id="voice-key-save">Сохранить ключ</button>
+              </div>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><div class="lr-title">Отправлять сразу</div><div class="pane-note">Распознанный текст уходит агенту без проверки. Выключено — текст появляется в поле ввода.</div></div>
+                  <input id="voice-autosend" type="checkbox" class="switch" role="switch" aria-label="Отправлять сразу" />
+                </div>
+              </div>
+
+              <h3 class="look-sub">Озвучка ответов</h3>
+              <p class="pane-note">Читают голоса, установленные в Windows: текст ответа не покидает компьютер. Любой ответ можно прослушать кнопкой под ним.</p>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><div class="lr-title">Читать ответы вслух</div><div class="pane-note">Когда агент закончил, последний ответ звучит сам. Блоки кода пропускаются.</div></div>
+                  <input id="voice-speak" type="checkbox" class="switch" role="switch" aria-label="Читать ответы вслух" />
+                </div>
+                <div class="look-row"><div class="lr-title">Голос</div><select id="voice-name" aria-label="Голос"></select></div>
+                <div class="look-row">
+                  <div class="lr-title">Скорость чтения</div>
+                  <select id="voice-rate" aria-label="Скорость чтения">
+                    <option value="0.8">×0.8</option><option value="1">×1</option><option value="1.2">×1.2</option><option value="1.5">×1.5</option><option value="2">×2</option>
+                  </select>
+                </div>
+              </div>
+              <div class="look-foot">
+                <span class="pane-note">Настройки голоса применяются сразу.</span>
+                <button type="button" id="voice-test" class="ghost">Прослушать</button>
+              </div>
+            </section>
+
             <section data-pane="plugins" hidden>
               <h3>Плагины</h3>
               <p class="pane-note">Плагины — это MCP-серверы: они дают агенту новые инструменты. Выключенный плагин не запускается и не тратит токены.</p>
@@ -348,6 +390,7 @@
     <script src="../../node_modules/katex/dist/katex.min.js"></script>
     <script src="markdown.js"></script>
     <script src="start.js"></script>
+    <script src="voice.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

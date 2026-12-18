@@ -24,6 +24,7 @@ const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
 const { NVIDIA_FAST_MODELS } = require('../core/resilience');
 const attachments = require('../core/attachments');
+const voice = require('../core/voice');
 const { cropPlan, killRunning } = require('../core/tools');
 
 // Режим скриншота: GPU-композитинг в удалённой сессии не отдаёт кадр
@@ -178,6 +179,13 @@ function createWindow() {
       sandbox: false,
     },
   });
+  // Electron по умолчанию разрешает странице всё. Окну нужны только микрофон
+  // (голосовой ввод, без камеры) и запись текста в буфер обмена.
+  win.webContents.session.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const types = details?.mediaTypes || [];
+    const micOnly = permission === 'media' && types.length > 0 && types.every((t) => t === 'audio');
+    callback(micOnly || permission === 'clipboard-sanitized-write');
+  });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   // <title> страницы иначе заменил бы заголовок окна с версией.
   win.on('page-title-updated', (e) => e.preventDefault());
@@ -313,6 +321,7 @@ ipcMain.handle('config:get', () => {
     ...config,
     apiKey: config.apiKey ? '••••••••' : '',
     hasKey: !!config.apiKey,
+    voice: voice.publicVoice(config), // без ключа распознавания
     profiles: profiles.maskProfiles(config.profiles), // ключи профилей в окно не уходят
     live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive },
     creatorSuggest: creator.suggestRepo(),
@@ -325,6 +334,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   // Профили меняются только своими командами (profiles:*) — с проверкой и без ключей в окне.
   delete clean.profiles;
   delete clean.activeProfile;
+  delete clean.voice; // голос — через voice:save
   // Кот-суммаризатор: порог 30–95 и профиль фона — только существующий.
   if ('summarizeThreshold' in clean) {
     try {
@@ -760,6 +770,42 @@ ipcMain.handle('theme:set', (_e, theme) => {
   if (config.uiTheme !== theme) config = saveConfig({ uiTheme: theme });
   return { ok: true };
 });
+
+/* ---------------------------------- голос --------------------------------- */
+
+// Настройки голоса не касаются агента: сохраняются сразу, без его пересборки.
+function saveVoice(patch) {
+  config = saveConfig({ voice: voice.mergeVoice(config, patch) });
+  return { ok: true, voice: voice.publicVoice(config) };
+}
+
+ipcMain.handle('voice:save', (_e, patch) => {
+  try {
+    return saveVoice(patch && typeof patch === 'object' ? patch : {});
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Ключ Groq из Hermes: только по кнопке, значение в окно не уходит.
+ipcMain.handle('voice:hermesKey', () => {
+  try {
+    const apiKey = voice.hermesGroqKey();
+    if (!apiKey) return { ok: false, error: tr('В настройках Hermes нет ключа Groq') };
+    return saveVoice({ apiKey });
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('voice:transcribe', async (_e, { data, mime }) => {
+  try {
+    return { ok: true, text: await voice.transcribe({ config, data, mime, language: I18N.getLang() }) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
 ipcMain.handle('mcp:plugins', () => describePlugins(config.mcpServers, mcpReport));
 
 ipcMain.on('permission:reply', (_e, { id, approved, always }) => {

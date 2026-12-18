@@ -70,6 +70,7 @@ flowchart TB
     SU["summarizer.js<br/>кот-суммаризатор"]
     CE["child-env.js<br/>окружение дочерних процессов"]
     FO["folders.js<br/>папки-проекты"]
+    VO["voice.js<br/>распознавание речи"]
   end
 
   I18N["src/i18n<br/>tr / t, словарь ru-en-fr"]
@@ -89,7 +90,8 @@ flowchart TB
   A --> MC --> MCPS
   A --> CX & PE & D & CR & SU
   T & MC --> CE
-  M --> FO
+  M --> FO & VO
+  VO --> STT[("Groq Whisper")]
   PF --> PR
   AS --> PF
   CORE -.-> I18N
@@ -117,11 +119,12 @@ flowchart TB
 | `src/core/creator.js` | режим создателя (см. раздел 8) | `creatorConfig()`, `creatorBlock()` |
 | `src/core/summarizer.js` | кот-суммаризатор: при заполнении бюджета выше порога (70 %) старая часть активной истории сжимается в резюме отдельным запросом; журнал не меняется, только запись `summary` | `shouldSummarize()`, `summarize()`, `applyToHistory()` |
 | `src/core/child-env.js` | окружение для `run_command` и MCP: только белый список системных переменных + `envPassthrough` из конфига, без имён-секретов | `childEnv()`, `isSecretName()` |
+| `src/core/voice.js` | голосовой ввод: запись из окна → текст через Whisper (Groq), настройки `config.voice` без ключа для окна, ключ из Hermes по кнопке. Озвучка — в окне, `src/renderer/voice.js` | `transcribe()`, `mergeVoice()`, `publicVoice()` |
 | `src/core/folders.js` | папки-проекты в левой колонке окна (`config.folders`), сравнение путей без учёта регистра | `addFolder()`, `removeFolder()`, `sameDir()` |
 | `src/i18n/` | строки интерфейса и промпта на ru/en/fr; ключ словаря — русская строка | `tr()`, `t()`, `setLang()` |
 | `src/main/main.js` | окно Electron, сборка агента, IPC-обработчики, подтверждения, обрезка картинок через `nativeImage` | — |
 | `src/main/preload.js` | единственный мост окна к главному процессу (`window.d3`) | — |
-| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `markdown.js` (Markdown и KaTeX), `look.js` (тема, шрифты), `start.js` (стартовый экран: кот и звёздный фон) | — |
+| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка), `start.js` (стартовый экран: кот и звёздный фон) | — |
 | `cli.js` | тот же агент в терминале, подтверждения через readline | — |
 | `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
 

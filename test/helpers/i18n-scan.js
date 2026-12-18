@@ -26,6 +26,8 @@ const FILES = [
   'src/renderer/app.js',
   'src/renderer/look.js',
   'src/renderer/markdown.js',
+  'src/renderer/voice.js',
+  'src/core/voice.js',
   'src/core/agent.js',
   'src/core/profiles.js',
   'src/core/providers.js',
