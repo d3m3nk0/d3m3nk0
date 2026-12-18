@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { HOME, loadConfig, saveConfig } = require('../core/config');
+const { iconFile } = require('./app-icon');
 const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
@@ -179,7 +180,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: windowBg(),
     title: `d3m3nk0 ${VERSION_SHORT}`,
-    icon: path.join(__dirname, 'icon.png'), // кот: окно и панель задач
+    icon: iconFile(HOME, app.getAppPath()), // кот: окно и панель задач
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

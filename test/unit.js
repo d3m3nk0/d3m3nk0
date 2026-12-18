@@ -1642,6 +1642,20 @@ async function testWindowGuard() {
   });
 }
 
+async function testAppIcon() {
+  const { iconFile } = require('../src/main/app-icon');
+  await check('иконка: песочница — копия с настройками внутри своей папки, файлы на месте', () => {
+    const root = path.join(tmpDir('icon'), 'd3m3nk0');
+    const name = (home, platform) => path.basename(iconFile(home, root, platform));
+    assert.strictEqual(name(path.join(root, '.d3m3nk0'), 'win32'), 'icon-sandbox.ico');
+    for (const home of [path.join(root, '..', '.d3m3nk0'), `${root}_sandbox`, root]) assert.strictEqual(name(home, 'win32'), 'icon.ico', home);
+    assert.strictEqual(name(path.join(root, '.d3m3nk0'), 'linux'), 'icon-sandbox.png');
+    for (const platform of ['win32', 'linux']) {
+      for (const home of [root, path.join(root, '.d3m3nk0')]) assert.ok(fs.existsSync(iconFile(home, root, platform)));
+    }
+  });
+}
+
 async function main() {
   await testPermissions();
   await testConfig();
@@ -1657,6 +1671,7 @@ async function main() {
   await testLook();
   await testVoice();
   await testWindowGuard();
+  await testAppIcon();
 
   const failed = results.filter((r) => r.startsWith('FAIL')).length;
   finished = true;
