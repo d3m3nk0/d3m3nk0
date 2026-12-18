@@ -17,9 +17,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const zlib = require('node:zlib');
 const assert = require('node:assert');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'd3m3nk0-window-'));
@@ -31,96 +30,7 @@ const CHECK_TIMEOUT_MS = 90000; // дольше — что-то зависло, 
 
 /* ------------------------------- вспомогательное ------------------------------ */
 
-/**
- * Настоящий PNG без зависимостей: сигнатура, IHDR, IDAT (zlib), IEND.
- * Нужен именно корректный файл — nativeImage иначе не построит превью.
- */
-function pngBytes(width, height, rgb) {
-  // rgb — [r, g, b] на всю картинку или функция (x, y) => [r, g, b].
-  const colorAt = typeof rgb === 'function' ? rgb : () => rgb;
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (buf) => {
-    let c = 0xffffffff;
-    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-    const sum = Buffer.alloc(4);
-    sum.writeUInt32BE(crc(body));
-    return Buffer.concat([len, body, sum]);
-  };
-
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // бит на канал
-  ihdr[9] = 2; // truecolor RGB
-  const raw = Buffer.alloc((width * 3 + 1) * height); // фильтр 0 в начале каждой строки
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * (width * 3 + 1) + 1 + x * 3;
-      const [r, g, b] = colorAt(x, y);
-      raw[i] = r;
-      raw[i + 1] = g;
-      raw[i + 2] = b;
-    }
-  }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', zlib.deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Подключение к вкладке по WebSocket + обещания на ответы CDP. */
-function connect(wsUrl) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    const waiting = new Map();
-    const events = [];
-    let nextId = 1;
-    ws.onmessage = (m) => {
-      const msg = JSON.parse(m.data);
-      if (msg.id && waiting.has(msg.id)) {
-        const { resolve: res, reject: rej } = waiting.get(msg.id);
-        waiting.delete(msg.id);
-        if (msg.error) rej(new Error(JSON.stringify(msg.error)));
-        else res(msg.result);
-      } else if (msg.method) {
-        events.push(msg);
-      }
-    };
-    ws.onerror = (e) => reject(new Error(String(e.message || e)));
-    ws.onopen = () =>
-      resolve({
-        events,
-        send(method, params = {}) {
-          const id = nextId++;
-          return new Promise((res, rej) => {
-            waiting.set(id, { resolve: res, reject: rej });
-            ws.send(JSON.stringify({ id, method, params }));
-          });
-        },
-        close: () => ws.close(),
-      });
-  });
-}
-
-function killApp(child) {
-  if (!child || child.exitCode != null) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill('SIGKILL');
-}
+const { pngBytes, sleep, connect, killApp } = require('./helpers/window');
 
 async function main() {
   // В Node require('electron') — это путь к исполняемому файлу, а не API.

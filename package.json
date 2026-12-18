@@ -13,7 +13,7 @@
     "test:unit": "node test/unit.js",
     "test:mcp": "node test/mcp-smoke.js",
     "test:regression": "node test/regression.js",
-    "test:window": "node test/window-attachments.js",
+    "test:window": "node test/window-attachments.js && node test/window-comfort.js",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/summarizer.js test/rules.js test/regression.js"
   },
   "license": "MIT",

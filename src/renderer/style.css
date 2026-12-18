@@ -1078,3 +1078,11 @@ svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
 .lightbox-bar { display: flex; align-items: center; gap: 10px; max-width: 92vw; padding: 5px 6px 5px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 12.5px; }
 .lightbox-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lightbox-bar button { flex: none; border-radius: 999px; padding: 4px 12px; }
+
+/* Фото профиля: внизу слева и в «Настройки → Профиль». */
+.avatar.photo { background: none; overflow: hidden; }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.avatar-row { display: flex; align-items: center; gap: 16px; }
+.avatar-big { width: 72px; height: 72px; font-size: 28px; }
+.avatar-actions { display: flex; gap: 8px; margin-top: 8px; }
+.avatar-actions [hidden] { display: none; }

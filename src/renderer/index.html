@@ -108,6 +108,18 @@
           <div class="sv2-pane settings-form">
             <section data-pane="profile">
               <h3>Профиль</h3>
+              <div class="avatar-row">
+                <span id="s-avatar" class="avatar avatar-big" aria-hidden="true">?</span>
+                <div>
+                  <div class="lr-title">Фото профиля</div>
+                  <div class="pane-note">Видно только в этом окне, внизу слева. Хранится на этом компьютере.</div>
+                  <div class="avatar-actions">
+                    <button type="button" id="avatar-pick">Выбрать фото</button>
+                    <button type="button" id="avatar-clear" class="ghost" hidden>Убрать фото</button>
+                  </div>
+                  <div id="avatar-error" class="field-error" role="status" hidden></div>
+                </div>
+              </div>
               <label>Ваше имя (для меню внизу слева)
                 <input id="s-name" placeholder="по умолчанию — имя пользователя Windows" />
               </label>

@@ -11,7 +11,7 @@ const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeIma
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { loadConfig, saveConfig } = require('../core/config');
+const { HOME, loadConfig, saveConfig } = require('../core/config');
 const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
@@ -526,9 +526,48 @@ function providerLabel(cfg) {
   return hit ? known[hit] : host;
 }
 
+// Фото профиля: квадрат 256×256 в папке настроек. В окно уходит data URL.
+const AVATAR = path.join(HOME, 'avatar.png');
+const AVATAR_SIDE = 256;
+
+function avatarData() {
+  try {
+    return `data:image/png;base64,${fs.readFileSync(AVATAR).toString('base64')}`;
+  } catch {
+    return null; // фото не выбрано — в окне первая буква имени
+  }
+}
+
+ipcMain.handle('avatar:pick', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: tr('Фото профиля'),
+    properties: ['openFile'],
+    filters: [{ name: tr('Картинки'), extensions: ['png', 'jpg', 'jpeg'] }],
+  });
+  if (res.canceled || !res.filePaths[0]) return { ok: false };
+  const img = nativeImage.createFromPath(res.filePaths[0]);
+  if (img.isEmpty()) return { ok: false, error: tr('Не удалось прочитать картинку. Подойдёт PNG или JPEG') };
+  // Середина по короткой стороне: лицо обычно в центре.
+  const { width, height } = img.getSize();
+  const side = Math.min(width, height);
+  const rect = { x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side };
+  try {
+    fs.writeFileSync(AVATAR, img.crop(rect).resize({ width: AVATAR_SIDE, height: AVATAR_SIDE, quality: 'best' }).toPNG());
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+  return { ok: true };
+});
+
+ipcMain.handle('avatar:clear', () => {
+  fs.rmSync(AVATAR, { force: true });
+  return { ok: true };
+});
+
 // Меню профиля внизу слева: имя, через кого подключена модель, есть ли ключ.
 ipcMain.handle('app:info', () => ({
   name: (config.displayName || '').trim() || os.userInfo().username,
+  avatar: avatarData(),
   provider: live().activeProfileName || providerLabel(live()),
   // Профиль без ключа (локальная модель) — нормально, предупреждение «нет ключа» не нужно.
   hasKey: !!live().apiKey || !!live().activeProfileName,

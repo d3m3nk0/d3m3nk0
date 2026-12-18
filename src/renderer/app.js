@@ -1659,6 +1659,7 @@ async function openSettings(tab = 'profile') {
   mcpDraft = structuredClone(currentConfig?.mcpServers || {});
   syncMcpJson();
   $('plugin-filter').value = '';
+  $('avatar-error').hidden = true;
   $('pa-error').hidden = true;
   $('mcp-json-error').hidden = true;
   renderLook();
@@ -2003,12 +2004,33 @@ async function refreshProfile() {
   const info = await window.d3.appInfo();
   $('app-version').textContent = info.versionShort || ''; // из package.json, через главный процесс
   $('pf-name').textContent = info.name;
-  $('pf-avatar').textContent = (info.name.trim()[0] || '?').toUpperCase();
+  // Фото, если выбрано, иначе первая буква имени — внизу слева и в настройках.
+  for (const node of [$('pf-avatar'), $('s-avatar')]) {
+    node.classList.toggle('photo', !!info.avatar);
+    if (info.avatar) {
+      const img = el('img');
+      img.alt = '';
+      img.src = info.avatar;
+      node.replaceChildren(img);
+    } else {
+      node.textContent = (info.name.trim()[0] || '?').toUpperCase();
+    }
+  }
+  $('avatar-clear').hidden = !info.avatar;
   $('pf-sub').textContent = info.hasKey ? info.provider : `${info.provider} · ${tr('нет ключа')}`;
   $('pf-sub').classList.toggle('warn', !info.hasKey);
   $('pm-head').textContent = info.hasKey ? tr('Модель через {provider} по API-ключу', { provider: info.provider }) : tr('API-ключ не задан');
   return info;
 }
+
+async function changeAvatar(promise) {
+  const res = await promise;
+  $('avatar-error').textContent = res.error || '';
+  $('avatar-error').hidden = !res.error;
+  if (res.ok) await refreshProfile();
+}
+$('avatar-pick').onclick = () => changeAvatar(window.d3.pickAvatar());
+$('avatar-clear').onclick = () => changeAvatar(window.d3.clearAvatar());
 
 function setProfileMenu(open) {
   profileMenu.hidden = !open;

@@ -688,5 +688,11 @@
     ['Открыть картинку {name}', 'Open image {name}', 'Ouvrir l’image {name}'],
     ['ещё {n}', '{n} more', 'encore {n}'],
     ['свернуть', 'collapse', 'réduire'],
+    ['Фото профиля', 'Profile photo', 'Photo de profil'],
+    ['Картинки', 'Images', 'Images'],
+    ['Не удалось прочитать картинку. Подойдёт PNG или JPEG', 'Could not read the image. Use PNG or JPEG', 'Image illisible. Utilisez PNG ou JPEG'],
+    ['Видно только в этом окне, внизу слева. Хранится на этом компьютере.', 'Visible only in this window, bottom left. Stored on this computer.', 'Visible seulement dans cette fenêtre, en bas à gauche. Enregistrée sur cet ordinateur.'],
+    ['Выбрать фото', 'Choose photo', 'Choisir une photo'],
+    ['Убрать фото', 'Remove photo', 'Retirer la photo'],
   ];
 });

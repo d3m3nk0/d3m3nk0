@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('d3', {
   modelMenu: () => ipcRenderer.invoke('model:menu'),
   openExternal: (url) => ipcRenderer.invoke('shell:open', url),
   appInfo: () => ipcRenderer.invoke('app:info'),
+  pickAvatar: () => ipcRenderer.invoke('avatar:pick'),
+  clearAvatar: () => ipcRenderer.invoke('avatar:clear'),
   usage: () => ipcRenderer.invoke('usage:get'),
   openPlace: (place) => ipcRenderer.invoke('shell:openPlace', place),
   attachBytes: (name, data) => ipcRenderer.invoke('attach:bytes', { name, data }),
