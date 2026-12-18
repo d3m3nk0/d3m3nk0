@@ -253,7 +253,7 @@ async function main() {
     await check('ошибка модели показана, окно вернулось в рабочее состояние', async () => {
       const res = await evaluate(`(() => ({
         err: [...document.querySelectorAll('.msg.error')].map((e) => e.textContent).join(' | '),
-        busy: document.getElementById('send').disabled,
+        busy: document.body.classList.contains('busy'),
       }))()`);
       assert.ok(/Сеть недоступна|не ответила|Ошибка/i.test(res.err), `нет сообщения об ошибке: ${res.err}`);
       assert.strictEqual(res.busy, false, 'окно осталось занятым');
@@ -454,7 +454,7 @@ async function main() {
           await evaluate(`document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click();`);
           for (let i = 0; i < 40; i++) {
             await sleep(250);
-            const st = await evaluate(`({ n: document.querySelectorAll('#transcript .tool').length, busy: document.getElementById('send').disabled })`);
+            const st = await evaluate(`({ n: document.querySelectorAll('#transcript .tool').length, busy: document.body.classList.contains('busy') })`);
             if (st.n > before && !st.busy) break;
           }
         };
@@ -605,7 +605,7 @@ async function main() {
         let meta = '';
         for (let i = 0; i < 40 && !meta; i++) {
           await sleep(250);
-          meta = await evaluate(`(() => { const m = [...document.querySelectorAll('#transcript .msg-meta')].pop(); return m && !document.getElementById('send').disabled ? m.textContent : ''; })()`);
+          meta = await evaluate(`(() => { const m = [...document.querySelectorAll('#transcript .msg-meta')].pop(); return m && !document.body.classList.contains('busy') ? m.textContent : ''; })()`);
         }
         assert.strictEqual(local.requests.length, 1, `запросов к профилю: ${local.requests.length}`);
         assert.deepStrictEqual([local.requests[0].model, local.requests[0].authorization], ['local-model', null], 'ушёл заголовок ключа или не та модель');
@@ -684,7 +684,7 @@ async function main() {
             fs.writeFileSync(path.join(process.env.D3M3NK0_SHOT_DIR, `card-${command.split(' ')[1].replace(/\W/g, '')}.png`), Buffer.from(shot.data, 'base64'));
           }
           await evaluate("document.querySelector('.perm button').click()"); // первая — «Отклонить»
-          for (let i = 0; i < 40 && (await evaluate("document.getElementById('send').disabled || !!document.querySelector('.perm')")); i++) await sleep(150);
+          for (let i = 0; i < 40 && (await evaluate("document.body.classList.contains('busy') || !!document.querySelector('.perm')")); i++) await sleep(150);
         }
         assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'цел', 'отклонённая команда выполнилась');
       } finally {

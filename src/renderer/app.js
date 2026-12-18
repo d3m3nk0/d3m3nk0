@@ -217,7 +217,6 @@ async function copyMessage(node, button) {
 
 /** Прошлое сообщение — в поле ввода, к уже набранному: черновик не теряется. */
 function reuseMessage(text, items = []) {
-  if (busy) return;
   for (const a of items) if (!pending.some((p) => p.rel === a.rel)) pending.push({ ...a, note: tr(window.AttachView.NOTES[a.kind]) });
   if (items.length) renderAttachments();
   const draft = input.value.trimEnd();
@@ -737,6 +736,8 @@ let chatEpoch = 0; // растёт при смене чата: голос, на�
 
 function renderHistory(messages) {
   chatEpoch++;
+  queuePaused = queue.length > 0; // очередь писали для другого чата
+  renderQueue();
   window.Voice.stopSpeaking();
   refreshContext();
   leaveStart();
@@ -1245,7 +1246,9 @@ window.d3.onEvent((ev) => {
       finishTurn();
       refreshSessions();
       refreshContext();
+      if (queue.length && !queuePaused && ev.outcome === 'done') lastAnswer = null; // дальше идёт следующее сообщение
       speakLastAnswer();
+      continueQueue(ev.outcome);
       break;
   }
 });
@@ -1257,12 +1260,13 @@ window.d3.onPermission((req) => showPermission(req));
 function setBusy(value) {
   busy = value;
   document.body.classList.toggle('busy', value); // кот машет хвостом быстрее, пока агент работает
-  sendBtn.disabled = value;
+  // Поле остаётся живым: написанное во время работы агента встаёт в очередь.
+  sendBtn.firstChild.nodeValue = tr(value ? 'В очередь' : 'Отправить');
   stopBtn.hidden = !value;
-  input.disabled = value;
   syncMic();
   langSwitch.disabled = value; // смена языка пересобирает агента: только между ответами
-  if (!value) input.focus();
+  // Фокус — в поле, но не из-под рук: человек мог открыть переименование или поиск.
+  if (!value && [document.body, null, stopBtn].includes(document.activeElement)) input.focus();
 }
 
 /* -------------------------------- вложения -------------------------------- */
@@ -1358,13 +1362,83 @@ async function send() {
   }
   if (voiceState !== 'idle') return;
   const typed = input.value.trim();
-  if ((!typed && !pending.length) || busy) return;
-  // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
-  // поэтому текст для модели собирается здесь из готовых строк, без своей таблицы.
-  const text = (typed || tr('Посмотри вложения.')) + (pending.length ? `\n\n${tr('Вложения:')}\n${pending.map((a) => `- ${a.rel} (${a.note || tr('файл — read_file')})`).join('\n')}` : '');
+  if (!typed && !pending.length) return;
+  const msg = { typed, items: pending };
   pending = [];
   renderAttachments();
   input.value = '';
+  if (busy) {
+    queue.push(msg);
+    renderQueue();
+    return;
+  }
+  dispatch(msg);
+}
+
+/* Очередь: сообщения, написанные, пока агент работал. Уходят по одному после
+   каждого удачного хода. «Стоп», ошибка, защита от метаний или смена чата ставят
+   её на паузу: продолжать вслепую нельзя, а текст не должен пропасть. */
+const queueBox = $('queue');
+const queue = []; // { typed, items }
+let queuePaused = false;
+
+function renderQueue() {
+  if (!queue.length) queuePaused = false;
+  queueBox.hidden = !queue.length;
+  queueBox.replaceChildren();
+  if (!queue.length) return;
+  const head = el('div', 'queue-head', queuePaused ? tr('Очередь на паузе') : tr('В очереди — уйдёт, когда агент закончит'));
+  if (queuePaused && !busy) {
+    const go = el('button', 'ghost', tr('Отправить очередь'));
+    go.type = 'button';
+    go.onclick = () => {
+      queuePaused = false;
+      nextInQueue();
+    };
+    head.append(go);
+  }
+  queueBox.append(head);
+  queue.forEach((m, i) => {
+    const row = el('div', 'queue-row');
+    const text = el('span', 'queue-text', m.typed || tr('Посмотри вложения.'));
+    text.title = m.typed;
+    row.append(text);
+    if (m.items.length) row.append(el('span', 'queue-files', `📎 ${m.items.length}`));
+    row.append(
+      toolButton('pencil', tr('Изменить: вернуть в поле ввода'), () => editQueued(i)),
+      toolButton('cross', tr('Убрать из очереди'), () => {
+        queue.splice(i, 1);
+        renderQueue();
+      }),
+    );
+    queueBox.append(row);
+  });
+}
+
+function editQueued(i) {
+  const [m] = queue.splice(i, 1);
+  renderQueue();
+  reuseMessage(m.typed, m.items);
+}
+
+function nextInQueue() {
+  if (busy || !queue.length) return;
+  const m = queue.shift();
+  renderQueue();
+  dispatch(m);
+}
+
+/** Ход окончен: следующее из очереди — только после удачного хода. */
+function continueQueue(outcome) {
+  if (outcome !== 'done') queuePaused = true;
+  renderQueue();
+  if (!queuePaused) nextInQueue();
+}
+
+async function dispatch({ typed, items }) {
+  // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
+  // поэтому текст для модели собирается здесь из готовых строк, без своей таблицы.
+  const text = (typed || tr('Посмотри вложения.')) + (items.length ? `\n\n${tr('Вложения:')}\n${items.map((a) => `- ${a.rel} (${a.note || tr('файл — read_file')})`).join('\n')}` : '');
   window.Voice.stopSpeaking();
   lastAnswer = null;
   addUser(text);
@@ -1400,7 +1474,7 @@ function syncMic() {
   const on = voiceState === 'recording';
   micBtn.classList.toggle('on', on);
   micBtn.setAttribute('aria-pressed', String(on));
-  micBtn.disabled = busy || voiceState === 'starting' || voiceState === 'working';
+  micBtn.disabled = voiceState === 'starting' || voiceState === 'working';
   micBtn.replaceChildren(window.StartScreen.icon(on ? 'square' : 'mic'));
   if (!on) micBtn.style.removeProperty('--level');
 }
@@ -1420,7 +1494,7 @@ function micError(e) {
 
 async function dictate() {
   if (voiceState === 'recording') return recording.stop();
-  if (busy || voiceState !== 'idle') return;
+  if (voiceState !== 'idle') return;
   if (!voiceCfg().hasKey) return openSettings('voice');
   window.Voice.stopSpeaking();
   setVoiceState('starting');
@@ -1516,7 +1590,7 @@ function speakLastAnswer() {
   const skip = stopped;
   lastAnswer = null;
   stopped = false;
-  if (!node || skip || !voiceCfg().speak) return;
+  if (!node || skip || voiceState !== 'idle' || !voiceCfg().speak) return;
   const button = toolRows.get(node)?.querySelector('.msg-tool:nth-child(2)');
   if (button) toggleSpeak(node, button);
 }
@@ -1666,6 +1740,11 @@ $('voice-test').onclick = async () => {
 input.addEventListener('keydown', (e) => {
   // ↑ в пустом поле — последнее своё сообщение, как в терминале.
   if (e.key === 'ArrowUp' && !input.value && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+    if (queue.length) { // сначала — последнее из очереди
+      e.preventDefault();
+      editQueued(queue.length - 1);
+      return;
+    }
     const mine = transcript.querySelectorAll('.msg.user');
     const last = mine[mine.length - 1];
     if (last) {

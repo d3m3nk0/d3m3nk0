@@ -1103,3 +1103,12 @@ svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
 .work > summary:hover { color: var(--text); border-color: var(--line-strong); background: var(--panel-2); }
 .work > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .work-body { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; padding-left: 14px; border-left: 2px solid var(--line); }
+
+/* Очередь сообщений над полем ввода. */
+.queue { display: flex; flex-direction: column; gap: 2px; padding: 8px 8px 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); max-height: 180px; overflow-y: auto; }
+.queue[hidden] { display: none; }
+.queue-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; color: var(--muted); font-size: 12px; }
+.queue-head button { padding: 3px 11px; font-size: 12px; }
+.queue-row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-files { flex: none; color: var(--muted); font-size: 12px; }

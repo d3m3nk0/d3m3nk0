@@ -444,6 +444,7 @@ class Agent {
     const snap = rulesMod.loadRules(this.config.workdir);
     if (snap.error) {
       this.emit({ type: 'error', message: tr('Файл правил {file} с ошибкой: {error}. Исправьте его — до тех пор агент не работает.', { file: rulesMod.RULES_FILE, error: snap.error }) });
+      this.emit({ type: 'idle', outcome: 'error' }); // иначе окно осталось бы занятым
       return;
     }
     this.busy = true;
@@ -466,6 +467,7 @@ class Agent {
     // закрытии окна (shutdown) попасть в историю, а не пропасть.
     const live = (this.live = { streamed: '', calls: null, results: null });
     const guard = new LoopGuard(this.config.loopGuard);
+    let outcome = 'done'; // done | stopped | error | guard: окно решает, слать ли очередь дальше
 
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
@@ -628,6 +630,7 @@ class Agent {
         // остановиться и спросить пользователя, а не пробовать двадцать вариантов.
         const stop = guard.check(toolUses, results);
         if (stop) {
+          outcome = 'guard';
           const note = { role: 'assistant', blocks: [{ type: 'text', text: tr('[Остановлено защитой от метаний: {reason}]', { reason: stop }) }] };
           this.messages.push(note);
           this.record(note);
@@ -637,6 +640,7 @@ class Agent {
       }
     } catch (e) {
       const aborted = e.name === 'AbortError';
+      outcome = aborted ? 'stopped' : 'error';
       if (live.streamed) this.savePartial(live.streamed, aborted ? tr('прервано пользователем') : tr('прервано: {error}', { error: e.message || e }));
       if (aborted) this.emit({ type: 'info', message: tr('Остановлено пользователем') });
       else this.emit({ type: 'error', message: String(e.message || e) });
@@ -644,7 +648,7 @@ class Agent {
       this.busy = false;
       this.controller = null;
       this.live = null;
-      this.emit({ type: 'idle' });
+      this.emit({ type: 'idle', outcome });
       // Ход закончен: готовое резюме применяется, порог проверяется заново.
       // Без await — сжатие идёт в фоне и не держит следующий ход.
       this.afterTurn();

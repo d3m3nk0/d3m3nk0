@@ -703,5 +703,11 @@
     ['действий: {n}', 'actions: {n}', 'actions : {n}'],
     ['изменено файлов: {n}', 'files changed: {n}', 'fichiers modifiés : {n}'],
     ['ошибок: {n}', 'errors: {n}', 'erreurs : {n}'],
+    ['В очередь', 'Queue', 'Mettre en file'],
+    ['Очередь на паузе', 'Queue paused', 'File en pause'],
+    ['В очереди — уйдёт, когда агент закончит', 'Queued — sent when the agent finishes', 'En file — envoyé quand l’agent aura fini'],
+    ['Отправить очередь', 'Send queue', 'Envoyer la file'],
+    ['Изменить: вернуть в поле ввода', 'Edit: move back to the input field', 'Modifier : remettre dans le champ de saisie'],
+    ['Убрать из очереди', 'Remove from queue', 'Retirer de la file'],
   ];
 });

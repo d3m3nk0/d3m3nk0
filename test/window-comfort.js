@@ -73,6 +73,40 @@ async function main() {
       assert.strictEqual((await evaluate(look)).label, 'Ход работы · действий: 1 · изменено файлов: 1');
     });
 
+    await check('очередь: пишется во время ответа, уходит сама, «Стоп» ставит на паузу, правка возвращает текст', async () => {
+      const mine = `[...document.querySelectorAll('.msg.user .msg-text')].map((n) => n.textContent)`;
+      const rows = `[...document.querySelectorAll('.queue-text')].map((n) => n.textContent)`;
+      await evaluate(say('ответь раз'));
+      await evaluate(say('ответь два')); // агент ещё занят первым
+      assert.deepStrictEqual(await evaluate(rows), ['ответь два']);
+      await until(`(${mine}).at(-1) === 'ответь два' && ${IDLE} && document.getElementById('queue').hidden`);
+
+      await evaluate(say('расскажи долго'));
+      await until(`document.querySelector('#transcript > .msg.assistant:last-of-type')?.textContent.includes('слово')`);
+      await evaluate(say('первое'));
+      await evaluate(say('второе'));
+      await snap('queue');
+      await evaluate(`document.getElementById('stop').click()`);
+      await until(IDLE);
+      assert.deepStrictEqual(await evaluate(rows), ['первое', 'второе'], 'после «Стопа» очередь ушла или пропала');
+      await evaluate(`document.getElementById('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))`);
+      assert.strictEqual(await evaluate(`document.getElementById('input').value`), 'второе');
+      await evaluate(`document.getElementById('input').value = ''; document.querySelector('.queue-head button').click()`);
+      await until(`(${mine}).at(-1) === 'первое' && ${IDLE}`);
+      assert.ok(!(await evaluate(mine)).includes('второе'));
+    });
+
+    await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
+      const file = path.join(work, 'agent.permissions.json');
+      fs.writeFileSync(file, '{');
+      try {
+        await evaluate(say('привет'));
+        await until(`document.querySelector('.msg.error') && ${IDLE}`);
+      } finally {
+        fs.rmSync(file);
+      }
+    });
+
     // --- следующие проверки ---
   });
 }

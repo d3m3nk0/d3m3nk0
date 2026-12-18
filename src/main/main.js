@@ -237,7 +237,7 @@ app.whenReady().then(async () => {
           );
           for (let i = 0; i < 240; i++) {
             await new Promise((r) => setTimeout(r, 500));
-            const busy = await win.webContents.executeJavaScript("document.getElementById('send').disabled");
+            const busy = await win.webContents.executeJavaScript("document.body.classList.contains('busy')");
             if (!busy) break;
           }
         } catch (e) {
