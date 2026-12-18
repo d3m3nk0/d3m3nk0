@@ -1359,6 +1359,7 @@ async function testVoice() {
     assert.ok(!JSON.stringify(pub).includes(KEY));
     for (const bad of ['evil.test/', 'a.b', 'x@y', 'a#']) assert.throws(() => V.mergeVoice(config, { azureRegion: bad }), /Регион/, bad);
     assert.throws(() => V.mergeVoice(config, { azureKey: 'a b' }), /лишние символы/);
+    assert.throws(() => V.mergeVoice(config, { azureKey: '01234567-89ab-cdef-0123-456789abcdef' }), /номер подписки/);
   });
 
   await check('Azure: запрос, звук PCM16, экранирование; ошибки понятные и без ключа', async () => {

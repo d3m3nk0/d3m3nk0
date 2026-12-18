@@ -51,6 +51,7 @@
     ['Онлайн, Azure', 'Online, Azure', 'En ligne, Azure'],
     ['ключ сохранён; новый заменит его', 'key saved; a new one replaces it', 'clé enregistrée ; une nouvelle la remplace'],
     ['Сохранено. Нажмите «Прослушать», чтобы проверить.', 'Saved. Press “Listen” to check.', 'Enregistré. Appuyez sur « Écouter » pour vérifier.'],
+    ['Это номер подписки Azure, а не ключ. Ключ — в строке «CLÉ 1» (KEY 1), без дефисов', 'This is the Azure subscription ID, not a key. The key is on the “KEY 1” line and has no dashes', 'C’est l’ID d’abonnement Azure, pas une clé. La clé est sur la ligne « CLÉ 1 », sans tirets'],
     ['Ключ Azure: лишние символы внутри', 'Azure key: stray characters inside', 'Clé Azure : caractères parasites'],
     ['Регион Azure: только буквы и цифры, например westeurope', 'Azure region: letters and digits only, for example westeurope', 'Région Azure : lettres et chiffres seulement, par exemple westeurope'],
     ['Azure: задайте ключ и регион в Настройках → Голос', 'Azure: set the key and region in Settings → Voice', 'Azure : indiquez la clé et la région dans Paramètres → Voix'],

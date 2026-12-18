@@ -50,6 +50,8 @@ function mergeVoice(config, patch = {}) {
   if (typeof patch.azureKey === 'string') {
     const key = patch.azureKey.trim();
     if (/[^\x21-\x7e]/.test(key)) throw new Error(tr('Ключ Azure: лишние символы внутри'));
+    // На странице ресурса рядом с ключами — номер подписки (GUID); ключ бывает только без дефисов.
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) throw new Error(tr('Это номер подписки Azure, а не ключ. Ключ — в строке «CLÉ 1» (KEY 1), без дефисов'));
     next.azureKey = key;
   }
   if (typeof patch.azureRegion === 'string') {
