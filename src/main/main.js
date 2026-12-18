@@ -583,6 +583,40 @@ ipcMain.handle('attach:file', async (_e, src) => {
   }
 });
 
+// Картинка из сообщения: миниатюра (big: false) или крупно. Путь приходит из
+// окна, поэтому только картинка и только внутри рабочей папки (findInside).
+const VIEW_SIDE = { small: 360, big: 2400 };
+const VIEW_RAW_MAX = 12 * 1048576; // gif и webp nativeImage не читает: отдаём как есть
+ipcMain.handle('attach:view', async (_e, { rel, big } = {}) => {
+  try {
+    const file = await attachments.findInside(config.workdir, rel);
+    if (attachments.kindOf(file) !== 'image') throw new Error(tr('Не картинка'));
+    const { size } = await fs.promises.stat(file);
+    const side = big ? VIEW_SIDE.big : VIEW_SIDE.small;
+    const img = size <= 40 * 1048576 ? nativeImage.createFromPath(file) : nativeImage.createEmpty();
+    if (!img.isEmpty()) {
+      const { width, height } = img.getSize();
+      const k = Math.min(1, side / Math.max(width, height));
+      return { ok: true, data: (k < 1 ? img.resize({ width: Math.max(1, Math.round(width * k)), quality: 'good' }) : img).toDataURL() };
+    }
+    const type = { '.gif': 'image/gif', '.webp': 'image/webp' }[path.extname(file).toLowerCase()];
+    if (!type || size > VIEW_RAW_MAX) throw new Error(tr('Не картинка'));
+    return { ok: true, data: `data:${type};base64,${(await fs.promises.readFile(file)).toString('base64')}` };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Файл из сообщения — показать в проводнике. Не открываем: вложением может быть программа.
+ipcMain.handle('attach:reveal', async (_e, rel) => {
+  try {
+    shell.showItemInFolder(await attachments.findInside(config.workdir, rel));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
 // Открыть в проводнике только известные места: окно не передаёт сюда путь.
 ipcMain.handle('shell:openPlace', async (_e, place) => {
   const places = {

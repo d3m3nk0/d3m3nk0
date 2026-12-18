@@ -811,6 +811,50 @@ async function main() {
     assert.deepStrictEqual(missing, [], 'новый модуль — добавьте строку в таблицу «Модули» docs/ARCHITECTURE.md');
   });
 
+  /* ------------------------ вложения в чате ------------------------ */
+
+  await check('вложения: текст для модели разбирается обратно на любом языке, чужой текст — нет', async () => {
+    const V = require('../src/renderer/attach-view');
+    const A = require('../src/core/attachments');
+    const L = require('../src/i18n/i18n');
+    assert.deepStrictEqual(V.NOTES, A.NOTE, 'подсказки в окне и в ядре разошлись');
+    const list = [
+      { rel: 'Вложения\\20261218-101112-скрин (2).png', kind: 'image' },
+      { rel: 'docs/a.pdf', kind: 'pdf' },
+      { rel: 'b.txt', kind: 'file' },
+    ];
+    const before = L.getLang();
+    try {
+      for (const lang of L.LANGS) {
+        L.setLang(lang);
+        const out = V.parseAttachments('Посмотри\n\nсюда' + A.attachmentNote(list));
+        assert.strictEqual(out.text, 'Посмотри\n\nсюда');
+        assert.deepStrictEqual(out.items.map(({ rel, kind }) => ({ rel, kind })), list, lang);
+        assert.strictEqual(out.items[0].name, 'скрин (2).png');
+      }
+    } finally {
+      L.setLang(before);
+    }
+    for (const t of ['просто', 'Список\n\nВложения:\n- молоко', 'x' + A.attachmentNote(list) + '\nещё строка']) {
+      assert.deepStrictEqual(V.parseAttachments(t), { text: t, items: [] });
+    }
+  });
+
+  await check('вложения: окно не получает файл вне рабочей папки — ни по «..», ни через junction', async () => {
+    const { findInside } = require('../src/core/attachments');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'd3-att-'));
+    const work = path.join(base, 'work');
+    fs.mkdirSync(work);
+    fs.mkdirSync(path.join(base, 'out'));
+    fs.writeFileSync(path.join(base, 'out', 'a.png'), 'x');
+    fs.writeFileSync(path.join(work, 'a.png'), 'x');
+    fs.symlinkSync(path.join(base, 'out'), path.join(work, 'link'), 'junction');
+    assert.strictEqual(path.basename(await findInside(work, 'a.png')), 'a.png');
+    for (const p of ['../out/a.png', path.join(base, 'out', 'a.png'), 'link/a.png', '', 'нет.png']) {
+      await assert.rejects(findInside(work, p), undefined, p);
+    }
+  });
+
   /* ------------------------------ перевод ------------------------------ */
 
   const I18N = require('../src/i18n/i18n');

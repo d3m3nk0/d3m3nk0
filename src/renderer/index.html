@@ -393,6 +393,15 @@
       </form>
     </dialog>
 
+    <dialog id="lightbox" class="lightbox" aria-label="Картинка">
+      <img id="lightbox-img" alt="" />
+      <div class="lightbox-bar">
+        <span id="lightbox-name"></span>
+        <button type="button" id="lightbox-reveal" class="ghost">Показать в папке</button>
+        <button type="button" id="lightbox-close" class="ghost" aria-label="Закрыть">✕</button>
+      </div>
+    </dialog>
+
     <dialog id="info-dialog">
       <form method="dialog" class="settings-form">
         <h2 id="info-title"></h2>
@@ -407,6 +416,7 @@
     <script src="markdown.js"></script>
     <script src="start.js"></script>
     <script src="voice.js"></script>
+    <script src="attach-view.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

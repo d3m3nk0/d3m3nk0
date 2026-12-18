@@ -78,12 +78,47 @@ const scrollDown = () => {
 
 function addUser(text) {
   leaveStart();
-  const node = el('div', 'msg user', text);
-  rawText.set(node, text);
+  // Служебный список вложений видит только модель: в чате — миниатюры и карточки.
+  const view = window.AttachView.parseAttachments(text);
+  const node = el('div', 'msg user');
+  node.append(el('div', 'msg-text', view.text));
+  if (view.items.length) node.append(window.AttachView.renderAttachmentsView(view.items, attachHooks));
+  rawText.set(node, view.text);
+  attachmentsOf.set(node, view.items);
   transcript.append(node);
   messageTools(node, 'user');
   scrollDown();
 }
+
+const attachmentsOf = new WeakMap(); // пузырь пользователя -> его вложения
+
+async function revealAttachment(a) {
+  const res = await window.d3.revealAttachment(a.rel);
+  if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error }));
+}
+
+/** Картинка крупно поверх окна: клик мимо, ✕ или Esc закрывают. */
+async function openImage(a, from) {
+  const res = await window.d3.viewAttachment(a.rel, true);
+  if (!res.ok) return addError(tr('Не удалось открыть: {error}', { error: res.error }));
+  const box = $('lightbox');
+  if (box.open) return;
+  $('lightbox-img').src = res.data;
+  $('lightbox-img').alt = a.name;
+  $('lightbox-name').textContent = a.name;
+  $('lightbox-reveal').onclick = () => revealAttachment(a);
+  box.onclose = () => {
+    $('lightbox-img').removeAttribute('src');
+    from?.focus();
+  };
+  box.showModal();
+}
+$('lightbox-close').onclick = () => $('lightbox').close();
+$('lightbox').onclick = (e) => {
+  if (e.target === $('lightbox')) $('lightbox').close();
+};
+
+const attachHooks = { tr, thumb: (a) => window.d3.viewAttachment(a.rel), openImage, reveal: revealAttachment };
 
 function addInfo(text) {
   transcript.append(el('div', 'msg info', text));
@@ -181,8 +216,10 @@ async function copyMessage(node, button) {
 }
 
 /** Прошлое сообщение — в поле ввода, к уже набранному: черновик не теряется. */
-function reuseMessage(text) {
+function reuseMessage(text, items = []) {
   if (busy) return;
+  for (const a of items) if (!pending.some((p) => p.rel === a.rel)) pending.push({ ...a, note: tr(window.AttachView.NOTES[a.kind]) });
+  if (items.length) renderAttachments();
   const draft = input.value.trimEnd();
   input.value = draft ? `${draft}\n\n${text}` : text;
   input.focus();
@@ -199,7 +236,7 @@ function messageTools(node, role) {
   row = el('div', `msg-tools ${role}`);
   row.append(toolButton('copy', tr('Копировать сообщение'), (b) => copyMessage(node, b)));
   if (role === 'assistant') row.append(toolButton('speaker', tr('Прочитать вслух'), (b) => toggleSpeak(node, b)));
-  if (role === 'user') row.append(toolButton('pencil', tr('Вставить в поле ввода'), () => reuseMessage(rawText.get(node) || '')));
+  if (role === 'user') row.append(toolButton('pencil', tr('Вставить в поле ввода'), () => reuseMessage(rawText.get(node) || '', attachmentsOf.get(node))));
   toolRows.set(node, row);
   node.after(row);
   return row;
@@ -1189,7 +1226,7 @@ function renderAttachments() {
       img.alt = '';
       chip.append(img);
     } else {
-      chip.append(el('span', 'chip-icon', a.kind === 'pdf' ? 'PDF' : '📄'));
+      chip.append(el('span', 'chip-icon', { pdf: 'PDF', image: '🖼' }[a.kind] || '📄'));
     }
     chip.append(el('span', 'chip-name', a.name.replace(/^\d{8}-\d{6}-/, '')));
     const x = el('button', 'ghost icon-btn', '✕');
@@ -1560,10 +1597,10 @@ input.addEventListener('keydown', (e) => {
   // ↑ в пустом поле — последнее своё сообщение, как в терминале.
   if (e.key === 'ArrowUp' && !input.value && !e.shiftKey && !e.ctrlKey && !e.altKey) {
     const mine = transcript.querySelectorAll('.msg.user');
-    const text = mine.length ? rawText.get(mine[mine.length - 1]) : '';
-    if (text) {
+    const last = mine[mine.length - 1];
+    if (last) {
       e.preventDefault();
-      reuseMessage(text);
+      reuseMessage(rawText.get(last) || '', attachmentsOf.get(last));
     }
     return;
   }

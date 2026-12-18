@@ -680,5 +680,13 @@
     ['запускать {match}', 'run {match}', 'lancer {match}'],
     ['Не действует: интерпретаторы и оболочки (python, node, powershell…) спрашивают всегда, правило их не разрешает:', 'No effect: interpreters and shells (python, node, powershell…) always ask, a rule does not allow them:', 'Sans effet : les interpréteurs et shells (python, node, powershell…) demandent toujours, une règle ne les autorise pas :'],
     ['вызывать {match}', 'call {match}', 'appeler {match}'],
+    ['Файл вне рабочей папки', 'File is outside the working folder', 'Fichier hors du dossier de travail'],
+    ['Не картинка', 'Not an image', 'Ce n’est pas une image'],
+    ['Картинка', 'Image', 'Image'],
+    ['Показать в папке', 'Show in folder', 'Afficher dans le dossier'],
+    ['файла нет', 'file is missing', 'fichier introuvable'],
+    ['Открыть картинку {name}', 'Open image {name}', 'Ouvrir l’image {name}'],
+    ['ещё {n}', '{n} more', 'encore {n}'],
+    ['свернуть', 'collapse', 'réduire'],
   ];
 });

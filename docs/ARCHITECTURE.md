@@ -135,7 +135,7 @@ flowchart TB
 | `src/main/main.js` | окно Electron, сборка агента, IPC-обработчики, подтверждения, обрезка картинок через `nativeImage` | — |
 | `src/main/window-guard.js` | запрет окну уходить со своей страницы и открывать новые окна | `guardWindow()`, `isOwnPage()` |
 | `src/main/preload.js` | единственный мост окна к главному процессу (`window.d3`) | — |
-| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка), `start.js` (стартовый экран: кот и звёздный фон) | — |
+| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка), `start.js` (стартовый экран: кот и звёздный фон) | — |
 | `cli.js` | тот же агент в терминале, подтверждения через readline | — |
 | `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
 

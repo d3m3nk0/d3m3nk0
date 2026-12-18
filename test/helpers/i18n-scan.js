@@ -24,6 +24,7 @@ const FILES = [
   'cli.js',
   'src/main/main.js',
   'src/renderer/app.js',
+  'src/renderer/attach-view.js',
   'src/renderer/look.js',
   'src/renderer/markdown.js',
   'src/renderer/voice.js',

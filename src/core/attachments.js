@@ -83,6 +83,18 @@ async function attachFile({ workdir, src }) {
   return describe(workdir, abs, st.size);
 }
 
+/**
+ * Файл вложения для показа в окне: путь из сообщения, строго внутри рабочей
+ * папки — и по записи, и по настоящему пути (ссылка наружу не подходит).
+ */
+async function findInside(workdir, rel) {
+  const abs = path.resolve(workdir, String(rel || ''));
+  const [root, real] = await Promise.all([fsp.realpath(workdir), fsp.realpath(abs)]);
+  if (!isInside(path.relative(workdir, abs)) || !isInside(path.relative(root, real))) throw new Error(tr('Файл вне рабочей папки'));
+  if (!(await fsp.stat(real)).isFile()) throw new Error(tr('Это не файл: {name}', { name: path.basename(abs) }));
+  return real;
+}
+
 // Чем открыть вложение — одна формулировка на ядро и на окно: окно берёт
 // готовую подсказку из ответа attach:bytes/attach:file, чтобы тексты не разъехались.
 const NOTE = {
@@ -101,4 +113,4 @@ function attachmentNote(list) {
   return `\n\n${tr('Вложения:')}\n${list.map((a) => `- ${a.rel} (${noteFor(a.kind)})`).join('\n')}`;
 }
 
-module.exports = { saveBytes, attachFile, isInside, attachmentNote, noteFor, kindOf, safeName, DIR, MAX_BYTES };
+module.exports = { saveBytes, attachFile, isInside, attachmentNote, noteFor, NOTE, findInside, kindOf, safeName, DIR, MAX_BYTES };

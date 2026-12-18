@@ -305,21 +305,39 @@ async function main() {
     });
 
     // 3. Отправка: модель недоступна, но пузырь пользователя и ошибка уже видны.
-    await check('отправка: в сообщении оба вложения с подсказками, чипы убраны', async () => {
+    await check('отправка: вместо служебного списка — миниатюра и карточка PDF, клик открывает картинку крупно', async () => {
       await evaluate(`document.getElementById('input').value = 'Проверка вложений'; document.getElementById('send').click();`);
       await sleep(2500);
       const res = await evaluate(`(() => {
         const bubble = document.querySelector('.msg.user');
         return {
-          text: bubble ? bubble.textContent : '',
+          text: bubble ? bubble.querySelector('.msg-text').textContent : '',
+          all: bubble ? bubble.textContent : '',
+          thumb: !!bubble?.querySelector('.att-image img[src^="data:image/"]'),
+          pdf: bubble?.querySelector('.att-pdf')?.textContent || '',
           chips: document.querySelectorAll('#attachments .chip').length,
         };
       })()`);
       assert.ok(/Проверка вложений/.test(res.text), 'текста пользователя нет в пузыре');
-      assert.ok(/Вложения:/.test(res.text), 'нет списка вложений');
-      assert.ok(/view_image/.test(res.text), 'нет подсказки про view_image');
-      assert.ok(/read_pdf/.test(res.text), 'нет подсказки про read_pdf');
+      assert.strictEqual(res.text, 'Проверка вложений', 'в тексте сообщения лишнее');
+      assert.ok(!/view_image|read_pdf/.test(res.all), 'служебные подсказки видны пользователю');
+      assert.ok(res.thumb, 'нет миниатюры картинки');
+      assert.strictEqual(res.pdf, 'PDFсхема задачи.pdf');
       assert.strictEqual(res.chips, 0, 'чипы остались после отправки');
+      const big = await evaluate(`(async () => {
+        document.querySelector('.msg.user .att-image').click();
+        const box = document.getElementById('lightbox');
+        for (let i = 0; i < 40 && !box.open; i++) await new Promise((r) => setTimeout(r, 50));
+        const out = { open: box.open, src: document.getElementById('lightbox-img').src.slice(0, 11) };
+        document.getElementById('lightbox-close').click();
+        return { ...out, closed: !box.open };
+      })()`);
+      assert.deepStrictEqual(big, { open: true, src: 'data:image/', closed: true });
+      // Модель получила прежний текст: пути и чем открыть.
+      const sent = await evaluate(`window.d3.history().then((h) => h[0].blocks[0].text)`);
+      assert.ok(/Вложения:/.test(sent) && /view_image/.test(sent) && /read_pdf/.test(sent), sent);
+      const bad = await evaluate(`Promise.all(['../home/config.json', ${JSON.stringify(PDF)}].map((p) => window.d3.viewAttachment(p))).then((r) => r.map((x) => x.ok))`);
+      assert.deepStrictEqual(bad, [false, false], 'окно получило файл вне рабочей папки');
     });
 
     await check('ошибка модели показана, окно вернулось в рабочее состояние', async () => {
