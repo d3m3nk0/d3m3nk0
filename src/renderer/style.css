@@ -340,9 +340,20 @@ footer {
 }
 .msg.assistant { line-height: 1.7; font-family: var(--font-answer); }
 
-/* Расход токенов под ответом: вход ↑, выход ↓, кэш. Отрицательный отступ
-   сближает строку с ответом: у #transcript общий gap 14px. */
-.msg-meta { margin: -8px 0 -4px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; user-select: text; }
+/* Кнопки под сообщением: бледные, ярче при наведении и с клавиатуры. */
+.msg-tools { display: flex; align-items: center; gap: 4px; margin: -10px 0 -4px; min-height: 24px; }
+.msg-tools.user { align-self: flex-end; }
+.msg-tools.assistant { margin-left: -5px; }
+.msg-tool { display: inline-flex; padding: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.6; }
+.msg-tool:hover, .msg-tool:focus-visible, .msg-tool.done, .msg-tool.failed { opacity: 1; color: var(--text); background: var(--panel-2); }
+.msg-tool.on { opacity: 1; color: var(--accent); }
+.msg-tool.done { color: var(--ok); }
+.msg-tool.failed { color: var(--err); }
+.msg-tool:focus-visible { outline: 2px solid var(--accent); }
+.msg-tool svg.ico { width: 15px; height: 15px; }
+
+/* Расход токенов под ответом: вход ↑, выход ↓, кэш. */
+.msg-meta { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; user-select: text; }
 
 /* Markdown в ответах модели */
 .md > :first-child { margin-top: 0; }
@@ -607,6 +618,10 @@ button.ghost {
 }
 button.ghost:hover { color: var(--text); background: var(--panel-2); }
 button.danger { background: var(--danger-bg); border-color: var(--danger-border); }
+.mic { display: inline-flex; align-items: center; padding: 6px 9px; background: transparent; border-color: var(--line); color: var(--muted); }
+.mic:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
+/* Запись: кольцо вокруг кнопки растёт с громкостью (--level 0…1 ставит app.js). */
+.mic.on { color: var(--err); border-color: var(--err); box-shadow: 0 0 0 calc(2px + var(--level, 0) * 7px) color-mix(in srgb, var(--err) 25%, transparent); }
 #send { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; padding: 6px 18px; }
 #send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--strong)); }
 button { transition: background 0.15s, border-color 0.15s, color 0.15s; }
@@ -739,6 +754,18 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .swatch { width: 24px; height: 24px; border-radius: 50%; padding: 0; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
 .swatch.on { border-color: var(--text); }
 .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch.auto { border-radius: 7px; }
+.look-row-tall { flex-direction: column; align-items: stretch; gap: 10px; }
+.palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.palette { display: flex; flex-direction: column; gap: 6px; padding: 6px; background: transparent; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 12px; text-align: center; }
+.palette:hover { color: var(--text); background: var(--panel-2); }
+.palette.on { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 1px var(--accent); }
+.palette:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.palette-mini { position: relative; height: 54px; border: 1px solid; border-radius: 7px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 8px 0 34px; }
+.pm-side { position: absolute; inset: 0 auto 0 0; width: 26px; }
+.pm-user { align-self: flex-end; width: 45%; height: 9px; border-radius: 5px; }
+.pm-line { width: 85%; height: 4px; border-radius: 2px; }
+.pm-line.short { width: 55%; }
 .look-preview { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; }
 .look-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 

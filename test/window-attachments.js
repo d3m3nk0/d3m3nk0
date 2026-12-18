@@ -132,6 +132,19 @@ async function main() {
   fs.writeFileSync(PDF, '%PDF-1.4\n');
   const png = pngBytes(4, 3, [200, 40, 40]);
 
+  // Поддельный Whisper: запись с поддельного микрофона Chromium приходит сюда.
+  const speech = [];
+  const whisper = require('node:http').createServer((req, res) => {
+    let bytes = 0;
+    req.on('data', (d) => (bytes += d.length));
+    req.on('end', () => {
+      speech.push({ url: req.url, auth: req.headers.authorization, bytes });
+      res.end(JSON.stringify({ text: 'распознанный текст' }));
+    });
+  });
+  await new Promise((r) => whisper.listen(0, '127.0.0.1', r));
+  whisper.unref();
+
   // Заведомо недоступный baseUrl: отправка не тратит ни ключ, ни лимит.
   fs.writeFileSync(
     path.join(HOME, 'config.json'),
@@ -146,6 +159,7 @@ async function main() {
         responseTimeoutMs: 5000,
         retryDelayMs: 100,
         fallbackModels: [],
+        voice: { apiKey: 'test-voice-key', baseUrl: `http://127.0.0.1:${whisper.address().port}/v1` },
       },
       null,
       2
@@ -158,7 +172,7 @@ async function main() {
   delete env.D3M3NK0_SMOKE;
   delete env.D3M3NK0_SHOT_PROMPT;
 
-  const child = spawn(electron, ['.', `--remote-debugging-port=${port}`], {
+  const child = spawn(electron, ['.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream'], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -348,13 +362,76 @@ async function main() {
             const a = [...document.querySelectorAll('#transcript .msg.assistant')].pop();
             return a && a.nextElementSibling ? a.nextElementSibling.className : '';
           })()`),
-          'msg-meta',
-          'строки расхода нет под ответом'
+          'msg-tools assistant',
+          'строки кнопок и расхода нет под ответом'
         );
         assert.match(res.meta, /токены: ↑ 1\s200 · ↓ 34 · кэш 900/, `строка расхода: «${res.meta}»`);
       } finally {
         await fake.close();
       }
+    });
+
+    await check('копирование: кнопки у каждого сообщения, вставка не теряет черновик, ↑ — последнее своё', async () => {
+      // Буфер обмена подменён: тест не должен затирать настоящий.
+      const res = await evaluate(`(async () => {
+        const copied = [];
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { copied.push(t); } } });
+        const box = document.getElementById('transcript');
+        const last = (sel) => [...box.querySelectorAll(sel)].pop();
+        last('.msg-tools.assistant .msg-tool[aria-label="Копировать сообщение"]').click();
+        last('.msg-tools.user .msg-tool[aria-label="Копировать сообщение"]').click();
+        await new Promise((r) => setTimeout(r, 50));
+        const input = document.getElementById('input');
+        input.value = 'черновик';
+        last('.msg-tools.user .msg-tool[aria-label="Вставить в поле ввода"]').click();
+        const reused = input.value;
+        input.value = '';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+        const up = input.value;
+        input.value = '';
+        renderHistory([{ role: 'user', blocks: [{ type: 'text', text: 'a' }] }, { role: 'assistant', blocks: [{ type: 'text', text: 'b' }] }]);
+        const history = box.querySelectorAll('.msg-tools').length;
+        renderHistory(await window.d3.history());
+        return { copied, reused, up, history };
+      })()`);
+      const { STREAM_CHUNKS } = require('./helpers/fake-llm');
+      assert.deepStrictEqual(res.copied, [STREAM_CHUNKS.join(''), 'ответь']);
+      assert.strictEqual(res.reused, 'черновик\n\nответь');
+      assert.strictEqual(res.up, 'ответь');
+      assert.strictEqual(res.history, 2, 'в истории без usage нет кнопок');
+    });
+
+    await check('голос: запись → текст в место курсора; Esc отменяет; ключ в окно не попадает; камера запрещена', async () => {
+      const res = await evaluate(`(async () => {
+        const wait = async (f) => { for (let i = 0; i < 80 && !f(); i++) await new Promise((r) => setTimeout(r, 100)); return f(); };
+        const mic = document.getElementById('mic');
+        const input = document.getElementById('input');
+        input.value = 'до после';
+        input.setSelectionRange(2, 2);
+        mic.click();
+        const started = await wait(() => mic.classList.contains('on'));
+        await new Promise((r) => setTimeout(r, 1500));
+        mic.click();
+        await wait(() => /распознанный/.test(input.value));
+        const text = input.value;
+        mic.click();
+        await wait(() => mic.classList.contains('on'));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await wait(() => !mic.classList.contains('on') && !mic.disabled);
+        const afterCancel = input.value;
+        input.value = '';
+        const camera = await navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'дали', (e) => e.name);
+        return { started, text, afterCancel, camera, config: JSON.stringify(await window.d3.getConfig()) };
+      })()`);
+      assert.ok(res.started, 'запись не началась');
+      assert.strictEqual(res.text, 'до распознанный текст после');
+      assert.strictEqual(res.afterCancel, res.text, 'отменённая запись изменила поле');
+      assert.strictEqual(speech.length, 1, 'отменённая запись ушла на сервер');
+      assert.strictEqual(speech[0].url, '/v1/audio/transcriptions');
+      assert.strictEqual(speech[0].auth, 'Bearer test-voice-key');
+      assert.ok(speech[0].bytes > 1000, `запись пустая: ${speech[0].bytes}`);
+      assert.strictEqual(res.camera, 'NotAllowedError');
+      assert.ok(!res.config.includes('test-voice-key'), 'ключ распознавания ушёл в окно');
     });
 
     // Кроп view_image — настоящий nativeImage в главном процессе: картинка 40×30,

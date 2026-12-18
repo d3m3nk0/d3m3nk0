@@ -18,7 +18,51 @@
       { value: 'light', label: 'Светлая' },
       { value: 'dark', label: 'Тёмная' },
     ],
+    // Палитры: фон, панели, рамки, текст и свой акцент — отдельно для тёмной и
+    // светлой темы. colors: [bg, panel, panel-2, line, text, muted, accent, on-accent].
+    // У «Классики» цветов нет: действуют исходные из style.css. Настроения
+    // подсказаны скинами открытого Hermes Agent (MIT), цвета подобраны свои.
+    palette: [
+      { value: 'classic', label: 'Классика' },
+      {
+        value: 'gold',
+        label: 'Золото',
+        dark: ['#15120b', '#1c1810', '#262015', '#3a3120', '#f6eeda', '#ab9d7c', '#e8b53a', '#1d1503'],
+        light: ['#fbf7ec', '#f3ecd9', '#e9dfc5', '#d8caa6', '#2c2412', '#6f6140', '#8f6408', '#ffffff'],
+      },
+      {
+        value: 'crimson',
+        label: 'Багрянец',
+        dark: ['#170f10', '#1f1516', '#2a1c1d', '#402a2b', '#f4e8e1', '#b39690', '#ee7565', '#240705'],
+        light: ['#fcf5f3', '#f5e9e6', '#ecdbd7', '#dcc2bd', '#2d1715', '#775650', '#b0362a', '#ffffff'],
+      },
+      {
+        value: 'ocean',
+        label: 'Океан',
+        dark: ['#0b141d', '#101c28', '#162636', '#223a50', '#e6f3fb', '#86a3b8', '#58c1ea', '#03202e'],
+        light: ['#f2f9fc', '#e4f0f6', '#d3e5ee', '#b4cfdd', '#0f2430', '#4b6979', '#0b6f9c', '#ffffff'],
+      },
+      {
+        value: 'ember',
+        label: 'Вулкан',
+        dark: ['#16100c', '#1f1712', '#2b1f17', '#443024', '#fbeee0', '#b59b87', '#f5954a', '#2a1002'],
+        light: ['#fdf7f1', '#f7ebdf', '#efdccb', '#dfc3aa', '#301c0e', '#78593f', '#ad4c0a', '#ffffff'],
+      },
+      {
+        value: 'forest',
+        label: 'Лес',
+        dark: ['#0d1511', '#131d18', '#1a2821', '#283d32', '#e6f2ea', '#8ba898', '#6fcf97', '#04200f'],
+        light: ['#f4f9f5', '#e7f1ea', '#d6e6db', '#b9d1c1', '#14261b', '#506b5a', '#1a7a45', '#ffffff'],
+      },
+      {
+        value: 'graphite',
+        label: 'Графит',
+        dark: ['#111111', '#181818', '#212121', '#333333', '#ececec', '#9a9a9a', '#d0d0d0', '#111111'],
+        light: ['#fafafa', '#f0f0f0', '#e3e3e3', '#cccccc', '#1a1a1a', '#5f5f5f', '#444444', '#ffffff'],
+      },
+    ],
     accent: [
+      { value: 'auto', label: 'Как в теме' },
       { value: 'blue', label: 'Синий', dark: '#7aa2f7', light: '#3a6fd8' },
       { value: 'violet', label: 'Фиолетовый', dark: '#b392f0', light: '#7c4dcc' },
       { value: 'green', label: 'Зелёный', dark: '#6fcf97', light: '#1e8a4f' },
@@ -73,6 +117,7 @@
 
   const DEFAULTS = {
     theme: 'system',
+    palette: 'classic',
     accent: 'blue',
     fontUi: 'segoe',
     fontAnswer: 'ui',
@@ -111,14 +156,39 @@
     return look.theme;
   }
 
+  const PALETTE_VARS = ['--bg', '--panel', '--panel-2', '--line', '--text', '--muted'];
+
+  /** Цвета палитры для темы 'dark' | 'light'; null — исходные из style.css. */
+  function paletteColors(value, theme) {
+    return pick('palette', value)[theme] || null;
+  }
+
+  /** Цвет акцента; 'auto' — свой у палитры, у «Классики» — синий. */
+  function accentColor(look, value) {
+    const theme = effectiveTheme(look);
+    if (value === 'auto') {
+      const colors = paletteColors(look.palette, theme);
+      if (colors) return colors[6];
+      value = 'blue';
+    }
+    return pick('accent', value)[theme];
+  }
+
   function apply(look = load()) {
     const root = document.documentElement;
     const theme = effectiveTheme(look);
     root.dataset.theme = theme;
     if (look.code === 'auto') delete root.dataset.code;
     else root.dataset.code = look.code;
-    const accent = pick('accent', look.accent);
-    root.style.setProperty('--accent', theme === 'light' ? accent.light : accent.dark);
+    const colors = paletteColors(look.palette, theme);
+    PALETTE_VARS.forEach((name, i) => {
+      if (colors) root.style.setProperty(name, colors[i]);
+      else root.style.removeProperty(name);
+    });
+    root.style.setProperty('--accent', accentColor(look, look.accent));
+    // Цвет текста на кнопке акцента подобран только для своего акцента палитры.
+    if (colors && look.accent === 'auto') root.style.setProperty('--on-accent', colors[7]);
+    else root.style.removeProperty('--on-accent');
     root.style.setProperty('--font-ui', pick('fontUi', look.fontUi).css);
     root.style.setProperty('--font-answer', pick('fontAnswer', look.fontAnswer).css);
     root.style.setProperty('--font-code', pick('fontCode', look.fontCode).css);
@@ -134,6 +204,8 @@
     const look = load();
     if (!OPTIONS[key]?.some((o) => o.value === value)) return look;
     look[key] = value;
+    // Новая палитра приходит со своим акцентом; другой можно выбрать после.
+    if (key === 'palette') look.accent = 'auto';
     localStorage.setItem(KEY, JSON.stringify(look));
     return apply(look);
   }
@@ -148,6 +220,6 @@
     if (load().theme === 'system') apply();
   });
 
-  window.Look = { OPTIONS, DEFAULTS, load, apply, set, reset, effectiveTheme };
+  window.Look = { OPTIONS, DEFAULTS, load, apply, set, reset, effectiveTheme, paletteColors, accentColor };
   apply();
 })();

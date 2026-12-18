@@ -1181,6 +1181,173 @@ async function testI18n() {
   });
 }
 
+/* -------------------------------- внешний вид -------------------------------- */
+
+/** look.js в изоляции: поддельные document, localStorage и matchMedia. */
+function loadLook(saved, systemDark = true) {
+  const store = new Map(saved ? [['d3m3nk0.look', JSON.stringify(saved)]] : []);
+  const props = new Map();
+  const root = { dataset: {}, style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } };
+  const window = { matchMedia: () => ({ matches: systemDark, addEventListener() {} }) };
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'look.js'), 'utf8');
+  new Function('window', 'document', 'localStorage', src)(window, { documentElement: root }, localStorage);
+  return { Look: window.Look, props, root };
+}
+
+/** Контраст двух цветов #rrggbb по WCAG. */
+function contrast(a, b) {
+  const lum = (hex) => {
+    const [r, g, b2] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b2;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+async function testLook() {
+  await check('палитры: старые настройки не меняются — классика и прежний акцент', () => {
+    const { Look, props } = loadLook({ theme: 'dark', accent: 'green' });
+    assert.strictEqual(Look.load().palette, 'classic');
+    assert.strictEqual(props.get('--accent'), '#6fcf97');
+    assert.ok(!props.has('--bg'), 'классика не должна перекрывать style.css');
+  });
+
+  await check('палитры: выбор ставит цвета и свой акцент, акцент можно сменить, классика всё снимает', () => {
+    const { Look, props } = loadLook({ theme: 'dark' });
+    Look.set('palette', 'ocean');
+    const ocean = Look.paletteColors('ocean', 'dark');
+    assert.strictEqual(props.get('--bg'), ocean[0]);
+    assert.strictEqual(props.get('--accent'), ocean[6]);
+    assert.strictEqual(props.get('--on-accent'), ocean[7]);
+    Look.set('accent', 'pink');
+    assert.strictEqual(props.get('--accent'), '#f28fb5');
+    assert.ok(!props.has('--on-accent'));
+    Look.set('theme', 'light');
+    assert.strictEqual(props.get('--bg'), Look.paletteColors('ocean', 'light')[0]);
+    Look.set('palette', 'classic');
+    assert.ok(!props.has('--bg'));
+    assert.strictEqual(props.get('--accent'), '#3a6fd8');
+  });
+
+  await check('палитры: текст, подписи, ссылки и кнопки читаются в обеих темах (WCAG 4.5)', () => {
+    const { Look } = loadLook();
+    const bad = [];
+    for (const o of Look.OPTIONS.palette.filter((p) => p.value !== 'classic')) {
+      for (const theme of ['dark', 'light']) {
+        const [bg, panel, panel2, , text, muted, accent, on] = o[theme];
+        for (const [what, a, b] of [['текст', text, panel2], ['подпись', muted, bg], ['подпись на панели', muted, panel], ['ссылка', accent, bg], ['кнопка', on, accent]]) {
+          if (contrast(a, b) < 4.5) bad.push(`${o.value}/${theme} ${what}: ${contrast(a, b).toFixed(2)}`);
+        }
+      }
+    }
+    assert.deepStrictEqual(bad, []);
+  });
+}
+
+/* ----------------------------------- голос ----------------------------------- */
+
+async function testVoice() {
+  const http = require('node:http');
+  const V = require('../src/core/voice');
+  const W = require('../src/renderer/voice');
+  const KEY = 'test-voice-key';
+
+  await check('голос: окну уходит признак ключа, но не ключ; правка не трогает остальное', () => {
+    const config = { voice: V.mergeVoice({}, { apiKey: ` ${KEY}\n`, speak: true, baseUrl: 'http://evil.test', junk: 1 }) };
+    assert.strictEqual(config.voice.apiKey, KEY);
+    assert.strictEqual(config.voice.baseUrl, V.DEFAULTS.baseUrl, 'окно не должно менять адрес, куда уходит ключ');
+    assert.ok(!('junk' in config.voice));
+    const pub = V.publicVoice(config);
+    assert.strictEqual(pub.hasKey, true);
+    assert.ok(!JSON.stringify(pub).includes(KEY));
+    assert.strictEqual(V.mergeVoice(config, { rate: 99 }).apiKey, KEY);
+    assert.strictEqual(V.mergeVoice(config, { rate: 99 }).rate, 2);
+    assert.strictEqual(V.publicVoice({ voice: V.mergeVoice(config, { apiKey: '' }) }).hasKey, false);
+    assert.throws(() => V.mergeVoice({}, { apiKey: 'a b' }), /лишние символы/);
+  });
+
+  await check('голос: ключ Groq из .env Hermes — кавычки, комментарий, export; нет ключа — null', () => {
+    const home = tmpDir('hermes');
+    const dir = path.join(home, 'hermes');
+    fs.mkdirSync(dir);
+    const read = (text) => {
+      fs.writeFileSync(path.join(dir, '.env'), text);
+      return V.hermesGroqKey({ env: { LOCALAPPDATA: home }, home });
+    };
+    assert.strictEqual(read('OTHER=1\r\nGROQ_API_KEY=abc # мой\r\n'), 'abc');
+    assert.strictEqual(read('export GROQ_API_KEY="abc"\n'), 'abc');
+    assert.strictEqual(read('#GROQ_API_KEY=abc\nGROQ_API_KEY=\n'), null);
+    assert.strictEqual(V.hermesGroqKey({ env: {}, home: path.join(home, 'нет') }), null);
+  });
+
+  await check('голос: запрос к Whisper — путь, ключ, модель, язык; ошибки понятные и без ключа', async () => {
+    let status = 200;
+    let seen = null;
+    const server = http.createServer((req, res) => {
+      const body = [];
+      req.on('data', (d) => body.push(d));
+      req.on('end', () => {
+        seen = { url: req.url, auth: req.headers.authorization, body: Buffer.concat(body).toString('latin1') };
+        res.writeHead(status, { 'content-type': 'application/json', location: '/other' });
+        res.end(JSON.stringify(status === 200 ? { text: ' привет ' } : { error: { message: `bad ${KEY}` } }));
+      });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const config = { voice: { apiKey: KEY, baseUrl: `http://127.0.0.1:${server.address().port}/openai/v1/` } };
+    const go = (extra) => V.transcribe({ config, data: new Uint8Array([1, 2, 3]), mime: 'audio/webm;codecs=opus', language: 'fr', ...extra });
+    try {
+      assert.strictEqual(await go(), 'привет');
+      assert.strictEqual(seen.url, '/openai/v1/audio/transcriptions');
+      assert.strictEqual(seen.auth, `Bearer ${KEY}`);
+      for (const part of ['filename="speech.webm"', 'whisper-large-v3-turbo', 'name="language"\r\n\r\nfr']) assert.ok(seen.body.includes(part), part);
+      for (const [code, re] of [[401, /не принял ключ/], [429, /лимит/], [500, /500/], [302, /нет связи/]]) {
+        status = code;
+        await assert.rejects(go(), (e) => re.test(e.message) && !e.message.includes(KEY), `код ${code}`);
+      }
+      await assert.rejects(go({ data: new Uint8Array(0) }), /пустая/);
+      await assert.rejects(go({ mime: 'text/plain' }), /формат/);
+      await assert.rejects(go({ config: {} }), /нужен ключ/);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  await check('голос: для чтения вслух — без разметки, кода и ссылок, snake_case цел', () => {
+    const md = '# Итог\n\n**Готово**: файл `a_b.js`, см. [сайт](https://x.test/a) 🎉\n\n```js\nsecret();\n```\n\n- раз\n- *два*\n\n| А | Б |\n|---|---|\n| 1 | 2 |\n\nsnake_case_name и 2 * 3 * 4';
+    assert.strictEqual(W.speakable(md, 'Код.'), 'Итог\nГотово: файл a_b.js, см. сайт\nКод.\nраз\nдва\nА, Б\n1, 2\nsnake_case_name и 2 * 3 * 4');
+    assert.strictEqual(W.speakable('до\n```\nнезакрытый код', 'Код.'), 'до\nКод.');
+  });
+
+  await check('голос: длинный текст режется на куски без потерь', () => {
+    const text = `${'Короткая фраза. '.repeat(40)}${'слово '.repeat(100)}${'я'.repeat(500)}`;
+    const parts = W.chunks(text, 220);
+    assert.ok(parts.every((p) => p.length > 0 && p.length <= 220), 'кусок длиннее предела');
+    assert.strictEqual(parts.join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
+    assert.deepStrictEqual(W.chunks(' \n '), []);
+  });
+
+  await check('голос: короткая фраза среди тишины — не тишина', () => {
+    const samples = new Float32Array(48000);
+    assert.strictEqual(W.loudest(samples, 2400), 0);
+    samples.fill(0.1, 30000, 33000);
+    assert.ok(W.loudest(samples, 2400) > 0.05);
+  });
+
+  await check('голос: берётся только локальный голос, выбранный — первым', () => {
+    const voices = [
+      { name: 'Сеть', lang: 'ru-RU', localService: false },
+      { name: 'Irina', lang: 'ru-RU', localService: true },
+      { name: 'Pavel', lang: 'ru-RU', localService: true },
+    ];
+    assert.strictEqual(W.pickVoice(voices, 'ru', '').name, 'Irina');
+    assert.strictEqual(W.pickVoice(voices, 'ru', 'Pavel').name, 'Pavel');
+    assert.strictEqual(W.pickVoice(voices, 'ru', 'Сеть').name, 'Irina');
+    assert.strictEqual(W.pickVoice(voices, 'fr', ''), null);
+  });
+}
+
 async function main() {
   await testPermissions();
   await testConfig();
@@ -1193,6 +1360,8 @@ async function main() {
   await testMcp();
   await testMarkdown();
   await testI18n();
+  await testLook();
+  await testVoice();
 
   const failed = results.filter((r) => r.startsWith('FAIL')).length;
   console.log(`\n${results.length - failed}/${results.length} проверок прошли`);

@@ -78,7 +78,10 @@ const scrollDown = () => {
 
 function addUser(text) {
   leaveStart();
-  transcript.append(el('div', 'msg user', text));
+  const node = el('div', 'msg user', text);
+  rawText.set(node, text);
+  transcript.append(node);
+  messageTools(node, 'user');
   scrollDown();
 }
 
@@ -122,6 +125,8 @@ function addAssistant(text, usage) {
   rawText.set(node, text);
   renderAssistant(node, true);
   transcript.append(node);
+  // Готовый текст (история) — сразу с кнопками, даже если расход не записан.
+  if (text) messageTools(node, 'assistant');
   // Строка расхода — отдельным узлом после ответа: сама карточка перерисовывается
   // при стриме, и всё, что внутри неё, стёрлось бы.
   if (usage !== undefined) addUsage(node, usage);
@@ -137,12 +142,75 @@ function usageText(u) {
   return tr('токены: {parts}', { parts: parts.join(' · ') });
 }
 
+/* ------------------------ кнопки под сообщением ------------------------- */
+
+const toolRows = new WeakMap(); // пузырь -> строка кнопок под ним
+
+function toolButton(icon, label, onclick) {
+  const b = el('button', 'msg-tool');
+  b.type = 'button';
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.append(window.StartScreen.icon(icon));
+  b.onclick = () => onclick(b);
+  return b;
+}
+
+/** Скопировать исходный текст сообщения; у ответа — Markdown, как прислала модель. */
+async function copyMessage(node, button) {
+  let ok = true;
+  try {
+    await navigator.clipboard.writeText(rawText.get(node) || '');
+  } catch {
+    ok = false;
+  }
+  const label = button.title;
+  const note = tr(ok ? 'Скопировано' : 'Не вышло');
+  button.classList.add(ok ? 'done' : 'failed');
+  button.replaceChildren(window.StartScreen.icon(ok ? 'check' : 'warn'));
+  button.title = note;
+  button.setAttribute('aria-label', note);
+  button.disabled = true;
+  setTimeout(() => {
+    button.classList.remove('done', 'failed');
+    button.replaceChildren(window.StartScreen.icon('copy'));
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.disabled = false;
+  }, 1500);
+}
+
+/** Прошлое сообщение — в поле ввода, к уже набранному: черновик не теряется. */
+function reuseMessage(text) {
+  if (busy) return;
+  const draft = input.value.trimEnd();
+  input.value = draft ? `${draft}\n\n${text}` : text;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+/**
+ * Строка кнопок под сообщением: отдельный узел, потому что карточка ответа
+ * при стриме перерисовывается целиком. Повторный вызов вернёт ту же строку.
+ */
+function messageTools(node, role) {
+  let row = toolRows.get(node);
+  if (row) return row;
+  row = el('div', `msg-tools ${role}`);
+  row.append(toolButton('copy', tr('Копировать сообщение'), (b) => copyMessage(node, b)));
+  if (role === 'assistant') row.append(toolButton('speaker', tr('Прочитать вслух'), (b) => toggleSpeak(node, b)));
+  if (role === 'user') row.append(toolButton('pencil', tr('Вставить в поле ввода'), () => reuseMessage(rawText.get(node) || '')));
+  toolRows.set(node, row);
+  node.after(row);
+  return row;
+}
+
 function addUsage(afterNode, usage) {
-  const meta = el('div', 'msg-meta', usageText(usage));
+  const meta = el('span', 'msg-meta', usageText(usage));
   meta.title =
     tr('Вход — история, правила и схемы инструментов; выход — ответ модели; кэш — часть входа, прочитанная из кэша провайдера (дешевле обычного входа).');
   const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
-  afterNode.after(meta);
+  messageTools(afterNode, 'assistant').append(meta);
   // Строка токенов — последняя в ответе: докрутить, чтобы её не закрывал кот над полем ввода.
   if (atBottom) scrollDown();
   return meta;
@@ -156,6 +224,8 @@ function ensureAssistant() {
 }
 
 function endAssistant() {
+  // Прерванный ответ («Стоп», обрыв) остаётся без строки расхода, но копировать его можно.
+  if (currentAssistant && rawText.get(currentAssistant)) messageTools(currentAssistant, 'assistant');
   currentAssistant = null;
 }
 
@@ -625,7 +695,11 @@ async function refreshContext() {
   box.hidden = false;
 }
 
+let chatEpoch = 0; // растёт при смене чата: голос, начатый в одном, не отправится в другой
+
 function renderHistory(messages) {
+  chatEpoch++;
+  window.Voice.stopSpeaking();
   refreshContext();
   leaveStart();
   transcript.replaceChildren();
@@ -1020,12 +1094,14 @@ window.d3.onEvent((ev) => {
         scrollDown();
       }
       endAssistant();
+      lastAnswer = node;
       // Прочерк вместо цифр, если провайдер usage не прислал, — но строка есть
       // всегда: по ней видно, что расход не показан, а не что его нет.
       if (node) addUsage(node, ev.usage);
       break;
     }
     case 'tool_start':
+      lastAnswer = null; // вслух — только итог, а не слова между вызовами
       removePendingTool(ev.id, ev.name); // строку ожидания сменяет обычная карточка
       addToolCard(ev.id, ev.name, ev.input);
       setPhase(tr('выполняется {name}…', { name: ev.name }));
@@ -1049,6 +1125,7 @@ window.d3.onEvent((ev) => {
       break;
     }
     case 'error':
+      lastAnswer = null;
       addError(ev.message);
       break;
     case 'memory_status':
@@ -1072,6 +1149,7 @@ window.d3.onEvent((ev) => {
       setBusy(false);
       refreshSessions();
       refreshContext();
+      speakLastAnswer();
       break;
   }
 });
@@ -1086,6 +1164,7 @@ function setBusy(value) {
   sendBtn.disabled = value;
   stopBtn.hidden = !value;
   input.disabled = value;
+  syncMic();
   langSwitch.disabled = value; // смена языка пересобирает агента: только между ответами
   if (!value) input.focus();
 }
@@ -1165,6 +1244,13 @@ document.addEventListener('drop', (e) => {
 });
 
 async function send() {
+  // Enter во время записи: сначала дослушать и распознать, потом отправить.
+  if (voiceState === 'recording') {
+    recording.sendAfter = true;
+    recording.stop();
+    return;
+  }
+  if (voiceState !== 'idle') return;
   const typed = input.value.trim();
   if ((!typed && !pending.length) || busy) return;
   // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
@@ -1173,6 +1259,8 @@ async function send() {
   pending = [];
   renderAttachments();
   input.value = '';
+  window.Voice.stopSpeaking();
+  lastAnswer = null;
   addUser(text);
   setBusy(true);
   setPhase(tr('ждём ответ сервера…'));
@@ -1185,9 +1273,199 @@ async function send() {
 }
 
 sendBtn.onclick = send;
-stopBtn.onclick = () => window.d3.abort();
+stopBtn.onclick = () => {
+  stopped = true; // прерванный ответ вслух не читаем
+  window.d3.abort();
+};
+
+/* ---------------------------------- голос --------------------------------- */
+
+// Запись и озвучка — window.Voice (voice.js), распознавание — главный процесс.
+const micBtn = $('mic');
+let voiceState = 'idle'; // idle | starting | recording | working
+let recording = null; // { stop, cancel, sendAfter }
+let lastAnswer = null; // пузырь последнего ответа хода: его читаем вслух
+let stopped = false;
+
+const voiceCfg = () => currentConfig?.voice || {};
+
+function syncMic() {
+  const on = voiceState === 'recording';
+  micBtn.classList.toggle('on', on);
+  micBtn.setAttribute('aria-pressed', String(on));
+  micBtn.disabled = busy || voiceState === 'starting' || voiceState === 'working';
+  micBtn.replaceChildren(window.StartScreen.icon(on ? 'square' : 'mic'));
+  if (!on) micBtn.style.removeProperty('--level');
+}
+
+function setVoiceState(state, text = null) {
+  voiceState = state;
+  syncMic();
+  if (!busy) setPhase(text);
+}
+
+/** Причина, по которой микрофон не включился, человеческим языком. */
+function micError(e) {
+  if (e.name === 'NotFoundError') return tr('Микрофон не найден');
+  if (e.name === 'NotAllowedError') return tr('Нет доступа к микрофону: Параметры Windows → Конфиденциальность → Микрофон');
+  return tr('Микрофон не включился: {error}', { error: e.message });
+}
+
+async function dictate() {
+  if (voiceState === 'recording') return recording.stop();
+  if (busy || voiceState !== 'idle') return;
+  if (!voiceCfg().hasKey) return openSettings('voice');
+  window.Voice.stopSpeaking();
+  setVoiceState('starting');
+  const epoch = chatEpoch;
+  let rec;
+  try {
+    rec = await window.Voice.record({ onLevel: (v) => micBtn.style.setProperty('--level', v.toFixed(2)) });
+  } catch (e) {
+    setVoiceState('idle');
+    return addError(micError(e));
+  }
+  recording = rec;
+  setVoiceState('recording', tr('слушаю…'));
+  let text = '';
+  let sendAfter = false;
+  try {
+    const result = await rec.done;
+    sendAfter = !!rec.sendAfter;
+    if (result?.silent) addInfo(tr('Ничего не слышно: проверьте микрофон'));
+    if (result?.data) {
+      setVoiceState('working', tr('распознаю речь…'));
+      const res = await window.d3.transcribe(result.data, result.mime);
+      if (!res.ok) addError(res.error);
+      else if (!res.text) addInfo(tr('Речь не распознана'));
+      else text = res.text;
+    }
+  } catch (e) {
+    addError(String(e.message || e));
+  } finally {
+    recording = null;
+    setVoiceState('idle');
+  }
+  if (!text) return input.focus();
+  // Текст — в место курсора, с пробелом от соседних слов.
+  const { selectionStart: from, selectionEnd: to, value } = input;
+  const before = value.slice(0, from);
+  const after = value.slice(to);
+  const add = `${before && !/\s$/.test(before) ? ' ' : ''}${text}${after && !/^\s/.test(after) ? ' ' : ''}`;
+  input.setRangeText(add, from, to, 'end');
+  input.focus();
+  if ((sendAfter || voiceCfg().autoSend) && epoch === chatEpoch) send();
+}
+
+micBtn.onclick = dictate;
+syncMic();
+
+document.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return;
+  // code, а не key: в русской раскладке key этой клавиши — «ь».
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyM') {
+    e.preventDefault();
+    if (!e.repeat) dictate();
+  } else if (e.key === 'Escape') {
+    recording?.cancel();
+    window.Voice.stopSpeaking();
+  }
+});
+
+/** Прочитать текст (Markdown) вслух голосом из настроек; нет голоса — сообщить. */
+function speakText(markdown, onEnd) {
+  const text = window.Voice.speakable(markdown, tr('Код — на экране.'));
+  const { voiceName, rate } = voiceCfg();
+  return window.Voice.speak(text, { lang: window.I18N.getLang(), voiceName, rate, onEnd });
+}
+
+function toggleSpeak(node, button) {
+  if (button.classList.contains('on')) return window.Voice.stopSpeaking();
+  if (voiceState === 'recording') return;
+  const show = (on) => {
+    button.classList.toggle('on', on);
+    const label = tr(on ? 'Остановить чтение' : 'Прочитать вслух');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.replaceChildren(window.StartScreen.icon(on ? 'square' : 'speaker'));
+  };
+  if (speakText(rawText.get(node) || '', () => show(false))) show(true);
+  else addInfo(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'));
+}
+
+function speakLastAnswer() {
+  const node = lastAnswer;
+  const skip = stopped;
+  lastAnswer = null;
+  stopped = false;
+  if (!node || skip || !voiceCfg().speak) return;
+  const button = toolRows.get(node)?.querySelector('.msg-tool:nth-child(2)');
+  if (button) toggleSpeak(node, button);
+}
+
+/* ----------------------------- настройки: голос ---------------------------- */
+
+function setVoiceKeyState(text, kind = '') {
+  const s = $('voice-key-state');
+  s.textContent = text;
+  s.className = `pane-note${kind ? ` prov-${kind}` : ''}`;
+}
+
+function renderVoice() {
+  const v = voiceCfg();
+  $('voice-key').value = '';
+  setVoiceKeyState(tr(v.hasKey ? 'Ключ задан, голосовой ввод готов.' : 'Ключа нет: голосовой ввод выключен.'), v.hasKey ? 'ok' : 'warn');
+  $('voice-key-clear').hidden = !v.hasKey;
+  $('voice-autosend').checked = !!v.autoSend;
+  $('voice-speak').checked = !!v.speak;
+  const sel = $('voice-name');
+  const local = speechSynthesis.getVoices().filter((x) => x.localService);
+  sel.replaceChildren(new Option(tr('По языку окна'), ''), ...local.map((x) => new Option(x.name, x.name)));
+  sel.value = local.some((x) => x.name === v.voiceName) ? v.voiceName : '';
+  $('voice-rate').value = String(v.rate || 1);
+}
+// Список голосов Chromium отдаёт не сразу.
+speechSynthesis.addEventListener('voiceschanged', () => settingsDlg.open && renderVoice());
+speechSynthesis.getVoices();
+
+async function saveVoice(promise) {
+  const res = await promise;
+  if (!res.ok) return setVoiceKeyState(res.error, 'err');
+  currentConfig.voice = res.voice;
+  renderVoice();
+}
+
+$('voice-key-save').onclick = () => {
+  const apiKey = $('voice-key').value.trim();
+  if (apiKey) saveVoice(window.d3.saveVoice({ apiKey }));
+};
+// Enter в поле ключа — сохранить ключ, а не закрыть настройки первой кнопкой формы.
+$('voice-key').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  $('voice-key-save').click();
+});
+$('voice-key-clear').onclick = () => saveVoice(window.d3.saveVoice({ apiKey: '' }));
+$('voice-key-hermes').onclick = () => saveVoice(window.d3.voiceKeyFromHermes());
+$('voice-autosend').onchange = (e) => saveVoice(window.d3.saveVoice({ autoSend: e.target.checked }));
+$('voice-speak').onchange = (e) => saveVoice(window.d3.saveVoice({ speak: e.target.checked }));
+$('voice-name').onchange = (e) => saveVoice(window.d3.saveVoice({ voiceName: e.target.value }));
+$('voice-rate').onchange = (e) => saveVoice(window.d3.saveVoice({ rate: Number(e.target.value) }));
+$('voice-test').onclick = () => {
+  if (!speakText(tr('Привет! Так звучат мои ответы.'))) setVoiceKeyState(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'), 'err');
+};
 
 input.addEventListener('keydown', (e) => {
+  // ↑ в пустом поле — последнее своё сообщение, как в терминале.
+  if (e.key === 'ArrowUp' && !input.value && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+    const mine = transcript.querySelectorAll('.msg.user');
+    const text = mine.length ? rawText.get(mine[mine.length - 1]) : '';
+    if (text) {
+      e.preventDefault();
+      reuseMessage(text);
+    }
+    return;
+  }
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     send();
@@ -1246,6 +1524,7 @@ async function openSettings(tab = 'profile') {
   $('pa-error').hidden = true;
   $('mcp-json-error').hidden = true;
   renderLook();
+  renderVoice();
   renderProviderProfiles({ profiles: currentConfig?.profiles || [], active: currentConfig?.activeProfile || null });
   setProvStatus('');
   $('prov-error').hidden = true;
@@ -1506,6 +1785,41 @@ function fillSelect(id, key, look) {
   sel.value = look[key];
 }
 
+/** Карточки палитр: маленькое окно в цветах палитры для текущей темы (день/ночь). */
+function renderPalettes(look) {
+  const box = $('look-palette');
+  // Карточки пересоздаются: вернуть фокус на выбранную, иначе клавиатура теряет место.
+  const hadFocus = box.contains(document.activeElement);
+  box.replaceChildren();
+  const theme = window.Look.effectiveTheme(look);
+  const classic = theme === 'dark'
+    ? ['#12141a', '#171a22', '#1d212b', '#262b36', '#e6e9ef', '#8b93a5', '#7aa2f7']
+    : ['#f7f7f5', '#eeeeea', '#e4e4df', '#d6d6cf', '#1d1f24', '#62666f', '#3a6fd8'];
+  for (const o of window.Look.OPTIONS.palette) {
+    const [bg, panel, , line, text, muted, accent] = window.Look.paletteColors(o.value, theme) || classic;
+    const b = el('button', 'palette');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(look.palette === o.value));
+    if (look.palette === o.value) b.classList.add('on');
+    const mini = el('span', 'palette-mini');
+    mini.style.background = bg;
+    mini.style.borderColor = line;
+    const side = el('span', 'pm-side');
+    side.style.background = panel;
+    mini.append(side);
+    for (const [cls, color] of [['pm-user', accent], ['pm-line', text], ['pm-line short', muted]]) {
+      const part = el('span', cls);
+      part.style.background = color;
+      mini.append(part);
+    }
+    b.append(mini, el('span', 'palette-name', tr(o.label)));
+    b.onclick = () => renderLook(window.Look.set('palette', o.value));
+    box.append(b);
+  }
+  if (hadFocus) box.querySelector('.on')?.focus();
+}
+
 function renderLook(look = window.Look.load()) {
   const theme = $('look-theme');
   theme.replaceChildren();
@@ -1519,13 +1833,14 @@ function renderLook(look = window.Look.load()) {
     b.onclick = () => renderLook(window.Look.set('theme', o.value));
     theme.append(b);
   }
+  renderPalettes(look);
   const sw = $('look-accent');
   sw.replaceChildren();
-  const dark = window.Look.effectiveTheme(look) === 'dark';
   for (const o of window.Look.OPTIONS.accent) {
     const b = el('button', 'swatch');
     b.type = 'button';
-    b.style.background = dark ? o.dark : o.light;
+    b.style.background = window.Look.accentColor(look, o.value);
+    if (o.value === 'auto') b.classList.add('auto');
     b.title = tr(o.label);
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-label', tr(o.label));

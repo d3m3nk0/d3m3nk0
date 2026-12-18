@@ -49,6 +49,8 @@ const DEFAULTS = {
   activeProfile: null,
   // Язык ответов агента и его системного промпта: 'ru' | 'en' (agent.js).
   language: 'ru',
+  // Голос (voice.js): ключ и модель распознавания, автоотправка, озвучка; {} — умолчания.
+  voice: {},
   // Режим создателя (creator.js): агент правит копию d3m3nk0 по пути creatorRepo.
   creatorMode: false,
   creatorRepo: '',
