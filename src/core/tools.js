@@ -177,6 +177,24 @@ function outsidePath(raw, workdir) {
   return outside ? abs : null;
 }
 
+/**
+ * Какой существующий файл потеряет содержимое при write_file: настоящий путь
+ * (ссылки раскрыты) или null — файла нет, он пуст или это папка. Для гейта в
+ * allow-edits. Не удалось проверить файл — считаем, что он есть: лучше спросить.
+ */
+function overwriteTarget(raw, workdir) {
+  let abs = path.resolve(workdir, raw ? String(raw) : '.');
+  // Windows: «файл::$DATA» — это сам файл, а не новый.
+  if (process.platform === 'win32') abs = path.join(path.dirname(abs), path.basename(abs).replace(/(.):.*$/, '$1'));
+  try {
+    const st = fs.statSync(abs);
+    if (!st.isFile() || st.size === 0) return null;
+  } catch (e) {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null;
+  }
+  return realPath(abs);
+}
+
 /** Не показывать в list_dir / glob_search / grep_search: ключи и read: deny из правил проекта. */
 function hiddenFrom(ctx) {
   return (full) => !!secretReason(full, ctx) || !!(ctx.hidden && ctx.hidden(full));
@@ -717,4 +735,4 @@ async function runTool(name, input, ctx, extra = []) {
   return await tool.run(input, ctx);
 }
 
-module.exports = { tools, toolSchemas, runTool, killRunning, resolvePath, outsidePath, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };
+module.exports = { tools, toolSchemas, runTool, killRunning, resolvePath, outsidePath, overwriteTarget, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };

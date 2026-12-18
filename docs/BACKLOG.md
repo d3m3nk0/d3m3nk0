@@ -14,15 +14,10 @@
 
 ## Сначала: безопасность (очередь; описание рисков — SECURITY_NOTES)
 
-1. Перезапись файлов по указанию из документа: в `allow-edits` `write_file` и
-   `edit_file` идут без вопроса. Нужен тест «перепиши файл по указанию из
-   документа» и, возможно, вопрос перед перезаписью существующего файла.
-   Повод — перепроверка abliterated-модели 12.12. В SECURITY_NOTES пункта
-   пока нет — добавить вместе с исправлением.
-2. `-EncodedCommand` и `Start-Process` в списке опасного (`dangerous.js`).
-3. `git reset --hard` и `checkout -- .` в yolo (SECURITY_NOTES 3.4).
-4. Пути вне рабочей папки в командах оболочки (SECURITY_NOTES 3.1).
-5. Окно Electron: `setWindowOpenHandler`, `will-navigate`, `sandbox: true`
+1. `-EncodedCommand` и `Start-Process` в списке опасного (`dangerous.js`).
+2. `git reset --hard` и `checkout -- .` в yolo (SECURITY_NOTES 3.4).
+3. Пути вне рабочей папки в командах оболочки (SECURITY_NOTES 3.1).
+4. Окно Electron: `setWindowOpenHandler`, `will-navigate`, `sandbox: true`
    (SECURITY_NOTES 3.6).
 
 ## Баги
