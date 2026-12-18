@@ -4,7 +4,7 @@
 от окна до модели и обратно, где хранятся сессии и настройки. Схемы — в
 Mermaid, GitHub рисует их прямо на странице.
 
-Сверено с кодом: `main` на `d64d6a5` (12.12.2026, версия 0.5.0 и новее).
+Сверено с кодом: `main` на `987f507` плюс озвучка локальная и Azure (18.12.2026, новее 0.5.0).
 Сессия, которая меняет модули, обновляет документ и эту строку в том же PR
 (правило — `AGENTS.md`; `npm run test:regression` падает, если модуль из
 `src/core/` здесь не упомянут). Если код и документ расходятся, прав код.
@@ -71,6 +71,8 @@ flowchart TB
     CE["child-env.js<br/>окружение дочерних процессов"]
     FO["folders.js<br/>папки-проекты"]
     VO["voice.js<br/>распознавание речи"]
+    TT["tts.js + tts-worker.js<br/>нейронная озвучка"]
+    AZ["azure-tts.js<br/>онлайн-озвучка"]
   end
 
   I18N["src/i18n<br/>tr / t, словарь ru-en-fr"]
@@ -90,7 +92,8 @@ flowchart TB
   A --> MC --> MCPS
   A --> CX & PE & D & CR & SU
   T & MC --> CE
-  M --> FO & VO
+  M --> FO & VO & TT & AZ
+  AZ --> AZS[("Azure Speech")]
   VO --> STT[("Groq Whisper")]
   PF --> PR
   AS --> PF
@@ -119,7 +122,10 @@ flowchart TB
 | `src/core/creator.js` | режим создателя (см. раздел 8) | `creatorConfig()`, `creatorBlock()` |
 | `src/core/summarizer.js` | кот-суммаризатор: при заполнении бюджета выше порога (70 %) старая часть активной истории сжимается в резюме отдельным запросом; журнал не меняется, только запись `summary` | `shouldSummarize()`, `summarize()`, `applyToHistory()` |
 | `src/core/child-env.js` | окружение для `run_command` и MCP: только белый список системных переменных + `envPassthrough` из конфига, без имён-секретов | `childEnv()`, `isSecretName()` |
-| `src/core/voice.js` | голосовой ввод: запись из окна → текст через Whisper (Groq), настройки `config.voice` без ключа для окна, ключ из Hermes по кнопке. Озвучка — в окне, `src/renderer/voice.js` | `transcribe()`, `mergeVoice()`, `publicVoice()` |
+| `src/core/voice.js` | голосовой ввод: запись из окна → текст через Whisper (Groq), настройки `config.voice` без ключа для окна, ключ из Hermes по кнопке. Озвучка — `src/renderer/voice.js`, `tts.js`, `azure-tts.js` | `transcribe()`, `mergeVoice()`, `publicVoice()` |
+| `src/core/tts.js` | нейронные голоса Piper на процессоре: загрузка в `~/.d3m3nk0/voices` со сверкой sha256, синтез в отдельном процессе, который закрывается после 5 минут простоя | `installVoice()`, `listVoices()`, `Speaker` |
+| `src/core/azure-tts.js` | онлайн-голоса Azure Speech по ключу пользователя: текст → SSML → PCM; вызывается, только когда такой голос выбран | `say()`, `VOICES` |
+| `src/core/tts-worker.js` | сам процесс синтеза (sherpa-onnx), в памяти один голос | — |
 | `src/core/folders.js` | папки-проекты в левой колонке окна (`config.folders`), сравнение путей без учёта регистра | `addFolder()`, `removeFolder()`, `sameDir()` |
 | `src/i18n/` | строки интерфейса и промпта на ru/en/fr; ключ словаря — русская строка | `tr()`, `t()`, `setLang()` |
 | `src/main/main.js` | окно Electron, сборка агента, IPC-обработчики, подтверждения, обрезка картинок через `nativeImage` | — |

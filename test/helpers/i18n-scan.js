@@ -28,6 +28,8 @@ const FILES = [
   'src/renderer/markdown.js',
   'src/renderer/voice.js',
   'src/core/voice.js',
+  'src/core/tts.js',
+  'src/core/azure-tts.js',
   'src/core/agent.js',
   'src/core/profiles.js',
   'src/core/providers.js',

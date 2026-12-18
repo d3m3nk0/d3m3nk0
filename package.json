@@ -21,6 +21,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "katex": "^0.19.1",
     "pdfjs-dist": "^6.5.438",
+    "sherpa-onnx-node": "1.13.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {

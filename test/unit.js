@@ -1345,8 +1345,130 @@ async function testVoice() {
     assert.strictEqual(W.pickVoice(voices, 'ru', 'Pavel').name, 'Pavel');
     assert.strictEqual(W.pickVoice(voices, 'ru', 'Сеть').name, 'Irina');
     assert.strictEqual(W.pickVoice(voices, 'fr', ''), null);
+    assert.strictEqual(W.neuralId('neural:irina'), 'irina');
+    assert.strictEqual(W.neuralId('Irina'), null);
+    assert.strictEqual(W.neuralId(undefined), null);
+  });
+
+  await check('Azure: ключ не уходит в окно; регион — только имя, не адрес', () => {
+    const config = { voice: V.mergeVoice({}, { azureKey: ` ${KEY} `, azureRegion: 'West Europe' }) };
+    assert.strictEqual(config.voice.azureKey, KEY);
+    assert.strictEqual(config.voice.azureRegion, 'westeurope');
+    const pub = V.publicVoice(config);
+    assert.strictEqual(pub.hasAzureKey, true);
+    assert.ok(!JSON.stringify(pub).includes(KEY));
+    for (const bad of ['evil.test/', 'a.b', 'x@y', 'a#']) assert.throws(() => V.mergeVoice(config, { azureRegion: bad }), /Регион/, bad);
+    assert.throws(() => V.mergeVoice(config, { azureKey: 'a b' }), /лишние символы/);
+    assert.throws(() => V.mergeVoice(config, { azureKey: '01234567-89ab-cdef-0123-456789abcdef' }), /номер подписки/);
+  });
+
+  await check('Azure: запрос, звук PCM16, экранирование; ошибки понятные и без ключа', async () => {
+    const A = require('../src/core/azure-tts');
+    let seen = null;
+    const reply = (make) => async (url, init) => ((seen = { url, ...init }), make(init));
+    const pcm = Buffer.alloc(4);
+    pcm.writeInt16LE(16384, 0);
+    pcm.writeInt16LE(-32768, 2);
+    const go = (extra) => A.say({ key: KEY, region: 'westeurope', id: 'ru-RU-SvetlanaNeural', text: 'a < b & "c"\u0001', rate: 1.2, fetchImpl: reply(() => new Response(pcm)), ...extra });
+    const res = await go();
+    assert.deepStrictEqual([...res.samples], [0.5, -1]);
+    assert.strictEqual(res.sampleRate, 24000);
+    assert.strictEqual(seen.url, 'https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1');
+    assert.strictEqual(seen.headers['Ocp-Apim-Subscription-Key'], KEY);
+    assert.strictEqual(seen.redirect, 'error');
+    assert.ok(seen.body.includes('<voice name="ru-RU-SvetlanaNeural"><prosody rate="1.2">a &lt; b &amp; &quot;c&quot; </prosody>'), seen.body);
+    for (const [status, re] of [[401, /не принял ключ/], [429, /лимит/], [500, /500/]]) {
+      await assert.rejects(go({ fetchImpl: reply(() => new Response(KEY, { status })) }), (e) => re.test(e.message) && !e.message.includes(KEY));
+    }
+    await assert.rejects(go({ fetchImpl: reply(() => new Response('')) }), /не прислал звук/);
+    const alive = setTimeout(() => {}, 5000); // таймер AbortSignal не держит процесс: без этого тесты молча закончатся
+    await assert.rejects(go({ timeoutMs: 50, fetchImpl: reply(({ signal }) => new Promise((_r, no) => signal.addEventListener('abort', () => no(signal.reason)))) }), /вовремя/);
+    clearTimeout(alive);
+    seen = null;
+    await assert.rejects(go({ key: '' }), /задайте ключ/);
+    await assert.rejects(go({ region: 'evil.test/' }), /задайте ключ/);
+    await assert.rejects(go({ id: 'x"/>' }), /Неизвестный голос/);
+    assert.strictEqual(seen, null, 'запрос ушёл без проверки');
+  });
+
+  await check('Azure: короткие куски склеиваются, текст не теряется', () => {
+    assert.strictEqual(W.isOnline('azure:ru-RU-SvetlanaNeural'), true);
+    assert.strictEqual(W.isOnline('neural:irina'), false);
+    const parts = Array.from({ length: 50 }, (_, i) => `Пункт ${i}.`);
+    const out = W.joined(parts);
+    assert.ok(out.length <= 2 && out.every((p) => p.length <= 400), `кусков ${out.length}`);
+    assert.strictEqual(out.join('\n'), parts.join('\n'));
+  });
+
+  await check('нейронный голос: скачивание — сумма сверяется, чужой файл и обрыв следов не оставляют', async () => {
+    const { execFileSync } = require('node:child_process');
+    const crypto = require('node:crypto');
+    const T = require('../src/core/tts');
+    const src = tmpDir('tts-src');
+    fs.mkdirSync(path.join(src, 'pack'));
+    fs.writeFileSync(path.join(src, 'pack', 'ru_RU-irina-medium.onnx'), 'модель');
+    const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    execFileSync(tar, ['-cjf', 'v.tar.bz2', 'pack'], { cwd: src });
+    const good = fs.readFileSync(path.join(src, 'v.tar.bz2'));
+    const voices = { irina: { bytes: good.length, sha256: crypto.createHash('sha256').update(good).digest('hex') } };
+    const dir = path.join(tmpDir('tts'), 'voices');
+    const install = (body, id = 'irina') => T.installVoice(id, { dir, voices, fetchImpl: async () => new Response(body) });
+    const bad = Buffer.from(good);
+    bad[bad.length - 1] ^= 1;
+    await assert.rejects(install(bad), /не совпал/);
+    await assert.rejects(install(good.subarray(0, 20)), /не совпал/);
+    await assert.rejects(install(Buffer.concat([good, good])), /не совпал/);
+    await assert.rejects(T.installVoice('irina', { dir, voices, fetchImpl: async () => new Response('', { status: 404 }) }), /не скачался/);
+    await assert.rejects(install(good, '../irina'), /Неизвестный голос/);
+    await assert.rejects(install(good, 'constructor'), /Неизвестный голос/);
+    assert.deepStrictEqual(fs.readdirSync(dir), [], 'остались обрывки');
+    await install(good);
+    assert.deepStrictEqual(fs.readdirSync(dir), ['irina']);
+    assert.strictEqual(T.isInstalled('irina', dir), true);
+  });
+
+  await check('нейронный голос: сбой и зависание процесса — ошибка, следующий запрос работает; простой — процесс закрыт', async () => {
+    const T = require('../src/core/tts');
+    const dir = tmpDir('tts-say');
+    fs.mkdirSync(path.join(dir, 'irina'));
+    fs.writeFileSync(path.join(dir, 'irina', 'ru_RU-irina-medium.onnx'), '');
+    const worker = path.join(dir, 'worker.js');
+    fs.writeFileSync(
+      worker,
+      `process.on('message', ({ seq, text, rate }) => {
+        if (text === 'упади') process.exit(3);
+        if (text === 'зависни') return;
+        if (text === 'ошибка') return process.send({ seq, error: 'x' });
+        process.send({ seq, samples: new Float32Array([0.5, rate]), sampleRate: 22050 });
+      });`
+    );
+    const s = new T.Speaker({ dir, worker, replyMs: 3000, idleMs: 100 });
+    try {
+      const res = await s.say('irina', 'привет', 1.5);
+      assert.deepStrictEqual([...res.samples], [0.5, 1.5]);
+      assert.strictEqual(res.sampleRate, 22050);
+      for (const text of ['упади', 'ошибка', 'зависни']) {
+        await assert.rejects(s.say('irina', text), /не сработал/, text);
+        assert.strictEqual((await s.say('irina', 'ещё')).samples.length, 2, `после «${text}»`);
+      }
+      await assert.rejects(s.say('ruslan', 'привет'), /не скачан/);
+      await assert.rejects(s.say('../irina', 'привет'), /Неизвестный/);
+      await assert.rejects(s.say('irina', 'я'.repeat(1001)), /Нечего/);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.strictEqual(s.child, null, 'процесс не закрылся в простое');
+    } finally {
+      s.stop();
+    }
   });
 }
+
+// Цикл событий опустел раньше итога (зависший await) — это провал, а не код 0.
+let finished = false;
+process.on('exit', () => {
+  if (finished) return;
+  console.log('FAIL тесты оборвались до итога');
+  process.exitCode = 1;
+});
 
 async function main() {
   await testPermissions();
@@ -1364,6 +1486,7 @@ async function main() {
   await testVoice();
 
   const failed = results.filter((r) => r.startsWith('FAIL')).length;
+  finished = true;
   console.log(`\n${results.length - failed}/${results.length} проверок прошли`);
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 }
