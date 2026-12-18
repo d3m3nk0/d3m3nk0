@@ -1495,14 +1495,32 @@ $('voice-name').onchange = (e) => {
   if (!voiceLoading) setVoiceNameState('');
   saveVoice(window.d3.saveVoice({ voiceName: e.target.value }));
 };
-$('voice-azure-save').onclick = async () => {
-  const patch = { azureRegion: $('voice-azure-region').value };
+/**
+ * Сохранить ключи и регион, введённые, но не сохранённые своей кнопкой: общая
+ * «Сохранить» и «Прослушать» иначе молча их теряли. null — нечего сохранять.
+ */
+async function saveTypedVoice() {
+  const patch = {};
+  const apiKey = $('voice-key').value.trim();
   const azureKey = $('voice-azure-key').value.trim();
+  const azureRegion = $('voice-azure-region').value.trim();
+  if (apiKey) patch.apiKey = apiKey;
   if (azureKey) patch.azureKey = azureKey;
+  if (azureRegion !== (voiceCfg().azureRegion || '')) patch.azureRegion = azureRegion;
+  if (!Object.keys(patch).length) return null;
   const res = await window.d3.saveVoice(patch);
-  if (!res.ok) return setVoiceNameState(res.error, 'err');
+  if (!res.ok) {
+    setVoiceNameState(res.error, 'err');
+    return res;
+  }
   currentConfig.voice = res.voice;
   renderVoice();
+  return res;
+}
+
+$('voice-azure-save').onclick = async () => {
+  const res = (await saveTypedVoice()) || { ok: true, voice: voiceCfg() };
+  if (!res.ok) return;
   const ready = res.voice.hasAzureKey && res.voice.azureRegion;
   setVoiceNameState(ready ? tr('Сохранено. Нажмите «Прослушать», чтобы проверить.') : tr('Azure: задайте ключ и регион в Настройках → Голос'), ready ? 'ok' : 'warn');
 };
@@ -1531,7 +1549,9 @@ $('voice-get').onclick = async () => {
   setVoiceNameState(res.ok ? tr('Голос скачан.') : res.error, res.ok ? 'ok' : 'err');
 };
 $('voice-rate').onchange = (e) => saveVoice(window.d3.saveVoice({ rate: Number(e.target.value) }));
-$('voice-test').onclick = () => {
+$('voice-test').onclick = async () => {
+  if ((await saveTypedVoice())?.ok === false) return;
+  if (!voiceLoading) setVoiceNameState('');
   const failed = (e) => setVoiceNameState(e.message, 'err');
   if (!speakText(tr('Привет! Так звучат мои ответы.'), undefined, failed)) setVoiceNameState(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'), 'err');
 };
@@ -2051,6 +2071,10 @@ $('save-settings').onclick = async (e) => {
     $('s-mcp').closest('details').open = true;
     $('mcp-json-error').textContent = tr('JSON с ошибкой: {error}', { error: err.message });
     $('mcp-json-error').hidden = false;
+    return;
+  }
+  if ((await saveTypedVoice())?.ok === false) {
+    selectTab('voice');
     return;
   }
   const patch = {

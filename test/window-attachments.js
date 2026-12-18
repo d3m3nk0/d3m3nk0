@@ -482,9 +482,20 @@ async function main() {
         const config = JSON.stringify(await window.d3.getConfig());
         const field = document.getElementById('voice-azure-key').value;
         const region = document.getElementById('voice-azure-region').value;
+        // Общая «Сохранить» не теряет введённый ключ; ошибка оставляет окно настроек открытым.
+        await window.d3.saveVoice({ azureKey: '', azureRegion: '' });
+        await openSettings('voice');
+        document.getElementById('voice-azure-key').value = 'test-azure-key';
+        document.getElementById('voice-azure-region').value = 'a.b';
+        const save = () => document.getElementById('save-settings').onclick(new Event('click'));
+        await save();
+        const keptOpen = document.getElementById('settings').open;
+        document.getElementById('voice-azure-region').value = 'francecentral';
+        await save();
+        const viaMain = { open: document.getElementById('settings').open, ...(await window.d3.getConfig()).voice };
         const other = await window.d3.say('azure:ru-RU-DmitryNeural', 'текст'); // не выбран — в сеть нельзя
         await saveVoice(window.d3.saveVoice({ voiceName: '', azureKey: '', azureRegion: '' }));
-        return { before, shown, errors, said, asked, hasWindowsVoice, config, field, region, other, after: box.hidden };
+        return { before, shown, errors, said, asked, hasWindowsVoice, config, field, region, other, keptOpen, viaMain, after: box.hidden };
       })()`);
       assert.deepStrictEqual([res.before, res.shown, res.after], [true, true, true]);
       assert.match(res.errors.join(), /задайте ключ/);
@@ -494,6 +505,8 @@ async function main() {
       assert.strictEqual(res.field, '');
       assert.strictEqual(res.region, 'westeurope');
       assert.strictEqual(res.other.ok, false);
+      assert.strictEqual(res.keptOpen, true, 'ошибка региона пропала вместе с окном');
+      assert.deepStrictEqual([res.viaMain.open, res.viaMain.hasAzureKey, res.viaMain.azureRegion], [false, true, 'francecentral']);
     });
 
     // Кроп view_image — настоящий nativeImage в главном процессе: картинка 40×30,
