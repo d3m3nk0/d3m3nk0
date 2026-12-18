@@ -500,6 +500,12 @@
     ['old_string встречается {count} раз; уточни фрагмент или включи replace_all', 'old_string occurs {count} times; make the fragment more specific or enable replace_all', 'old_string apparaît {count} fois ; précise le fragment ou active replace_all'],
     ['Изменён {file}: заменено {n} вхождений', 'Changed {file}: {n} occurrence(s) replaced', '{file} modifié : {n} occurrence(s) remplacée(s)'],
     ['Совпадений нет', 'No matches', 'Aucune correspondance'],
+    ['Поток поиска остановился', 'The search thread stopped', 'Le thread de recherche s’est arrêté'],
+    [
+      'Поиск остановлен на файле {file}: шаблон считается дольше {sec} с. Упростите его — обычно виноваты вложенные повторы вроде (a+)+.',
+      'Search stopped at {file}: the pattern takes longer than {sec} s. Simplify it — nested repeats such as (a+)+ are the usual cause.',
+      'Recherche arrêtée au fichier {file} : le motif prend plus de {sec} s. Simplifiez-le — la cause habituelle est une répétition imbriquée comme (a+)+.',
+    ],
     ['[...достигнут предел {max}]', '[...limit of {max} reached]', '[...limite de {max} atteinte]'],
     ['Не удалось запустить команду: {error}', 'Could not start the command: {error}', 'Impossible de lancer la commande : {error}'],
     ['(таймаут)', '(timeout)', '(délai dépassé)'],

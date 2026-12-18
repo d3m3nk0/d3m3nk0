@@ -14,11 +14,17 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { Worker } = require('node:worker_threads');
 const { childEnv } = require('./child-env');
 const { decodeOutput } = require('./console-encoding');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache', '.d3m3nk0']);
+
+// grep_search: сколько всего времени можно потратить на сверку с шаблоном.
+// Обычный поиск укладывается в доли секунды, дольше считает только шаблон
+// с катастрофическим перебором вроде «(a+)+$».
+const GREP_TIMEOUT_MS = 10000;
 
 // Картинки для view_image. Отправляем модели не больше IMAGE_MAX_SEND
 // (у Anthropic предел 5 МБ на картинку); в окне большие уменьшаются до
@@ -332,6 +338,61 @@ function killTree(child) {
   }
 }
 
+/**
+ * Сверка строк с шаблоном в отдельном потоке (grep-worker.js): регулярку в
+ * своём потоке прервать нельзя, а чужой — можно, по времени или по «Стопу».
+ * timeoutMs — на все файлы вместе; чтение с диска в него не входит.
+ */
+class LineMatcher {
+  constructor(pattern, { signal, timeoutMs }) {
+    this.signal = signal;
+    this.left = timeoutMs;
+    this.worker = new Worker(path.join(__dirname, 'grep-worker.js'), { workerData: { pattern } });
+    this.worker.on('error', () => {}); // ошибку между запросами увидит следующий match() по выходу потока
+    this.ready = new Promise((resolve) => {
+      this.worker.once('online', resolve);
+      this.worker.once('exit', () => {
+        this.exited = true;
+        resolve();
+      });
+    });
+  }
+
+  /** Совпадения [{ line, text }] или null — время вышло, поток остановлен. */
+  async match(text, max) {
+    await this.ready; // запуск потока — не время шаблона
+    if (this.signal?.aborted) throw new Error(tr('прервано'));
+    if (this.exited) throw new Error(tr('Поток поиска остановился'));
+    const started = Date.now();
+    let timer;
+    let onMessage;
+    let onExit;
+    let onAbort;
+    try {
+      return await new Promise((resolve, reject) => {
+        onMessage = resolve;
+        onExit = () => reject(new Error(tr('Поток поиска остановился')));
+        onAbort = () => reject(new Error(tr('прервано')));
+        timer = setTimeout(() => resolve(null), Math.max(1, this.left));
+        this.worker.once('message', onMessage);
+        this.worker.once('exit', onExit);
+        this.signal?.addEventListener('abort', onAbort, { once: true });
+        this.worker.postMessage({ text, max });
+      });
+    } finally {
+      this.left -= Date.now() - started;
+      clearTimeout(timer);
+      this.worker.off('message', onMessage);
+      this.worker.off('exit', onExit);
+      this.signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  async close() {
+    await this.worker.terminate();
+  }
+}
+
 const tools = [
   {
     name: 'read_file',
@@ -478,30 +539,39 @@ const tools = [
     },
     async run(input, ctx) {
       const root = resolvePath(input, ctx);
-      const re = new RegExp(input.pattern);
+      new RegExp(input.pattern); // ошибка в шаблоне — сразу, до обхода папки
       const include = input.include ? toGlobRegex(input.include) : null;
-      const max = Math.min(input.max_results || 100, 500);
+      const max = Math.max(1, Math.min(input.max_results || 100, 500));
       const out = [];
-      for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
-        if (item.type !== 'file') continue;
-        const rel = path.relative(root, item.path).split(path.sep).join('/');
-        if (include && !(include.test(rel) || include.test(item.name))) continue;
-        let text;
-        try {
-          const st = await fsp.stat(item.path);
-          if (st.size > 2_000_000) continue; // не читаем гигантов
-          text = await fsp.readFile(item.path, 'utf8');
-        } catch {
-          continue;
-        }
-        if (text.includes('\u0000')) continue; // бинарный
-        const lines = text.split('\n');
-        for (let i = 0; i < lines.length; i++) {
-          if (re.test(lines[i])) {
-            out.push(`${rel}:${i + 1}: ${lines[i].trim().slice(0, 300)}`);
-            if (out.length >= max) return truncate(out.join('\n') + `\n${tr('[...достигнут предел {max}]', { max })}`);
+      const timeoutMs = ctx.grepTimeoutMs || GREP_TIMEOUT_MS; // в ctx — только для тестов
+      const matcher = new LineMatcher(input.pattern, { signal: ctx.signal, timeoutMs });
+      try {
+        for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
+          if (ctx.signal?.aborted) throw new Error(tr('прервано'));
+          if (item.type !== 'file') continue;
+          const rel = path.relative(root, item.path).split(path.sep).join('/');
+          if (include && !(include.test(rel) || include.test(item.name))) continue;
+          let text;
+          try {
+            const st = await fsp.stat(item.path);
+            if (st.size > 2_000_000) continue; // не читаем гигантов
+            text = await fsp.readFile(item.path, 'utf8');
+          } catch {
+            continue;
           }
+          if (text.includes('\u0000')) continue; // бинарный
+          const hits = await matcher.match(text, max - out.length);
+          if (!hits) {
+            // Не «Совпадений нет»: остальные файлы не проверены, модель должна это знать.
+            const why = tr('Поиск остановлен на файле {file}: шаблон считается дольше {sec} с. Упростите его — обычно виноваты вложенные повторы вроде (a+)+.', { file: rel, sec: timeoutMs / 1000 });
+            if (!out.length) throw new Error(why);
+            return `${truncate(out.join('\n'))}\n[${why}]`;
+          }
+          for (const hit of hits) out.push(`${rel}:${hit.line}: ${hit.text}`);
+          if (out.length >= max) return truncate(out.join('\n') + `\n${tr('[...достигнут предел {max}]', { max })}`);
         }
+      } finally {
+        await matcher.close();
       }
       return out.length ? truncate(out.join('\n')) : tr('Совпадений нет');
     },
