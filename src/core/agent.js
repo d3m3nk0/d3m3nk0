@@ -20,7 +20,7 @@ const { runWithRetry } = require('./resilience');
 const { suggestRule, sameRule } = require('./permissions');
 const { isDangerous } = require('./dangerous');
 const rulesMod = require('./rules');
-const { toolSchemas, runTool, outsidePath } = require('./tools');
+const { toolSchemas, runTool, outsidePath, overwriteTarget } = require('./tools');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
 const summarizer = require('./summarizer');
 const I18N = require('../i18n/i18n');
@@ -237,6 +237,9 @@ class Agent {
     // Спросить некого (нет окна и терминала) — это отказ, а не «разрешено».
     this.askPermission = askPermission || (async () => false);
     this.rulesNoticed = null; // хэш файла правил, о котором уже сказали в чате
+    // Файлы, которые агент сам записал целиком в этой сессии: их замена в
+    // allow-edits не спрашивает. Чужой файл попадает сюда после «Разрешить».
+    this.ownFiles = new Set();
     this.messages = [];
     this.system = buildSystemPrompt(config);
     this.busy = false;
@@ -258,6 +261,7 @@ class Agent {
    * резюме + сообщения после точки сжатия; журнал при этом не меняется.
    */
   loadHistory(messages, { summary = null, backgroundUsage = null } = {}) {
+    this.ownFiles.clear();
     this.journalCount = messages.length;
     this.journalIndex = new WeakMap();
     messages.forEach((m, i) => this.journalIndex.set(m, i));
@@ -290,6 +294,10 @@ class Agent {
       creatorActive: !!this.config.creatorActive,
       trusted: rulesMod.isTrusted(snap, this.config.rulesTrust),
       outside: (raw) => outsidePath(raw, workdir),
+      overwrites: (raw) => {
+        const file = overwriteTarget(raw, workdir);
+        return file && !this.ownFiles.has(file) ? file : null;
+      },
     });
   }
 
@@ -587,6 +595,10 @@ class Agent {
             output = call.name.startsWith('mcp__')
               ? await this.mcp.call(call.name, call.input)
               : await runTool(call.name, call.input || {}, ctx);
+            if (call.name === 'write_file') {
+              const file = overwriteTarget(call.input?.path, this.config.workdir);
+              if (file) this.ownFiles.add(file);
+            }
           } catch (e) {
             output = tr('Ошибка инструмента: {error}', { error: e.message });
             isError = true;

@@ -18,7 +18,8 @@
  *   3. вопрос: выход за рабочую папку в yolo, опасный список, ask из файла,
  *      неразборчивая команда при запретах на пути;
  *   4. allow из файла — только если файл принят пользователем;
- *   5. «Разрешать всегда» и режим (ask / allow-edits / yolo) — как раньше.
+ *   5. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
+ *      write_file поверх чужого непустого файла спрашивает.
  *
  * Нет файла — поведение в точности как без этого модуля (кроме жёсткого
  * запрета агенту создавать или менять сам agent.permissions.json).
@@ -521,9 +522,10 @@ function modeAsks(mode, toolName, input, alwaysAllow) {
 /**
  * Решение по действию — одна точка для всех инструментов и внутренних операций.
  *   action: { tool, input } | { kind: 'internal', op }
- *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, trusted, outside(raw) → abs|null }
+ *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, trusted, outside(raw) → abs|null,
+ *         overwrites(raw) → abs|null — чужой файл, который заменит write_file }
  * → { verdict: 'allow'|'ask'|'deny', reason, source, outside?, offerAlways }
- *   source: hard | rules | outside | danger | opaque | always | mode | internal.
+ *   source: hard | rules | outside | danger | opaque | overwrite | always | mode | internal.
  */
 function checkAction(action, ctx) {
   // Фоновые операции кота (замена истории при сжатии, правка резюме): у них нет
@@ -604,7 +606,13 @@ function checkAction(action, ctx) {
     if (allowed) return { verdict: 'allow', source: 'rules', reason: null, offerAlways: false };
   }
 
-  // 5. «Разрешать всегда» и режим — как раньше.
+  // 5. «Разрешать всегда» и режим. Замена файла целиком в allow-edits: указание
+  // могло прийти из прочитанного документа, а прежнее содержимое не вернуть.
+  // Путь наружу не спрашиваем: инструмент всё равно откажет.
+  if (mode === 'allow-edits' && tool === 'write_file' && !outside && !isAlwaysAllowed(tool, input, alwaysAllow)) {
+    const target = ctx.overwrites ? ctx.overwrites(input.path) : null;
+    if (target) return ask(tr('Файл уже существует и будет заменён целиком: {path}', { path: target }), 'overwrite');
+  }
   if (modeAsks(mode, tool, input, alwaysAllow)) return { verdict: 'ask', source: 'mode', reason: null, offerAlways: true };
   return { verdict: 'allow', source: mode === 'yolo' ? 'mode' : 'always', reason: null, offerAlways: false };
 }

@@ -526,7 +526,7 @@ function showPermission(req) {
 const startBg = window.StartScreen.startBackground($('start-bg'));
 const MODE_TEXT = {
   ask: 'Правки файлов и команды спрашивают подтверждение (режим ask).',
-  'allow-edits': 'Правки файлов без спроса, команды и MCP — с подтверждением (режим allow-edits).',
+  'allow-edits': 'Правки файлов без спроса; замена файла целиком, команды и MCP — с подтверждением (режим allow-edits).',
   yolo: 'Агент ничего не спрашивает (режим yolo). Осторожно.',
 };
 
