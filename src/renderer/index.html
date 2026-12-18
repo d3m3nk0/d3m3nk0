@@ -57,6 +57,10 @@
           <button id="model-badge" class="badge badge-btn" title="Сменить модель">—</button>
           <span id="workdir-badge" class="badge path" title="Рабочая папка">—</span>
           <span id="mcp-badge" class="badge">MCP: 0</span>
+          <span class="mode-wrap">
+            <button id="mode-badge" class="badge badge-btn" title="Режим доступа" aria-haspopup="menu" aria-expanded="false">ask</button>
+            <div id="mode-menu" class="popover" role="menu" hidden></div>
+          </span>
         </div>
         <button id="creator-toggle" class="badge creator-toggle" role="switch" aria-checked="false"
                 title="Режим создателя: агент правит копию d3m3nk0. Клик — включить или выключить">

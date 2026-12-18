@@ -369,6 +369,15 @@ ipcMain.handle('config:set', async (_e, patch) => {
   return { ok: true, workdir: cur.workdir, model: cur.model, provider: cur.provider };
 });
 
+// Режим доступа из шапки: сразу, без пересборки агента и переподключения MCP.
+ipcMain.handle('mode:set', (_e, mode) => {
+  if (!['ask', 'allow-edits', 'yolo'].includes(mode)) return { ok: false, error: tr('Неизвестный режим доступа') };
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — смените режим после ответа') };
+  config = saveConfig({ permissionMode: mode });
+  agent?.updateConfig(live());
+  return { ok: true };
+});
+
 /* ----------------------------- режим создателя ----------------------------- */
 
 const creatorRepoOrError = () => {

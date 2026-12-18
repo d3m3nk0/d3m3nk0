@@ -694,5 +694,8 @@
     ['Видно только в этом окне, внизу слева. Хранится на этом компьютере.', 'Visible only in this window, bottom left. Stored on this computer.', 'Visible seulement dans cette fenêtre, en bas à gauche. Enregistrée sur cet ordinateur.'],
     ['Выбрать фото', 'Choose photo', 'Choisir une photo'],
     ['Убрать фото', 'Remove photo', 'Retirer la photo'],
+    ['Режим доступа', 'Access mode', 'Mode d’accès'],
+    ['Неизвестный режим доступа', 'Unknown access mode', 'Mode d’accès inconnu'],
+    ['Агент сейчас отвечает — смените режим после ответа', 'The agent is answering — change the mode after the reply', 'L’agent répond — changez de mode après la réponse'],
   ];
 });

@@ -115,7 +115,11 @@ const promptAfter = (re) => `${re}[\\s\\S]*${PROMPT}`;
 
 /* ---------------------------------- тесты ---------------------------------- */
 
-async function main() {
+/**
+ * Сценарии CLI: у каждого свой процесс и своя папка, сервер модели — отдельный
+ * от main(). Поэтому идут одновременно с остальными проверками.
+ */
+async function cliScenarios() {
   const llm = await startFakeLlm({ chunkDelayMs: 300, slowChunks: 60, slowDelayMs: 300, cutAfter: 3 });
 
   /* 1. Стриминг ------------------------------------------------------------ */
@@ -135,22 +139,6 @@ async function main() {
     });
     await check('стриминг: в журнал попадает ответ целиком, а не кусками', () => {
       assert.deepStrictEqual(assistantTexts(journal(home)), [STREAM_CHUNKS.join('')]);
-    });
-  }
-
-  for (const mode of ['nostream', 'json']) {
-    const config = { ...loadConfig(), provider: 'openai', baseUrl: llm.url(mode), apiKey: 'test', workdir: TMP_ROOT, mcpServers: {} };
-    const session = new Session();
-    const deltas = [];
-    const agent = new Agent({ config, session, mcp: null, emit: (ev) => ev.type === 'assistant_text' && deltas.push(ev.text) });
-    const before = llm.requests.length;
-    await agent.send('ответь');
-    const reqs = llm.requests.slice(before);
-    const what = mode === 'nostream' ? 'провайдер отверг stream (400)' : 'вместо SSE пришёл JSON';
-    await check(`запасной режим: ${what} — ответ собран целиком`, () => {
-      assert.deepStrictEqual(assistantTexts(Session.load(session.id).messages), [WHOLE_TEXT]);
-      assert.strictEqual(deltas.join(''), WHOLE_TEXT);
-      if (mode === 'nostream') assert.deepStrictEqual(reqs.map((q) => q.stream), [true, false], 'ожидался повтор без stream');
     });
   }
 
@@ -251,6 +239,28 @@ async function main() {
       assert.doesNotMatch(r.out, /Сеть недоступна/, 'отмена показана как сетевой сбой');
       assert.deepStrictEqual(assistantTexts(journal(home)), [STREAM_CHUNKS.join('')]);
       assert.strictEqual(r.exit, 0);
+    });
+  }
+
+  await llm.close();
+}
+
+async function main() {
+  const llm = await startFakeLlm({ chunkDelayMs: 300, slowChunks: 60, slowDelayMs: 300, cutAfter: 3 });
+
+  for (const mode of ['nostream', 'json']) {
+    const config = { ...loadConfig(), provider: 'openai', baseUrl: llm.url(mode), apiKey: 'test', workdir: TMP_ROOT, mcpServers: {} };
+    const session = new Session();
+    const deltas = [];
+    const agent = new Agent({ config, session, mcp: null, emit: (ev) => ev.type === 'assistant_text' && deltas.push(ev.text) });
+    const before = llm.requests.length;
+    await agent.send('ответь');
+    const reqs = llm.requests.slice(before);
+    const what = mode === 'nostream' ? 'провайдер отверг stream (400)' : 'вместо SSE пришёл JSON';
+    await check(`запасной режим: ${what} — ответ собран целиком`, () => {
+      assert.deepStrictEqual(assistantTexts(Session.load(session.id).messages), [WHOLE_TEXT]);
+      assert.strictEqual(deltas.join(''), WHOLE_TEXT);
+      if (mode === 'nostream') assert.deepStrictEqual(reqs.map((q) => q.stream), [true, false], 'ожидался повтор без stream');
     });
   }
 
@@ -2112,7 +2122,7 @@ function fileMessages(file) {
         .map((e) => e.message);
 }
 
-main()
+Promise.all([main(), cliScenarios()])
   .catch((e) => {
     console.error(e);
     failed = true;

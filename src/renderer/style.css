@@ -1086,3 +1086,11 @@ svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
 .avatar-big { width: 72px; height: 72px; font-size: 28px; }
 .avatar-actions { display: flex; gap: 8px; margin-top: 8px; }
 .avatar-actions [hidden] { display: none; }
+
+/* Режим доступа в шапке. .badges не обрезает меню: overflow только у самих значков. */
+.mode-wrap { position: relative; display: inline-flex; }
+.mode-wrap .popover { top: calc(100% + 6px); bottom: auto; right: auto; width: 340px; }
+.mode-item > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+#mode-badge[data-mode="allow-edits"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+#mode-badge[data-mode="yolo"] { color: var(--err); border-color: var(--err); font-weight: 700; }
+.mode-item[data-mode="yolo"] b { color: var(--err); }

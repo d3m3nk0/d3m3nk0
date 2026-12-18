@@ -39,6 +39,20 @@ async function main() {
       await evaluate(`document.getElementById('settings').close()`);
     });
 
+    await check('режим доступа: в шапке, меняется без настроек, yolo красный, сохраняется', async () => {
+      assert.strictEqual(await evaluate(`document.getElementById('mode-badge').textContent`), 'ask');
+      const before = await evaluate(`getComputedStyle(document.getElementById('mode-badge')).color`);
+      await evaluate(`document.getElementById('mode-badge').click()`);
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#mode-menu .mode-item')].map((b) => b.dataset.mode)`), ['ask', 'allow-edits', 'yolo']);
+      await snap('mode');
+      await evaluate(`document.querySelector('#mode-menu [data-mode=yolo]').click()`);
+      await until(`document.getElementById('mode-badge').textContent === 'yolo' && document.getElementById('mode-menu').hidden`);
+      await until(`getComputedStyle(document.getElementById('mode-badge')).color !== ${JSON.stringify(before)}`, 2000); // цвет меняется плавно
+      assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).permissionMode, 'yolo');
+      assert.strictEqual((await evaluate(`window.d3.setMode('root')`)).ok, false);
+      await evaluate(`window.d3.setMode('ask').then(refreshConfig)`);
+    });
+
     // --- следующие проверки ---
   });
 }

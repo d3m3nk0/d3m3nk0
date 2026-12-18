@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('d3', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
+  setMode: (mode) => ipcRenderer.invoke('mode:set', mode),
   creatorStart: () => ipcRenderer.invoke('creator:start'),
   creatorStop: () => ipcRenderer.invoke('creator:stop'),
   creatorTransfer: () => ipcRenderer.invoke('creator:transfer'),

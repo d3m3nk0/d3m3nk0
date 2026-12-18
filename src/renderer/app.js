@@ -39,7 +39,7 @@ const STATIC_TEXT = [];
   }
   // Подсказки этих двух бейджей окно задаёт само (модель с адресом, путь).
   for (const node of document.querySelectorAll('[placeholder], [title], [aria-label]')) {
-    if (node.id === 'model-badge' || node.id === 'workdir-badge') continue;
+    if (node.id === 'model-badge' || node.id === 'mode-badge' || node.id === 'workdir-badge') continue;
     for (const attr of ['placeholder', 'title', 'aria-label']) {
       const ru = node.getAttribute(attr);
       if (ru && cyr.test(ru)) STATIC_TEXT.push({ node, attr, ru });
@@ -798,6 +798,56 @@ function renderAlways() {
     list.append(row);
   });
 }
+
+/* ------------------------ режим доступа в шапке ------------------------ */
+
+const modeBtn = $('mode-badge');
+const modeMenu = $('mode-menu');
+
+function renderMode(mode) {
+  modeBtn.textContent = mode;
+  modeBtn.dataset.mode = mode;
+  modeBtn.title = `${tr('Режим доступа')}\n${tr(MODE_TEXT[mode] || MODE_TEXT.ask)}`;
+}
+
+function setModeMenu(open) {
+  modeMenu.hidden = !open;
+  modeBtn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  modeMenu.replaceChildren(...Object.keys(MODE_TEXT).map((mode) => {
+    const on = mode === currentConfig?.permissionMode;
+    const item = el('button', 'pop-item mode-item');
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', String(on));
+    item.dataset.mode = mode;
+    const text = el('span');
+    text.append(el('b', null, mode), el('span', 'pane-note', tr(MODE_TEXT[mode])));
+    item.append(text, el('span', null, on ? '✓' : ''));
+    item.onclick = async () => {
+      setModeMenu(false);
+      if (on) return;
+      const res = await window.d3.setMode(mode);
+      if (!res.ok) return addError(res.error);
+      await refreshConfig();
+    };
+    return item;
+  }));
+  (modeMenu.querySelector('[aria-checked="true"]') || modeMenu.firstChild).focus();
+}
+
+modeBtn.onclick = () => setModeMenu(modeMenu.hidden);
+
+// Всплывающие меню шапки и поля ввода: клик мимо и Esc закрывают.
+document.addEventListener('click', (e) => {
+  if (!modeMenu.hidden && !e.target.closest('.mode-wrap')) setModeMenu(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !modeMenu.hidden) {
+    setModeMenu(false);
+    modeBtn.focus();
+  }
+});
+
 let mcpToolsKnown = false;
 
 async function refreshConfig() {
@@ -819,6 +869,7 @@ async function refreshConfig() {
   $('workdir-badge').textContent = cur.creator ? `${tr('Создатель')} · ${workdir}` : workdir;
   $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
+  renderMode(cfg.permissionMode);
   updateStartChips();
   // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
   $('creator-toggle').classList.toggle('on', !!cur.creator);
