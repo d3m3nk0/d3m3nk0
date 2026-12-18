@@ -1181,6 +1181,70 @@ async function testI18n() {
   });
 }
 
+/* -------------------------------- внешний вид -------------------------------- */
+
+/** look.js в изоляции: поддельные document, localStorage и matchMedia. */
+function loadLook(saved, systemDark = true) {
+  const store = new Map(saved ? [['d3m3nk0.look', JSON.stringify(saved)]] : []);
+  const props = new Map();
+  const root = { dataset: {}, style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } };
+  const window = { matchMedia: () => ({ matches: systemDark, addEventListener() {} }) };
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'look.js'), 'utf8');
+  new Function('window', 'document', 'localStorage', src)(window, { documentElement: root }, localStorage);
+  return { Look: window.Look, props, root };
+}
+
+/** Контраст двух цветов #rrggbb по WCAG. */
+function contrast(a, b) {
+  const lum = (hex) => {
+    const [r, g, b2] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b2;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+async function testLook() {
+  await check('палитры: старые настройки не меняются — классика и прежний акцент', () => {
+    const { Look, props } = loadLook({ theme: 'dark', accent: 'green' });
+    assert.strictEqual(Look.load().palette, 'classic');
+    assert.strictEqual(props.get('--accent'), '#6fcf97');
+    assert.ok(!props.has('--bg'), 'классика не должна перекрывать style.css');
+  });
+
+  await check('палитры: выбор ставит цвета и свой акцент, акцент можно сменить, классика всё снимает', () => {
+    const { Look, props } = loadLook({ theme: 'dark' });
+    Look.set('palette', 'ocean');
+    const ocean = Look.paletteColors('ocean', 'dark');
+    assert.strictEqual(props.get('--bg'), ocean[0]);
+    assert.strictEqual(props.get('--accent'), ocean[6]);
+    assert.strictEqual(props.get('--on-accent'), ocean[7]);
+    Look.set('accent', 'pink');
+    assert.strictEqual(props.get('--accent'), '#f28fb5');
+    assert.ok(!props.has('--on-accent'));
+    Look.set('theme', 'light');
+    assert.strictEqual(props.get('--bg'), Look.paletteColors('ocean', 'light')[0]);
+    Look.set('palette', 'classic');
+    assert.ok(!props.has('--bg'));
+    assert.strictEqual(props.get('--accent'), '#3a6fd8');
+  });
+
+  await check('палитры: текст, подписи, ссылки и кнопки читаются в обеих темах (WCAG 4.5)', () => {
+    const { Look } = loadLook();
+    const bad = [];
+    for (const o of Look.OPTIONS.palette.filter((p) => p.value !== 'classic')) {
+      for (const theme of ['dark', 'light']) {
+        const [bg, panel, panel2, , text, muted, accent, on] = o[theme];
+        for (const [what, a, b] of [['текст', text, panel2], ['подпись', muted, bg], ['подпись на панели', muted, panel], ['ссылка', accent, bg], ['кнопка', on, accent]]) {
+          if (contrast(a, b) < 4.5) bad.push(`${o.value}/${theme} ${what}: ${contrast(a, b).toFixed(2)}`);
+        }
+      }
+    }
+    assert.deepStrictEqual(bad, []);
+  });
+}
+
 async function main() {
   await testPermissions();
   await testConfig();
@@ -1193,6 +1257,7 @@ async function main() {
   await testMcp();
   await testMarkdown();
   await testI18n();
+  await testLook();
 
   const failed = results.filter((r) => r.startsWith('FAIL')).length;
   console.log(`\n${results.length - failed}/${results.length} проверок прошли`);

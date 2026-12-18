@@ -1506,6 +1506,41 @@ function fillSelect(id, key, look) {
   sel.value = look[key];
 }
 
+/** Карточки палитр: маленькое окно в цветах палитры для текущей темы (день/ночь). */
+function renderPalettes(look) {
+  const box = $('look-palette');
+  // Карточки пересоздаются: вернуть фокус на выбранную, иначе клавиатура теряет место.
+  const hadFocus = box.contains(document.activeElement);
+  box.replaceChildren();
+  const theme = window.Look.effectiveTheme(look);
+  const classic = theme === 'dark'
+    ? ['#12141a', '#171a22', '#1d212b', '#262b36', '#e6e9ef', '#8b93a5', '#7aa2f7']
+    : ['#f7f7f5', '#eeeeea', '#e4e4df', '#d6d6cf', '#1d1f24', '#62666f', '#3a6fd8'];
+  for (const o of window.Look.OPTIONS.palette) {
+    const [bg, panel, , line, text, muted, accent] = window.Look.paletteColors(o.value, theme) || classic;
+    const b = el('button', 'palette');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(look.palette === o.value));
+    if (look.palette === o.value) b.classList.add('on');
+    const mini = el('span', 'palette-mini');
+    mini.style.background = bg;
+    mini.style.borderColor = line;
+    const side = el('span', 'pm-side');
+    side.style.background = panel;
+    mini.append(side);
+    for (const [cls, color] of [['pm-user', accent], ['pm-line', text], ['pm-line short', muted]]) {
+      const part = el('span', cls);
+      part.style.background = color;
+      mini.append(part);
+    }
+    b.append(mini, el('span', 'palette-name', tr(o.label)));
+    b.onclick = () => renderLook(window.Look.set('palette', o.value));
+    box.append(b);
+  }
+  if (hadFocus) box.querySelector('.on')?.focus();
+}
+
 function renderLook(look = window.Look.load()) {
   const theme = $('look-theme');
   theme.replaceChildren();
@@ -1519,13 +1554,14 @@ function renderLook(look = window.Look.load()) {
     b.onclick = () => renderLook(window.Look.set('theme', o.value));
     theme.append(b);
   }
+  renderPalettes(look);
   const sw = $('look-accent');
   sw.replaceChildren();
-  const dark = window.Look.effectiveTheme(look) === 'dark';
   for (const o of window.Look.OPTIONS.accent) {
     const b = el('button', 'swatch');
     b.type = 'button';
-    b.style.background = dark ? o.dark : o.light;
+    b.style.background = window.Look.accentColor(look, o.value);
+    if (o.value === 'auto') b.classList.add('auto');
     b.title = tr(o.label);
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-label', tr(o.label));
