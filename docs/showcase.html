@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (06.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (18.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -26,6 +26,7 @@ code{font:.92em ui-monospace,Consolas,monospace;background:var(--bg2);border:1px
 .wrap{max-width:1240px;margin:0 auto}
 .lead{color:var(--mute);max-width:64ch;margin-top:12px;font-size:17px}
 .alt{background:var(--bg2)}
+.band:not(.alt) .feat{background:var(--bg2)}
 .alt code{background:var(--bg)}
 /* небо */
 .sky{position:relative;min-height:min(92svh,760px);display:grid;align-items:end;overflow:hidden;background:radial-gradient(120% 90% at 70% 110%,#232646 0%,var(--bg) 62%)}
@@ -89,6 +90,8 @@ code{font:.92em ui-monospace,Consolas,monospace;background:var(--bg2);border:1px
 /* лента */
 .time{position:relative;height:220px;margin:44px 0 10px}
 .axis{position:absolute;left:0;right:0;bottom:30px;height:2px;background:var(--line)}
+.alt .gap{background:var(--bg2)}
+.alt .st i{background:var(--bg2)}
 .day{position:absolute;bottom:0;transform:translateX(-50%);color:var(--mute);font-size:13px;white-space:nowrap}
 .star{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:4px}
 .gap{position:absolute;bottom:22px;width:22%;transform:translateX(-50%);height:18px;background:var(--bg);border-left:2px dotted var(--dusk);border-right:2px dotted var(--dusk)}
@@ -165,8 +168,45 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="new">
   <div class="wrap">
-    <h2>Новое в 0.5.0</h2>
-    <p class="lead">Два изменения, которые меняют работу с агентом больше всего. Оба вошли в версию 0.5.0 от 6 декабря.</p>
+    <h2>Новое в 0.5.1</h2>
+    <p class="lead">Версия от 18 декабря: агент помнит вас между чатами, окно удобнее, появился голос, а команды, которые теряют данные, спрашивают всегда.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">память и скиллы</span>
+        <h3>Новый чат начинается не с нуля</h3>
+        <p>Агент знает о вас и о проектах из двух коротких файлов, <code>USER.md</code> и <code>MEMORY.md</code>, и дописывает их сам, каждый раз спросив разрешение. После сложной задачи он сохраняет порядок действий как скилл (открытый формат Agent Skills) и открывает его, когда задача похожа. Всё видно в настройках: можно поправить, убрать или выключить целиком.</p>
+        <p class="lim">Ограничение: файлы лежат на компьютере, но их текст уходит модели с каждым запросом; облачную модель это тоже касается. Ключи в память не записываются.</p>
+        <img src="screenshots/learn.png" alt="Настройки, «Память и скиллы»: файлы USER.md и MEMORY.md" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">удобство окна</span>
+        <h3>Найти, дописать, увидеть главное</h3>
+        <p><code>Ctrl+F</code> ищет в открытом чате, <code>Ctrl+Shift+F</code> — по всем сразу. Писать можно, пока агент работает: сообщения встают в очередь. Его шаги после ответа складываются в одну строку, клик раскрывает их. Режим доступа меняется в шапке одним кликом, полоска контекста показывает, что его занимает, а вложения видны миниатюрами.</p>
+        <p class="lim">После «Стопа» или ошибки очередь сама не уходит: ждёт кнопки.</p>
+        <img src="screenshots/search.png" alt="Поиск слова «прогиб» по всем чатам и внутри открытого" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">голос и палитры</span>
+        <h3>Говорить, слушать и выбрать цвет</h3>
+        <p>Голосовой ввод — <code>Ctrl+M</code>. Ответы читает вслух голос Windows, нейронный голос прямо на процессоре или Azure Speech. Окно красится в одну из семи палитр, у каждой дневной и ночной вариант.</p>
+        <p class="lim">Ограничение: распознавание идёт через Groq, а голоса Azure — через Microsoft, для обоих нужен свой ключ. Голоса Windows и нейронные работают без сети; нейронные — только русские.</p>
+        <img src="screenshots/palettes.png" alt="Настройки внешнего вида: семь палитр, выбрано «Золото»" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">защита</span>
+        <h3>Опасное спрашивает всегда, даже в yolo</h3>
+        <p>Подтверждения теперь требуют любое удаление файлов командой, git-команды, которые теряют правки, команды с путём вне рабочей папки, закодированный PowerShell и запуск отдельного процесса. Карточка показывает, что именно произойдёт. В <code>allow-edits</code> агент спросит и перед заменой чужого файла целиком. Указания, найденные внутри файлов, он считает данными, а не приказом. Страница окна работает в песочнице Chromium.</p>
+        <p class="lim">Ограничение: команды разбираются эвристикой, а устойчивость к чужим указаниям зависит и от модели. Сами команды по-прежнему выполняются с вашими правами.</p>
+        <img src="screenshots/rules.png" alt="Вопрос перед первым действием: что проект разрешает агенту" loading="lazy" width="1264" height="795">
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="before">
+  <div class="wrap">
+    <h2>Главное из 0.5.0</h2>
+    <p class="lead">Два изменения из версии от 6 декабря, на которых держится остальное.</p>
     <div class="new">
       <article class="feat">
         <span class="tag">кот-суммаризатор</span>
@@ -186,7 +226,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="how">
+<section class="band alt" id="how">
   <div class="wrap">
     <h2>Что происходит, когда пишешь задачу</h2>
     <p class="lead">Агентный цикл: спросить модель, выполнить инструменты, которые она попросила, вернуть ей результат — и так до готового ответа.</p>
@@ -194,29 +234,29 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="can">
+<section class="band" id="can">
   <div class="wrap">
     <h2>Что он умеет</h2>
     <div class="caps" id="caps"></div>
   </div>
 </section>
 
-<section class="band" id="story">
+<section class="band alt" id="story">
   <div class="wrap">
-    <h2>Как он рос: 16 дней</h2>
-    <p class="lead">Первый коммит 21 ноября 2026, больше 180 коммитов к 6 декабря. Между 24 ноября и 4 декабря работы почти не было; основная часть сделана 5 и 6 декабря.</p>
+    <h2>Как он рос: 28 дней</h2>
+    <p class="lead">Первый коммит 21 ноября 2026, больше 230 коммитов к 18 декабря. Между 24 ноября и 4 декабря работы почти не было; больше половины сделано 5 и 6 декабря, а почти вся 0.5.1 — 18 декабря.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">По <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> и истории git.</p>
   </div>
 </section>
 
-<section class="band alt" id="tests">
+<section class="band" id="tests">
   <div class="wrap">
     <h2>Проверено тестами</h2>
     <p class="lead">Ни одному набору не нужны ключ API и сеть: модель подменяется поддельным сервером, настройки и сессии живут во временной папке. CI на GitHub гоняет все три группы на каждый push и pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">314</span><small>автоматических проверок, все проходят в <code>main</code> (06.12.2026). Плюс живая проверка на Windows по <code>docs/archive/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
+      <div class="big"><span id="total">378</span><small>автоматических проверок, все проходят в <code>main</code> (18.12.2026). Плюс живая проверка на Windows по <code>docs/archive/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
       <table>
         <thead><tr><th>Набор</th><th>Что проверяет</th><th class="n">Проверок</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -225,14 +265,14 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="not">
+<section class="band alt" id="not">
   <div class="wrap">
     <h2>Чего пока нет</h2>
     <p class="lead">Из README, разделы «Ограничения» и «Чего защита не делает».</p>
     <ul class="nots">
       <li><b>Субагентов, хуков и своих слэш-команд.</b> Один диалог на окно.</li>
       <li><b>Установщика.</b> Программа запускается из папки репозитория через <code>npm start</code>.</li>
-      <li><b>Песочницы.</b> Команды выполняются от вашего пользователя, с вашими правами.</li>
+      <li><b>Песочницы для команд.</b> Команды выполняются от вашего пользователя, с вашими правами.</li>
       <li><b>Разрешения для интерпретаторов.</b> <code>python</code>, <code>node</code>, <code>powershell</code> спрашивают всегда, даже под allow-правилом: в их аргументах может быть любой код.</li>
       <li><b>Проверки аргументов MCP.</b> Правило — только по имени инструмента.</li>
       <li><b>Полного охвата Linux и macOS.</b> Ядро и CLI там работают, но список опасных команд рассчитан на Windows.</li>
@@ -255,15 +295,15 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","инструменты, границы рабочей папки, закрытые папки с ключами, ядро, обработка ошибок, белый список окружения",[["кот-суммаризатор",28],["правила проекта",35],["ядро (unit)",60],["остальные шесть наборов",66]]],
- ["npm run test:regression","агент целиком с поддельной моделью: стриминг, Ctrl+C, обрывы, сжатие, длинная сессия для кота",[["",113]]],
- ["npm run test:window","настоящее окно Electron: вложения, профили, переключение языка, консоль без ошибок",[["",12]]]
+ ["npm test","инструменты, границы рабочей папки, закрытые папки с ключами, ядро, обработка ошибок, белый список окружения",[["кот-суммаризатор",28],["правила проекта",43],["ядро (unit)",87],["остальные семь наборов",74]]],
+ ["npm run test:regression","агент целиком с поддельной моделью: стриминг, Ctrl+C, обрывы, сжатие, длинная сессия для кота",[["",118]]],
+ ["npm run test:window","настоящее окно Electron: вложения, профили, очередь, поиск, память, карточки опасных команд, консоль без ошибок",[["",28]]]
 ];
 const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.5.0","версия, 6 декабря"],["180+","коммитов за 16 дней"],["9 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
+const stats=[["0.5.1","версия, 18 декабря"],["230+","коммитов за 28 дней"],["12 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
@@ -271,7 +311,10 @@ const shots=[
  ["screenshots/chat.png","Работа над задачей","поиск, правка файла с diff, запуск тестов и ответ. Правила проекта приняты, поэтому вопросов не было."],
  ["screenshots/rules.png","Правила проекта","перед первым действием агент показывает, что файл agent.permissions.json разрешит без вопроса."],
  ["screenshots/memory.png","Что помнит кот","клик по коту: резюме сжатой части сессии, его можно поправить."],
- ["screenshots/light.png","Светлая тема","тот же стартовый экран днём: кот и звёзды становятся чёрными."]
+ ["screenshots/learn.png","Память и скиллы","что агент знает о вас и о проектах; всё можно поправить или выключить."],
+ ["screenshots/search.png","Поиск","слева — по всем чатам, справа — внутри открытого."],
+ ["screenshots/palettes.png","Палитры","семь наборов цветов; здесь «Золото»."],
+ ["screenshots/light.png","Светлая тема","тот же стартовый экран днём, в палитре «Океан»: кот и звёзды становятся чёрными."]
 ];
 const sh=document.getElementById('shots');
 sh.innerHTML=shots.map(([src,t,d],i)=>`<figure class="shot"><img src="${src}" alt="${t}" loading="${i?'lazy':'eager'}" width="1264" height="795"><figcaption><b>${t}:</b> ${d}</figcaption></figure>`).join('');
@@ -311,7 +354,7 @@ document.getElementById('route').insertAdjacentHTML('beforeend',route.map(([k,t,
 const caps=[
  ["model","Разные модели","Профили провайдеров с переключением в шапке. Если основная модель молчит или отвечает 429/5xx — один повтор, затем запасная."],
  ["chip","Локально на видеокарте","Ollama или свой сервер модели, который агент запускает сам. Ключи не нужны, код не уходит с компьютера."],
- ["tools","9 своих инструментов","Чтение и правка файлов, поиск grep и glob, команды, read_pdf и view_image с увеличением фрагмента."],
+ ["tools","12 своих инструментов","Чтение и правка файлов, поиск grep и glob, команды, read_pdf, view_image с увеличением фрагмента, память и скиллы."],
  ["plug","MCP-плагины","Внешние серверы приносят свои инструменты. Ключи из окружения им не видны: передаётся только белый список переменных."],
  ["shield","Защита по умолчанию","Работа внутри рабочей папки, опасные команды спрашивают всегда, ключи API не попадают ни в команды, ни в журналы."],
  ["folder","Папки-проекты","Каждый чат помнит свою папку: открыл чат — рабочая папка переключилась сама."],
@@ -322,8 +365,8 @@ const caps=[
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':24,'5.12':64,'6.12':90},day=d=>POS[d.join('.')];
-const NOW='0.5.0';
+const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':72,'18.12':93},day=d=>POS[d.join('.')];
+const NOW='0.5.1';
 const vers=[
  ["0.1.0",[21,11],"21.11",["окно и терминал, стриминг ответов","MCP-плагины и сжатие контекста"]],
  ["0.2.0",[23,11],"23.11",["профили провайдеров","счётчик токенов","правила проекта из AGENTS.md"]],
@@ -332,10 +375,11 @@ const vers=[
  ["0.3.1",[5,12],"5.12",["режим создателя","автозапуск локальной модели"]],
  ["0.3.2",[5,12],"5.12",["CI на GitHub","модульные тесты и покрытие","проверка безопасности"]],
  ["0.4.0",[6,12],"6.12",["белый список окружения","закрытие окна без потерь"]],
- [NOW,[6,12],"6.12",["кот-суммаризатор","правила проекта agent.permissions.json","yolo спрашивает при выходе за папку","папки-проекты, кот, новый вид окна"]]
+ ["0.5.0",[6,12],"6.12",["кот-суммаризатор","правила проекта agent.permissions.json","yolo спрашивает при выходе за папку","папки-проекты, кот, новый вид окна"]],
+ [NOW,[18,12],"18.12",["память между чатами и скиллы","поиск, очередь сообщений, палитры","голосовой ввод и озвучка","опасные команды спрашивают всегда"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'21 ноя'],[24,'23 ноя'],[44,'11 дней перерыва','gaptxt'],[64,'5 дек'],[90,'6 дек']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:44%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'21 ноя'],[20,'23 ноя'],[37,'11 дней перерыва','gaptxt'],[54,'5 дек'],[72,'6 дек'],[93,'18 дек']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];

@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (06.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (18.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -26,6 +26,7 @@ code{font:.92em ui-monospace,Consolas,monospace;background:var(--bg2);border:1px
 .wrap{max-width:1240px;margin:0 auto}
 .lead{color:var(--mute);max-width:64ch;margin-top:12px;font-size:17px}
 .alt{background:var(--bg2)}
+.band:not(.alt) .feat{background:var(--bg2)}
 .alt code{background:var(--bg)}
 /* небо */
 .sky{position:relative;min-height:min(92svh,760px);display:grid;align-items:end;overflow:hidden;background:radial-gradient(120% 90% at 70% 110%,#232646 0%,var(--bg) 62%)}
@@ -89,6 +90,8 @@ code{font:.92em ui-monospace,Consolas,monospace;background:var(--bg2);border:1px
 /* лента */
 .time{position:relative;height:220px;margin:44px 0 10px}
 .axis{position:absolute;left:0;right:0;bottom:30px;height:2px;background:var(--line)}
+.alt .gap{background:var(--bg2)}
+.alt .st i{background:var(--bg2)}
 .day{position:absolute;bottom:0;transform:translateX(-50%);color:var(--mute);font-size:13px;white-space:nowrap}
 .star{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:4px}
 .gap{position:absolute;bottom:22px;width:22%;transform:translateX(-50%);height:18px;background:var(--bg);border-left:2px dotted var(--dusk);border-right:2px dotted var(--dusk)}
@@ -165,8 +168,45 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="new">
   <div class="wrap">
-    <h2>Nouveautés de la 0.5.0</h2>
-    <p class="lead">Les deux changements qui modifient le plus le travail avec l'agent. Tous deux font partie de la version 0.5.0 du 6 décembre.</p>
+    <h2>Nouveautés de la 0.5.1</h2>
+    <p class="lead">Version du 18 décembre : l'agent se souvient de vous d'une conversation à l'autre, la fenêtre est plus pratique, la voix arrive, et les commandes qui font perdre des données demandent toujours confirmation.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">mémoire et skills</span>
+        <h3>Une nouvelle conversation ne repart pas de zéro</h3>
+        <p>L'agent vous connaît, vous et vos projets, grâce à deux petits fichiers, <code>USER.md</code> et <code>MEMORY.md</code>, qu'il complète lui-même en demandant chaque fois l'autorisation. Après une tâche complexe, il enregistre la marche à suivre sous forme de skill (format ouvert Agent Skills) et la rouvre quand une tâche y ressemble. Tout est visible dans les réglages : on peut corriger, supprimer ou tout désactiver.</p>
+        <p class="lim">Limite : les fichiers restent sur l'ordinateur, mais leur texte part au modèle avec chaque requête, y compris vers un modèle dans le cloud. Les clés ne sont pas enregistrées en mémoire.</p>
+        <img src="screenshots/learn.png" alt="Réglages, « Mémoire et skills » : fichiers USER.md et MEMORY.md" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">confort de la fenêtre</span>
+        <h3>Retrouver, compléter, voir l'essentiel</h3>
+        <p><code>Ctrl+F</code> cherche dans la conversation ouverte, <code>Ctrl+Shift+F</code> dans toutes. On peut écrire pendant que l'agent travaille : les messages se mettent en file d'attente. Après la réponse, ses étapes se replient en une ligne, qu'un clic déplie. Le mode d'accès se change d'un clic dans l'en-tête, la barre de contexte montre ce qui l'occupe et les pièces jointes s'affichent en miniatures.</p>
+        <p class="lim">Après un arrêt ou une erreur, la file ne part pas toute seule : elle attend qu'on clique sur le bouton.</p>
+        <img src="screenshots/search.png" alt="Recherche du mot « прогиб » dans toutes les conversations et dans celle qui est ouverte" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">voix et palettes</span>
+        <h3>Parler, écouter et choisir sa couleur</h3>
+        <p>Saisie vocale avec <code>Ctrl+M</code>. Les réponses sont lues par une voix Windows, par une voix neuronale directement sur le processeur ou par Azure Speech. La fenêtre prend l'une des sept palettes, chacune en version jour et nuit.</p>
+        <p class="lim">Limite : la reconnaissance passe par Groq et les voix Azure par Microsoft ; chacun demande sa propre clé. Les voix Windows et neuronales fonctionnent hors ligne ; les neuronales sont uniquement en russe.</p>
+        <img src="screenshots/palettes.png" alt="Réglages d'apparence : sept palettes, « Or » est choisie" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">protection</span>
+        <h3>Ce qui est dangereux demande toujours, même en yolo</h3>
+        <p>Il faut désormais confirmer toute suppression de fichiers par une commande, les commandes git qui font perdre des modifications, les commandes avec un chemin hors du dossier de travail, le PowerShell encodé et le lancement d'un processus séparé. La carte montre ce qui va se passer. En <code>allow-edits</code>, l'agent demande aussi avant de remplacer entièrement un fichier qu'il n'a pas écrit. Les consignes trouvées dans les fichiers sont pour lui des données, pas des ordres. La page de la fenêtre tourne dans le bac à sable de Chromium.</p>
+        <p class="lim">Limite : les commandes sont analysées par une heuristique, et la résistance aux consignes étrangères dépend aussi du modèle. Les commandes elles-mêmes s'exécutent toujours avec vos droits.</p>
+        <img src="screenshots/rules.png" alt="Question avant la première action : ce que le projet autorise à l'agent" loading="lazy" width="1264" height="795">
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="before">
+  <div class="wrap">
+    <h2>L'essentiel de la 0.5.0</h2>
+    <p class="lead">Deux changements de la version du 6 décembre, sur lesquels repose le reste.</p>
     <div class="new">
       <article class="feat">
         <span class="tag">le chat résumeur</span>
@@ -186,7 +226,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="how">
+<section class="band alt" id="how">
   <div class="wrap">
     <h2>Ce qui se passe quand on écrit une tâche</h2>
     <p class="lead">La boucle de l'agent : interroger le modèle, exécuter les outils qu'il a demandés, lui renvoyer le résultat — et ainsi de suite jusqu'à la réponse finale.</p>
@@ -194,29 +234,29 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="can">
+<section class="band" id="can">
   <div class="wrap">
     <h2>Ce qu'il sait faire</h2>
     <div class="caps" id="caps"></div>
   </div>
 </section>
 
-<section class="band" id="story">
+<section class="band alt" id="story">
   <div class="wrap">
-    <h2>Comment il a grandi : 16 jours</h2>
-    <p class="lead">Premier commit le 21 novembre 2026, plus de 180 commits au 6 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; l'essentiel a été fait les 5 et 6 décembre.</p>
+    <h2>Comment il a grandi : 28 jours</h2>
+    <p class="lead">Premier commit le 21 novembre 2026, plus de 230 commits au 18 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; plus de la moitié a été faite les 5 et 6 décembre, et presque toute la 0.5.1 le 18 décembre.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">D'après <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> (en russe) et l'historique git.</p>
   </div>
 </section>
 
-<section class="band alt" id="tests">
+<section class="band" id="tests">
   <div class="wrap">
     <h2>Vérifié par des tests</h2>
     <p class="lead">Aucune suite n'a besoin d'une clé API ni du réseau : le modèle est remplacé par un faux serveur, les réglages et les sessions vivent dans un dossier temporaire. L'intégration continue (CI) sur GitHub exécute les trois groupes à chaque push et chaque pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">314</span><small>tests automatisés, tous réussis sur <code>main</code> (06.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
+      <div class="big"><span id="total">378</span><small>tests automatisés, tous réussis sur <code>main</code> (18.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
       <table>
         <thead><tr><th>Suite</th><th>Ce qu'elle vérifie</th><th class="n">Tests</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -225,14 +265,14 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="not">
+<section class="band alt" id="not">
   <div class="wrap">
     <h2>Ce qui manque encore</h2>
     <p class="lead">D'après le README, sections « Limites » et « Ce que la protection ne fait pas ».</p>
     <ul class="nots">
       <li><b>Pas de sous-agents, de hooks ni de commandes slash personnalisées.</b> Un dialogue par fenêtre.</li>
       <li><b>Pas d'installateur.</b> Le programme se lance depuis le dossier du dépôt avec <code>npm start</code>.</li>
-      <li><b>Pas de bac à sable.</b> Les commandes s'exécutent sous votre utilisateur, avec vos droits.</li>
+      <li><b>Pas de bac à sable pour les commandes.</b> Les commandes s'exécutent sous votre utilisateur, avec vos droits.</li>
       <li><b>Pas d'autorisation pour les interpréteurs.</b> <code>python</code>, <code>node</code>, <code>powershell</code> demandent toujours confirmation, même sous une règle allow : leurs arguments peuvent contenir n'importe quel code.</li>
       <li><b>Pas de contrôle des arguments MCP.</b> Une règle ne porte que sur le nom de l'outil.</li>
       <li><b>Pas de prise en charge complète de Linux et macOS.</b> Le noyau et la CLI y fonctionnent, mais la liste des commandes dangereuses est pensée pour Windows.</li>
@@ -255,15 +295,15 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","outils, limites du dossier de travail, dossiers fermés contenant des clés, noyau, gestion des erreurs, liste blanche de l'environnement",[["chat résumeur",28],["règles du projet",35],["noyau (unit)",60],["six autres suites",66]]],
- ["npm run test:regression","l'agent entier avec un faux modèle : streaming, Ctrl+C, coupures, compression, longue session pour le chat",[["",113]]],
- ["npm run test:window","la vraie fenêtre Electron : pièces jointes, profils, changement de langue, console sans erreurs",[["",12]]]
+ ["npm test","outils, limites du dossier de travail, dossiers fermés contenant des clés, noyau, gestion des erreurs, liste blanche de l'environnement",[["chat résumeur",28],["règles du projet",43],["noyau (unit)",87],["sept autres suites",74]]],
+ ["npm run test:regression","l'agent entier avec un faux modèle : streaming, Ctrl+C, coupures, compression, longue session pour le chat",[["",118]]],
+ ["npm run test:window","la vraie fenêtre Electron : pièces jointes, profils, file d'attente, recherche, mémoire, cartes des commandes dangereuses, console sans erreurs",[["",28]]]
 ];
 const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.5.0","version, 6 décembre"],["180+","commits en 16 jours"],["9 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
+const stats=[["0.5.1","version, 18 décembre"],["230+","commits en 28 jours"],["12 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
@@ -271,7 +311,10 @@ const shots=[
  ["screenshots/chat.png","Travail sur une tâche","recherche, modification d'un fichier avec diff, lancement des tests et réponse. Les règles du projet sont acceptées, donc aucune question n'a été posée."],
  ["screenshots/rules.png","Règles du projet","avant la première action, l'agent montre ce que le fichier agent.permissions.json autorisera sans demander."],
  ["screenshots/memory.png","Ce dont se souvient le chat","clic sur le chat : le résumé de la partie compressée de la session, que l'on peut corriger."],
- ["screenshots/light.png","Thème clair","le même écran d'accueil en journée : le chat et les étoiles deviennent noirs."]
+ ["screenshots/learn.png","Mémoire et skills","ce que l'agent sait de vous et des projets ; tout peut être corrigé ou désactivé."],
+ ["screenshots/search.png","Recherche","à gauche dans toutes les conversations, à droite dans celle qui est ouverte."],
+ ["screenshots/palettes.png","Palettes","sept jeux de couleurs ; ici « Or »."],
+ ["screenshots/light.png","Thème clair","le même écran d'accueil en journée, avec la palette « Océan » : le chat et les étoiles deviennent noirs."]
 ];
 const sh=document.getElementById('shots');
 sh.innerHTML=shots.map(([src,t,d],i)=>`<figure class="shot"><img src="${src}" alt="${t}" loading="${i?'lazy':'eager'}" width="1264" height="795"><figcaption><b>${t}:</b> ${d}</figcaption></figure>`).join('');
@@ -311,7 +354,7 @@ document.getElementById('route').insertAdjacentHTML('beforeend',route.map(([k,t,
 const caps=[
  ["model","Plusieurs modèles","Profils de fournisseurs, avec changement dans l'en-tête. Si le modèle principal ne répond pas ou renvoie 429/5xx : un nouvel essai, puis le modèle de secours."],
  ["chip","En local sur la carte graphique","Ollama ou un serveur de modèle à soi, que l'agent lance lui-même. Pas besoin de clés, le code ne quitte pas l'ordinateur."],
- ["tools","9 outils propres","Lecture et modification de fichiers, recherche grep et glob, commandes, read_pdf et view_image avec agrandissement d'une zone."],
+ ["tools","12 outils propres","Lecture et modification de fichiers, recherche grep et glob, commandes, read_pdf, view_image avec agrandissement d'une zone, mémoire et skills."],
  ["plug","Plugins MCP","Des serveurs externes apportent leurs outils. Les clés de l'environnement ne leur sont pas visibles : seule une liste blanche de variables est transmise."],
  ["shield","Protection par défaut","Travail à l'intérieur du dossier de travail, les commandes dangereuses demandent toujours confirmation, les clés API n'apparaissent ni dans les commandes ni dans les journaux."],
  ["folder","Dossiers-projets","Chaque conversation se souvient de son dossier : on ouvre la conversation, le dossier de travail change tout seul."],
@@ -322,8 +365,8 @@ const caps=[
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':24,'5.12':64,'6.12':90},day=d=>POS[d.join('.')];
-const NOW='0.5.0';
+const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':72,'18.12':93},day=d=>POS[d.join('.')];
+const NOW='0.5.1';
 const vers=[
  ["0.1.0",[21,11],"21.11",["fenêtre et terminal, réponses en streaming","plugins MCP et compression du contexte"]],
  ["0.2.0",[23,11],"23.11",["profils de fournisseurs","compteur de tokens","règles du projet depuis AGENTS.md"]],
@@ -332,10 +375,11 @@ const vers=[
  ["0.3.1",[5,12],"5.12",["mode créateur","lancement automatique du modèle local"]],
  ["0.3.2",[5,12],"5.12",["intégration continue (CI) sur GitHub","tests unitaires et couverture","revue de sécurité"]],
  ["0.4.0",[6,12],"6.12",["liste blanche de l'environnement","fermeture de la fenêtre sans perte"]],
- [NOW,[6,12],"6.12",["chat résumeur","règles du projet agent.permissions.json","yolo demande avant de sortir du dossier","dossiers-projets, le chat, nouvel aspect de la fenêtre"]]
+ ["0.5.0",[6,12],"6.12",["chat résumeur","règles du projet agent.permissions.json","yolo demande avant de sortir du dossier","dossiers-projets, le chat, nouvel aspect de la fenêtre"]],
+ [NOW,[18,12],"18.12",["mémoire entre conversations et skills","recherche, file d'attente, palettes","saisie vocale et lecture des réponses","les commandes dangereuses demandent toujours"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[24,'23 nov.'],[44,'11 jours de pause','gaptxt'],[64,'5 déc.'],[90,'6 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:44%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[20,'23 nov.'],[37,'11 jours de pause','gaptxt'],[54,'5 déc.'],[72,'6 déc.'],[93,'18 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];
