@@ -296,7 +296,7 @@
               </div>
 
               <h3 class="look-sub">Озвучка ответов</h3>
-              <p class="pane-note">Читают нейронные голоса или голоса Windows. И те и другие работают на этом компьютере: текст ответа его не покидает. Любой ответ можно прослушать кнопкой под ним.</p>
+              <p class="pane-note">Нейронные голоса и голоса Windows работают на этом компьютере: текст ответа его не покидает. Онлайн-голоса отправляют текст ответа в Microsoft. Любой ответ можно прослушать кнопкой под ним.</p>
               <div class="look-rows">
                 <div class="look-row">
                   <div><div class="lr-title">Читать ответы вслух</div><div class="pane-note">Когда агент закончил, последний ответ звучит сам. Блоки кода пропускаются.</div></div>
@@ -311,6 +311,19 @@
                   <select id="voice-rate" aria-label="Скорость чтения">
                     <option value="0.8">×0.8</option><option value="1">×1</option><option value="1.2">×1.2</option><option value="1.5">×1.5</option><option value="2">×2</option>
                   </select>
+                </div>
+              </div>
+              <div id="voice-azure" hidden>
+                <p class="pane-note">Текст каждого озвученного ответа уходит на серверы Microsoft. Нужен ресурс Speech в Azure: ключ и регион — на его странице «Keys and Endpoint». Сервер не ответил — дочитает локальный голос.</p>
+                <label>Ключ Azure Speech
+                  <input id="voice-azure-key" type="password" autocomplete="off" placeholder="ключ хранится в ~/.d3m3nk0/config.json" />
+                </label>
+                <label>Регион Azure
+                  <input id="voice-azure-region" type="text" autocomplete="off" spellcheck="false" placeholder="westeurope" />
+                </label>
+                <div class="dialog-actions">
+                  <button type="button" id="voice-azure-clear" class="ghost" hidden>Удалить ключ</button>
+                  <button type="button" id="voice-azure-save">Сохранить ключ</button>
                 </div>
               </div>
               <div class="look-foot">

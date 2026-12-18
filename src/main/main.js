@@ -26,6 +26,7 @@ const { NVIDIA_FAST_MODELS } = require('../core/resilience');
 const attachments = require('../core/attachments');
 const voice = require('../core/voice');
 const tts = require('../core/tts');
+const azure = require('../core/azure-tts');
 const { cropPlan, killRunning } = require('../core/tools');
 
 // Режим скриншота: GPU-композитинг в удалённой сессии не отдаёт кадр
@@ -777,8 +778,8 @@ ipcMain.handle('theme:set', (_e, theme) => {
 
 const speaker = new tts.Speaker();
 const installing = new Set(); // голоса, которые сейчас скачиваются
-// Для окна: без ключа распознавания, со списком нейронных голосов.
-const voiceView = () => ({ ...voice.publicVoice(config), neural: tts.listVoices() });
+// Для окна: без ключей, со списком голосов.
+const voiceView = () => ({ ...voice.publicVoice(config), neural: tts.listVoices(), azure: azure.VOICES });
 
 // Настройки голоса не касаются агента: сохраняются сразу, без его пересборки.
 function saveVoice(patch) {
@@ -835,9 +836,14 @@ ipcMain.handle('voice:install', async (e, id) => {
   }
 });
 
-ipcMain.handle('voice:say', async (_e, { id, text }) => {
+ipcMain.handle('voice:say', async (_e, { name, text }) => {
   try {
-    return { ok: true, ...(await speaker.say(id, text, voice.voiceConfig(config).rate)) };
+    const v = voice.voiceConfig(config);
+    const [kind, id] = String(name).split(':');
+    if (kind !== 'azure') return { ok: true, ...(await speaker.say(id, text, v.rate)) };
+    // В сеть текст уходит, только пока онлайн-голос выбран в настройках.
+    if (v.voiceName !== name) throw new Error(tr('Неизвестный голос'));
+    return { ok: true, ...(await azure.say({ key: v.azureKey, region: v.azureRegion, id, text, rate: v.rate })) };
   } catch (e) {
     return { ok: false, error: e.message };
   }

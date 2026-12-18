@@ -7,12 +7,13 @@ const { tr } = require('../i18n/i18n');
  *
  * Настройки — config.voice. Ключ в окно не уходит (publicVoice), запись на диск
  * не пишется: байты приходят из окна и сразу отправляются на распознавание.
- * Озвучка ответов сеть не использует: src/renderer/voice.js и tts.js.
+ * Озвучка ответов: src/renderer/voice.js, локальные голоса — tts.js, онлайн — azure-tts.js.
  */
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { REGION } = require('./azure-tts');
 
 const DEFAULTS = {
   apiKey: '',
@@ -20,7 +21,10 @@ const DEFAULTS = {
   model: 'whisper-large-v3-turbo',
   autoSend: false, // распознанное сразу отправляется агенту
   speak: false, // готовый ответ озвучивается сам
-  voiceName: '', // голос Windows или 'neural:<id>' (tts.js); '' — первый голос Windows для языка окна
+  // Голос Windows, 'neural:<id>' (tts.js) или 'azure:<id>' (azure-tts.js); '' — голос Windows по языку окна
+  voiceName: '',
+  azureKey: '',
+  azureRegion: '', // например westeurope
   rate: 1,
 };
 const MAX_BYTES = 24 * 1048576; // у Groq предел 25 МБ на файл
@@ -30,8 +34,8 @@ const voiceConfig = (config) => ({ ...DEFAULTS, ...(config?.voice || {}) });
 
 /** Настройки для окна: без ключа, только признак, что он есть. */
 function publicVoice(config) {
-  const { apiKey, ...rest } = voiceConfig(config);
-  return { ...rest, hasKey: !!apiKey };
+  const { apiKey, azureKey, ...rest } = voiceConfig(config);
+  return { ...rest, hasKey: !!apiKey, hasAzureKey: !!azureKey };
 }
 
 /** Новые настройки голоса из правки окна. Неизвестные поля отбрасываются, ключ '' — удалить. */
@@ -42,6 +46,16 @@ function mergeVoice(config, patch = {}) {
     // Ключ идёт в HTTP-заголовок: пробел или перенос строки внутри — ошибка вставки.
     if (/[^\x21-\x7e]/.test(key)) throw new Error(tr('Ключ распознавания: лишние символы внутри'));
     next.apiKey = key;
+  }
+  if (typeof patch.azureKey === 'string') {
+    const key = patch.azureKey.trim();
+    if (/[^\x21-\x7e]/.test(key)) throw new Error(tr('Ключ Azure: лишние символы внутри'));
+    next.azureKey = key;
+  }
+  if (typeof patch.azureRegion === 'string') {
+    const region = patch.azureRegion.replace(/\s+/g, '').toLowerCase(); // «West Europe» → westeurope
+    if (region && !REGION.test(region)) throw new Error(tr('Регион Azure: только буквы и цифры, например westeurope'));
+    next.azureRegion = region;
   }
   for (const k of ['autoSend', 'speak']) if (typeof patch[k] === 'boolean') next[k] = patch[k];
   if (typeof patch.voiceName === 'string') next.voiceName = patch.voiceName.slice(0, 200);

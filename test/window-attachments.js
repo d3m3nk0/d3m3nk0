@@ -457,6 +457,45 @@ async function main() {
       assert.strictEqual(res.hiddenAfter, true);
     });
 
+    await check('онлайн-голос: поля Azure, ключ в окно не возвращается, сбой → запасной нейронный → Windows', async () => {
+      const res = await evaluate(`(async () => {
+        const box = document.getElementById('voice-azure');
+        const before = box.hidden;
+        await saveVoice(window.d3.saveVoice({ voiceName: 'azure:ru-RU-SvetlanaNeural' }));
+        const shown = !box.hidden;
+        const errors = [];
+        const said = [];
+        const asked = [];
+        const real = speechSynthesis.speak;
+        speechSynthesis.speak = (u) => { said.push(u.text); setTimeout(() => u.onend?.(), 10); };
+        const hasWindowsVoice = !!window.Voice.pickVoice(speechSynthesis.getVoices(), 'ru', '');
+        await new Promise((done) => speakText('Раз. Два.', done, (e) => errors.push(e.message))); // ключа нет: запрос не уходит
+        let n = 0;
+        await new Promise((done) => window.Voice.speak('а'.repeat(300) + '. Конец.', {
+          lang: 'ru', voiceName: 'azure:x', backup: 'neural:y', onEnd: done, onError: () => {},
+          synth: async (name) => { asked.push(name); if (n++ !== 1) throw new Error('сбой'); return { samples: new Float32Array(100), sampleRate: 24000 }; },
+        }));
+        speechSynthesis.speak = real;
+        document.getElementById('voice-azure-key').value = 'test-azure-key';
+        document.getElementById('voice-azure-region').value = 'West Europe';
+        await document.getElementById('voice-azure-save').onclick();
+        const config = JSON.stringify(await window.d3.getConfig());
+        const field = document.getElementById('voice-azure-key').value;
+        const region = document.getElementById('voice-azure-region').value;
+        const other = await window.d3.say('azure:ru-RU-DmitryNeural', 'текст'); // не выбран — в сеть нельзя
+        await saveVoice(window.d3.saveVoice({ voiceName: '', azureKey: '', azureRegion: '' }));
+        return { before, shown, errors, said, asked, hasWindowsVoice, config, field, region, other, after: box.hidden };
+      })()`);
+      assert.deepStrictEqual([res.before, res.shown, res.after], [true, true, true]);
+      assert.match(res.errors.join(), /задайте ключ/);
+      assert.deepStrictEqual(res.asked.slice(0, 3), ['azure:x', 'neural:y', 'neural:y']);
+      if (res.hasWindowsVoice) assert.ok(res.said[0] === 'Раз. Два.' && /Конец/.test(res.said.at(-1)), JSON.stringify(res.said));
+      assert.ok(!res.config.includes('test-azure-key'), 'ключ Azure ушёл в окно');
+      assert.strictEqual(res.field, '');
+      assert.strictEqual(res.region, 'westeurope');
+      assert.strictEqual(res.other.ok, false);
+    });
+
     // Кроп view_image — настоящий nativeImage в главном процессе: картинка 40×30,
     // левая половина красная, правая синяя; модель просит правую половину.
     await check('view_image region: nativeImage вырезает фрагмент, увеличивает, за краем — ошибка', async () => {

@@ -1372,9 +1372,9 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-/** Звук куска нейронным голосом: готовит главный процесс. */
-async function synthNeural(id, text) {
-  const res = await window.d3.say(id, text);
+/** Звук куска нейронным или онлайн-голосом: готовит главный процесс. */
+async function synthVoice(name, text) {
+  const res = await window.d3.say(name, text);
   if (!res.ok) throw new Error(res.error);
   return res;
 }
@@ -1383,7 +1383,10 @@ async function synthNeural(id, text) {
 function speakText(markdown, onEnd, onError) {
   const text = window.Voice.speakable(markdown, tr('Код — на экране.'));
   const { voiceName, rate } = voiceCfg();
-  return window.Voice.speak(text, { lang: window.I18N.getLang(), voiceName, rate, synth: synthNeural, onEnd, onError });
+  const lang = window.I18N.getLang();
+  // Онлайн-голос не ответил — дочитывает скачанный нейронный (они русские), потом голос Windows.
+  const local = window.Voice.isOnline(voiceName) && lang === 'ru' && voiceCfg().neural?.find((x) => x.installed);
+  return window.Voice.speak(text, { lang, voiceName, backup: local ? `neural:${local.id}` : '', rate, synth: synthVoice, onEnd, onError });
 }
 
 function toggleSpeak(node, button) {
@@ -1396,7 +1399,7 @@ function toggleSpeak(node, button) {
     button.setAttribute('aria-label', label);
     button.replaceChildren(window.StartScreen.icon(on ? 'square' : 'speaker'));
   };
-  const failed = (e) => addInfo(tr('{error}. Дочитывает голос Windows.', { error: e.message }));
+  const failed = (e) => addInfo(tr('{error}. Дочитывает запасной голос.', { error: e.message }));
   if (speakText(rawText.get(node) || '', () => show(false), failed)) show(true);
   else addInfo(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'));
 }
@@ -1446,10 +1449,16 @@ function renderVoice() {
   sel.replaceChildren(
     new Option(tr('По языку окна'), ''),
     group(tr('Нейронные, русский'), neural.map((x) => new Option(x.installed ? x.name : tr('{name} — не скачан', { name: x.name }), `neural:${x.id}`))),
+    group(tr('Онлайн, Azure'), (v.azure || []).map((x) => new Option(x.name, `azure:${x.id}`))),
     group('Windows', local.map((x) => new Option(x.name, x.name)))
   );
   sel.value = v.voiceName || '';
   if (sel.selectedIndex < 0) sel.value = ''; // голос удалили из Windows
+  $('voice-azure').hidden = !window.Voice.isOnline(v.voiceName);
+  $('voice-azure-key').value = '';
+  $('voice-azure-key').placeholder = tr(v.hasAzureKey ? 'ключ сохранён; новый заменит его' : 'ключ хранится в ~/.d3m3nk0/config.json');
+  $('voice-azure-region').value = v.azureRegion || '';
+  $('voice-azure-clear').hidden = !v.hasAzureKey;
   const chosen = neural.find((x) => `neural:${x.id}` === v.voiceName);
   const get = $('voice-get');
   get.hidden = !chosen || chosen.installed;
@@ -1485,6 +1494,28 @@ $('voice-speak').onchange = (e) => saveVoice(window.d3.saveVoice({ speak: e.targ
 $('voice-name').onchange = (e) => {
   if (!voiceLoading) setVoiceNameState('');
   saveVoice(window.d3.saveVoice({ voiceName: e.target.value }));
+};
+$('voice-azure-save').onclick = async () => {
+  const patch = { azureRegion: $('voice-azure-region').value };
+  const azureKey = $('voice-azure-key').value.trim();
+  if (azureKey) patch.azureKey = azureKey;
+  const res = await window.d3.saveVoice(patch);
+  if (!res.ok) return setVoiceNameState(res.error, 'err');
+  currentConfig.voice = res.voice;
+  renderVoice();
+  const ready = res.voice.hasAzureKey && res.voice.azureRegion;
+  setVoiceNameState(ready ? tr('Сохранено. Нажмите «Прослушать», чтобы проверить.') : tr('Azure: задайте ключ и регион в Настройках → Голос'), ready ? 'ok' : 'warn');
+};
+for (const id of ['voice-azure-key', 'voice-azure-region']) {
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    $('voice-azure-save').click();
+  });
+}
+$('voice-azure-clear').onclick = () => {
+  setVoiceNameState('');
+  saveVoice(window.d3.saveVoice({ azureKey: '' }));
 };
 window.d3.onVoiceProgress(({ id, percent }) => {
   if (id === voiceLoading) setVoiceNameState(tr('Скачиваю голос: {percent}%', { percent }));
@@ -1574,6 +1605,7 @@ async function openSettings(tab = 'profile') {
   $('pa-error').hidden = true;
   $('mcp-json-error').hidden = true;
   renderLook();
+  if (!voiceLoading) setVoiceNameState(''); // итог прошлой правки, возможно, на другом языке
   renderVoice();
   renderProviderProfiles({ profiles: currentConfig?.profiles || [], active: currentConfig?.activeProfile || null });
   setProvStatus('');

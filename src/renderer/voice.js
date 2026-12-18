@@ -3,8 +3,8 @@
 /**
  * Голос в окне: запись с микрофона и озвучка ответов.
  * Распознавание — в главном процессе (src/core/voice.js). Озвучка — голоса Windows
- * или нейронные (звук готовит src/core/tts.js); и те и другие локальные: текст
- * ответа не покидает компьютер.
+ * или готовый звук из главного процесса: локальные нейронные (src/core/tts.js) и
+ * онлайн Azure (src/core/azure-tts.js) — только с ними текст уходит в сеть.
  *
  * speakable(), chunks(), pickVoice() — чистые функции, их проверяет test/unit.js.
  */
@@ -67,9 +67,22 @@
   /** id нейронного голоса из настройки voiceName; голос Windows — null. */
   const neuralId = (name) => (String(name || '').startsWith(NEURAL) ? name.slice(NEURAL.length) : null);
 
+  const isOnline = (name) => String(name || '').startsWith('azure:');
+
+  /** Склеить короткие куски: у бесплатного Azure предел — 20 запросов в минуту. */
+  function joined(parts, max = 400) {
+    const out = [];
+    for (const part of parts) {
+      const last = out.at(-1);
+      if (last !== undefined && last.length + part.length < max) out[out.length - 1] = `${last}\n${part}`;
+      else out.push(part);
+    }
+    return out;
+  }
+
   /* ------------------------------- озвучка ------------------------------- */
 
-  let speaking = null; // { onEnd, ctx } текущего чтения; ctx — у нейронного голоса
+  let speaking = null; // { onEnd, ctx } текущего чтения; ctx — когда звук из главного процесса
 
   function stopSpeaking() {
     const cur = speaking;
@@ -82,26 +95,32 @@
 
   /**
    * Прочитать вслух. false — нечего читать или нет голоса; onEnd — закончил или остановлен.
-   * synth(id, text) → { samples, sampleRate } — звук нейронного голоса. Не вышло —
-   * onError(e), а остаток дочитывает голос Windows.
+   * synth(name, text) → { samples, sampleRate } — звук нейронного или онлайн-голоса.
+   * Не вышло — onError(e), остаток дочитывает backup (нейронный голос), затем голос Windows.
    */
-  function speak(text, { lang, voiceName, rate = 1, synth, onEnd = () => {}, onError = () => {} }) {
+  function speak(text, { lang, voiceName, backup = '', rate = 1, synth, onEnd = () => {}, onError = () => {} }) {
     stopSpeaking();
     const parts = chunks(text);
     if (!parts.length) return false;
     const job = { onEnd, keep: [], ctx: null }; // keep: иначе сборщик мусора съедает реплики вместе с их событиями
-    const id = neuralId(voiceName);
-    if (!id) return speakWindows(parts, job, { lang, voiceName, rate });
+    if (!neuralId(voiceName) && !isOnline(voiceName)) return speakWindows(parts, job, { lang, voiceName, rate });
     speaking = job;
-    playNeural(parts, job, (part) => synth(id, part)).then(
-      () => finish(job),
-      (e) => {
-        if (speaking !== job) return;
-        const { error = e, rest = parts } = e;
-        onError(error);
-        if (!speakWindows(rest, job, { lang, rate })) finish(job);
+    const run = (todo, [name, ...next]) => {
+      if (!name) {
+        if (!speakWindows(todo, job, { lang, rate })) finish(job);
+        return;
       }
-    );
+      playNeural(isOnline(name) ? joined(todo) : todo, job, (part) => synth(name, part)).then(
+        () => finish(job),
+        (e) => {
+          if (speaking !== job) return;
+          const { error = e, rest = todo } = e;
+          onError(error);
+          run(chunks(rest.join('\n')), next);
+        }
+      );
+    };
+    run(parts, [voiceName, backup].filter(Boolean));
     return true;
   }
 
@@ -114,6 +133,7 @@
 
   /** Куски звучат встык: следующий готовится, пока читается предыдущий. Сбой → { error, rest }. */
   async function playNeural(parts, job, synth) {
+    job.ctx?.close().catch(() => {}); // от голоса, который не справился
     const ctx = new AudioContext();
     job.ctx = ctx;
     const ended = [];
@@ -243,5 +263,5 @@
     }
   }
 
-  return { speakable, chunks, pickVoice, neuralId, loudest, speak, stopSpeaking, record };
+  return { speakable, chunks, pickVoice, neuralId, isOnline, joined, loudest, speak, stopSpeaking, record };
 });

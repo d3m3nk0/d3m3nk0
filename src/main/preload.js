@@ -41,7 +41,7 @@ contextBridge.exposeInMainWorld('d3', {
   transcribe: (data, mime) => ipcRenderer.invoke('voice:transcribe', { data, mime }),
   installVoice: (id) => ipcRenderer.invoke('voice:install', id),
   onVoiceProgress: (cb) => ipcRenderer.on('voice:progress', (_e, p) => cb(p)),
-  say: (id, text) => ipcRenderer.invoke('voice:say', { id, text }),
+  say: (name, text) => ipcRenderer.invoke('voice:say', { name, text }),
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   replyPermission: (id, approved, always = false) => ipcRenderer.send('permission:reply', { id, approved, always }),
   onEvent: (cb) => ipcRenderer.on('agent:event', (_e, ev) => cb(ev)),
