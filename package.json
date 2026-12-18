@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node scripts/launch.js app",
     "cli": "node scripts/launch.js cli",
+    "shortcut": "node scripts/linux-shortcut.js",
     "test": "node test/smoke.js && node test/security.js && node test/review-fixes.js && node test/unit.js && node test/review-rest.js && node test/error-handling.js && node test/env-allowlist.js && node test/summarizer.js && node test/rules.js && node test/memory.js",
     "test:summarizer": "node test/summarizer.js",
     "test:rules": "node test/rules.js",

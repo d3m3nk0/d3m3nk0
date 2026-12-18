@@ -1656,6 +1656,25 @@ async function testAppIcon() {
   });
 }
 
+async function testLinuxShortcut() {
+  const { desktopEntry, install } = require('../scripts/linux-shortcut');
+  await check('ярлык Linux: пути в кавычках, особые знаки экранированы, песочница отдельно', () => {
+    const text = desktopEntry({ name: 'd3m3nk0', node: '/usr/bin/node', root: '/home/u/мой $код 100%', icon: '/i.png' });
+    assert.ok(text.includes('\nExec="/usr/bin/node" "/home/u/мой \\\\$код 100%%/scripts/launch.js" app\n'), text);
+    assert.ok(text.includes('\nPath=/home/u/мой $код 100%\n'), text);
+    const root = path.join(tmpDir('shortcut'), 'app');
+    const dirs = [path.join(root, 'menu'), path.join(root, 'desk')];
+    const files = install({ dirs, root, home: null });
+    assert.deepStrictEqual(files.map((f) => path.basename(f)), ['d3m3nk0.desktop', 'd3m3nk0.desktop']);
+    if (process.platform !== 'win32') assert.ok(fs.statSync(files[1]).mode & 0o100, 'ярлык не исполняемый');
+    const icon = fs.readFileSync(files[0], 'utf8').match(/^Icon=(.*)$/m)[1].replace(/\\\\/g, '\\');
+    assert.ok(fs.existsSync(icon), icon);
+    const [box] = install({ dirs, root, home: path.join(root, '.d3m3nk0') });
+    assert.strictEqual(path.basename(box), 'd3m3nk0-sandbox.desktop');
+    assert.match(fs.readFileSync(box, 'utf8'), /^Exec=env "D3M3NK0_HOME=.*icon-sandbox\.png$/ms);
+  });
+}
+
 async function main() {
   await testPermissions();
   await testConfig();
@@ -1672,6 +1691,7 @@ async function main() {
   await testVoice();
   await testWindowGuard();
   await testAppIcon();
+  await testLinuxShortcut();
 
   const failed = results.filter((r) => r.startsWith('FAIL')).length;
   finished = true;
