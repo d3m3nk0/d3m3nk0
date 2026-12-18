@@ -591,6 +591,9 @@ ipcMain.handle('usage:get', () => ({
   sessionId: session.id,
   messages: agent ? agent.history.length : 0,
   contextTokens: agent ? agent.requestTokens() : 0,
+  contextParts: agent ? agent.contextParts() : [],
+  reserve: agent ? agent.requestLimits().reserve : 0, // место под ответ
+  threshold: live().summarizeThreshold || 70,
   // Бюджет активного профиля (у локальной модели окно меньше), как в agent.js.
   budget: live().contextBudget || 120000,
   // Фоновые запросы (кот-суммаризатор) — отдельно, по маршруту free/paid.

@@ -1112,3 +1112,27 @@ svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
 .queue-row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue-files { flex: none; color: var(--muted); font-size: 12px; }
+
+/* Что занимает контекст: всплывает над полоской у поля ввода. */
+.ctx-wrap { position: relative; display: inline-flex; }
+button.ctx-status { padding: 4px 8px; border: 1px solid transparent; background: transparent; cursor: pointer; }
+button.ctx-status:hover, button.ctx-status[aria-expanded="true"] { border-color: var(--line); background: var(--panel-2); }
+.ctx-menu { left: auto; right: 0; width: 330px; padding: 8px 12px 12px; font-size: 13px; }
+.ctx-menu .pop-head { padding: 4px 0 8px; }
+.ctx-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.ctx-list { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.ctx-row { display: flex; align-items: baseline; gap: 9px; }
+.ctx-dot { flex: none; width: 9px; height: 9px; border-radius: 3px; }
+.ctx-name { flex: 1; min-width: 0; }
+.ctx-name .pane-note { display: block; }
+.ctx-num { font-variant-numeric: tabular-nums; color: var(--muted); }
+.p-system { background: var(--accent); }
+.p-rules { background: var(--warn); }
+.p-tools { background: var(--ok); }
+.p-mcp { background: color-mix(in srgb, var(--ok) 50%, var(--accent)); }
+.p-memory { background: #d77fb4; }
+.p-skills { background: #9a86e8; }
+.p-summary { background: color-mix(in srgb, var(--text) 45%, var(--panel-2)); }
+.p-history { background: color-mix(in srgb, var(--text) 80%, var(--panel-2)); }
+.p-reserve { background: repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px); }
+.p-free { box-shadow: inset 0 0 0 1px var(--muted); }

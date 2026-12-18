@@ -374,6 +374,26 @@ class Agent {
   }
 
   /**
+   * Из чего состоит следующий запрос — для окна: [{ key, tokens }], только
+   * непустое. Сумма частей равна requestTokens(). detail — имена файлов правил.
+   */
+  contextParts() {
+    const messages = this.requestMessages();
+    const tokens = (text) => estimateMessagesTokens([], text);
+    const rules = tokens(loadProjectRules(this.config.workdir));
+    const builtin = toolSchemaTokens(toolSchemas([]));
+    const summary = messages[0]?.summary ? estimateMessagesTokens(messages.slice(0, 1)) : 0;
+    return [
+      { key: 'system', tokens: Math.max(0, tokens(this.system) - rules) },
+      { key: 'rules', tokens: rules, detail: projectRuleFiles(this.config.workdir).map((f) => f.name).join(', ') },
+      { key: 'tools', tokens: builtin },
+      { key: 'mcp', tokens: Math.max(0, toolSchemaTokens(this.toolDefs) - builtin) },
+      { key: 'summary', tokens: summary },
+      { key: 'history', tokens: estimateMessagesTokens(messages) - summary },
+    ].filter((p) => p.tokens > 0);
+  }
+
+  /**
    * Пределы запроса. contextBudget — всё окно модели: промпт, инструменты,
    * история И ответ. Под ответ резервируется maxTokens, поэтому на запрос
    * остаётся limit = contextBudget − maxTokens. base — постоянная часть

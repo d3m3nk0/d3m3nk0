@@ -82,7 +82,8 @@ async function main() {
       await until(`(${mine}).at(-1) === 'ответь два' && ${IDLE} && document.getElementById('queue').hidden`);
 
       await evaluate(say('расскажи долго'));
-      await until(`document.querySelector('#transcript > .msg.assistant:last-of-type')?.textContent.includes('слово')`);
+      // По данным, а не по отрисовке: перекрытое окно Chromium не рисует кадры.
+      await until(`currentAssistant && rawText.get(currentAssistant).includes('слово')`);
       await evaluate(say('первое'));
       await evaluate(say('второе'));
       await snap('queue');
@@ -105,6 +106,21 @@ async function main() {
       } finally {
         fs.rmSync(file);
       }
+    });
+
+    await check('контекст: клик по полоске показывает состав, сумма сходится, правила видны по именам', async () => {
+      fs.writeFileSync(path.join(work, 'AGENTS.md'), 'Отступ — два пробела.');
+      await evaluate(`document.getElementById('ctx-status').click()`);
+      await until(`!document.getElementById('ctx-menu').hidden`);
+      const parts = await evaluate(`[...document.querySelectorAll('.ctx-row')].map((r) => r.dataset.part)`);
+      assert.deepStrictEqual(parts, ['system', 'rules', 'tools', 'history', 'reserve', 'free']);
+      assert.match(await evaluate(`document.querySelector('[data-part=rules]').textContent`), /AGENTS\.md/);
+      await snap('context');
+      await evaluate(`document.body.click()`);
+      assert.ok(await evaluate(`document.getElementById('ctx-menu').hidden`));
+      fs.rmSync(path.join(work, 'AGENTS.md'));
+      const u = await evaluate(`window.d3.usage()`);
+      assert.strictEqual(u.contextParts.reduce((n, p) => n + p.tokens, 0), u.contextTokens);
     });
 
     // --- следующие проверки ---

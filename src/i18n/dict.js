@@ -709,5 +709,16 @@
     ['Отправить очередь', 'Send queue', 'Envoyer la file'],
     ['Изменить: вернуть в поле ввода', 'Edit: move back to the input field', 'Modifier : remettre dans le champ de saisie'],
     ['Убрать из очереди', 'Remove from queue', 'Retirer de la file'],
+    ['Что занимает контекст', 'What fills the context', 'Ce qui occupe le contexte'],
+    ['Клик — что его занимает', 'Click to see what fills it', 'Cliquez pour voir ce qui l’occupe'],
+    ['Инструкция агента', 'Agent instructions', 'Instructions de l’agent'],
+    ['Правила проекта', 'Project rules', 'Règles du projet'],
+    ['Встроенные инструменты', 'Built-in tools', 'Outils intégrés'],
+    ['Плагины (MCP)', 'Plugins (MCP)', 'Plugins (MCP)'],
+    ['Резюме старой части чата', 'Summary of the older chat', 'Résumé du début de la discussion'],
+    ['Сообщения чата', 'Chat messages', 'Messages de la discussion'],
+    ['Место под ответ', 'Reserved for the answer', 'Réservé à la réponse'],
+    ['Свободно', 'Free', 'Libre'],
+    ['Когда занято {n}%, старая часть чата сжимается в резюме. Числа — оценка.', 'At {n}% the older part of the chat is compressed into a summary. Numbers are estimates.', 'À {n} %, le début de la discussion est condensé en résumé. Les chiffres sont des estimations.'],
   ];
 });

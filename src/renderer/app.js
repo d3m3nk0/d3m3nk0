@@ -728,9 +728,57 @@ async function refreshContext() {
   $('ctx-fill').style.width = `${share}%`;
   box.classList.toggle('high', share >= 80);
   $('ctx-text').textContent = tr('контекст {share}%', { share });
-  box.title = tr('Контекст следующего запроса: ~{used} из {budget} токенов', { used: fmt(u.contextTokens), budget: fmt(u.budget) });
+  box.title = `${tr('Контекст следующего запроса: ~{used} из {budget} токенов', { used: fmt(u.contextTokens), budget: fmt(u.budget) })}\n${tr('Клик — что его занимает')}`;
   box.hidden = false;
+  return u;
 }
+
+const CTX_PARTS = {
+  system: 'Инструкция агента',
+  rules: 'Правила проекта',
+  tools: 'Встроенные инструменты',
+  mcp: 'Плагины (MCP)',
+  summary: 'Резюме старой части чата',
+  history: 'Сообщения чата',
+};
+const ctxBtn = $('ctx-status');
+const ctxMenu = $('ctx-menu');
+
+/** Клик по полоске: из чего состоит следующий запрос. */
+async function setContextMenu(open) {
+  ctxMenu.hidden = true;
+  ctxBtn.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const u = await refreshContext();
+  if (!u) return;
+  const bar = el('div', 'ctx-bar');
+  const list = el('div', 'ctx-list');
+  const row = (key, name, tokens, detail) => {
+    const r = el('div', 'ctx-row');
+    r.dataset.part = key;
+    const text = el('span', 'ctx-name', name);
+    if (detail) text.append(el('span', 'pane-note', detail));
+    r.append(el('i', `ctx-dot p-${key}`), text, el('span', 'ctx-num', fmt(tokens)));
+    list.append(r);
+  };
+  for (const p of u.contextParts) {
+    const seg = el('i', `p-${p.key}`);
+    seg.style.width = `${(p.tokens / u.budget) * 100}%`;
+    bar.append(seg);
+    row(p.key, tr(CTX_PARTS[p.key]), p.tokens, p.detail);
+  }
+  row('reserve', tr('Место под ответ'), u.reserve);
+  row('free', tr('Свободно'), Math.max(0, u.budget - u.contextTokens - u.reserve));
+  ctxMenu.replaceChildren(
+    el('div', 'pop-head', tr('~{used} из {budget} токенов ({share}%)', { used: fmt(u.contextTokens), budget: fmt(u.budget), share: Math.round((u.contextTokens / u.budget) * 100) })),
+    bar,
+    list,
+    el('div', 'pane-note', tr('Когда занято {n}%, старая часть чата сжимается в резюме. Числа — оценка.', { n: u.threshold })),
+  );
+  ctxMenu.hidden = false;
+}
+
+ctxBtn.onclick = () => setContextMenu(ctxMenu.hidden);
 
 let chatEpoch = 0; // растёт при смене чата: голос, начатый в одном, не отправится в другой
 
@@ -848,11 +896,16 @@ modeBtn.onclick = () => setModeMenu(modeMenu.hidden);
 // Всплывающие меню шапки и поля ввода: клик мимо и Esc закрывают.
 document.addEventListener('click', (e) => {
   if (!modeMenu.hidden && !e.target.closest('.mode-wrap')) setModeMenu(false);
+  if (!ctxMenu.hidden && !e.target.closest('.ctx-wrap')) setContextMenu(false);
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !modeMenu.hidden) {
     setModeMenu(false);
     modeBtn.focus();
+  }
+  if (e.key === 'Escape' && !ctxMenu.hidden) {
+    setContextMenu(false);
+    ctxBtn.focus();
   }
 });
 
