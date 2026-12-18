@@ -33,7 +33,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { tr } = require('../i18n/i18n');
 const { coveredByProgramRule, isAlwaysAllowed, isInterpreter, programOf } = require('./permissions');
-const { isDangerous, fileDeletions, WRITE_HINTS } = require('./dangerous');
+const { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, WRITE_HINTS } = require('./dangerous');
 const { creatorBlock } = require('./creator');
 
 const RULES_FILE = 'agent.permissions.json';
@@ -496,12 +496,31 @@ function analyzeCommand(command, cwd, depth = 0) {
 
 const VERB_OF = (tool) => (WRITE_TOOLS.has(tool) ? 'write' : 'read');
 
-/** Причина для опасного вызова; для удаления — какие именно части команды удаляют. */
-function dangerReason(tool, input) {
-  const deletes = tool === 'run_command' ? fileDeletions(input?.command) : [];
-  if (!deletes.length) return tr('Опасное действие: подтверждение нужно всегда');
-  const lines = deletes.map((d) => '  • ' + d).join('\n');
-  return tr('Удаление файлов: подтверждение нужно всегда, даже в yolo. Удаляет:') + '\n' + lines;
+const CARD_LIMIT = 2000;
+
+/** Текст из команды для карточки: без управляющих и разворачивающих строку символов, не длиннее предела. */
+function cardText(s) {
+  const clean = String(s).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '\ufffd');
+  if (clean.length <= CARD_LIMIT) return clean;
+  return clean.slice(0, CARD_LIMIT) + '\n' + tr('… показано не всё, ещё символов: {n}', { n: clean.length - CARD_LIMIT });
+}
+
+/** Причина для опасного вызова: что удаляет, какие правки теряет, что спрятано в base64, что запускает отдельно. */
+function dangerReason(tool, input, workdir) {
+  if (tool !== 'run_command') return tr('Опасное действие: подтверждение нужно всегда');
+  const list = (items) => items.map((d) => '  • ' + d).join('\n');
+  const parts = [];
+  const deletes = fileDeletions(input?.command);
+  if (deletes.length) parts.push(tr('Удаление файлов: подтверждение нужно всегда, даже в yolo. Удаляет:') + '\n' + list(deletes));
+  const discards = gitDiscards(input?.command, commandCwd(input, workdir));
+  if (discards.length) parts.push(tr('Потеря незакоммиченных правок: подтверждение нужно всегда, даже в yolo. Теряет:') + '\n' + list(discards));
+  const { encoded, starts } = hiddenLaunches(input?.command);
+  if (encoded.length) {
+    const shown = encoded.map((t) => (t === null ? tr('расшифровать не удалось') : cardText(t)));
+    parts.push(tr('Закодированная команда PowerShell: подтверждение нужно всегда, даже в yolo. Внутри:') + '\n' + list(shown));
+  }
+  if (starts.length) parts.push(tr('Запуск отдельного процесса: подтверждение нужно всегда, даже в yolo. Запускает:') + '\n' + list(starts.map(cardText)));
+  return parts.length ? parts.join('\n') : tr('Опасное действие: подтверждение нужно всегда');
 }
 
 function ruleReason(hit) {
@@ -593,7 +612,7 @@ function checkAction(action, ctx) {
   if (outside && mode === 'yolo') {
     return ask(tr('Путь вне рабочей папки: {path}. В yolo выход наружу — только с подтверждения', { path: outside }), 'outside', { outside: true });
   }
-  if (isDangerous(tool, input, workdir)) return ask(dangerReason(tool, input), 'danger');
+  if (isDangerous(tool, input, workdir)) return ask(dangerReason(tool, input, workdir), 'danger');
   const asked = hits.find((h) => h.policy === 'ask');
   if (asked) return ask(ruleReason(asked), 'rules');
   if (opaque) return ask(tr('Команду не удалось разобрать (переменные, экранирование), а в проекте есть запреты на пути — нужно подтверждение'), 'opaque');

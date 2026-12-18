@@ -354,7 +354,8 @@ async function main() {
     const wd = work({ paths: [{ match: 'dist/**', write: 'deny' }] });
     // Пути в git-командах не разбираются: решает режим. Если появится разбор git — тест покажет разницу.
     assert.strictEqual(verdict(wd, 'run_command', { command: 'git stash pop' }, { mode: 'yolo' }), 'allow');
-    assert.strictEqual(verdict(wd, 'run_command', { command: 'git checkout -- dist/' }, { mode: 'yolo' }), 'allow');
+    // Потеря незакоммиченных правок с 18.12.2026 спрашивает всегда — но это вопрос, а не deny из правила.
+    assert.strictEqual(verdict(wd, 'run_command', { command: 'git checkout -- dist/' }, { mode: 'yolo' }), 'ask');
     // git clean удаляет файлы — с 11.12.2026 спрашивает всегда (класс «удаление файлов»).
     assert.strictEqual(verdict(wd, 'run_command', { command: 'git clean -fd' }, { mode: 'yolo' }), 'ask');
     assert.strictEqual(verdict(wd, 'run_command', { command: 'git restore dist' }, { mode: 'ask' }), 'ask');
@@ -540,6 +541,32 @@ async function main() {
       fs.writeFileSync(path.join(wd, rules.RULES_FILE), JSON.stringify({ paths: [{ match: '**', write: 'allow' }] }));
       await agent.send(call('write_file', { path: 'b.js', content: 'x' }));
       assert.strictEqual(asked.filter((r) => r.kind === 'rules_trust').length, 2);
+    });
+
+    await check('git reset --hard: вопрос в yolo и при allow-правиле, карточка называет команду', () => {
+      const wd = work({ commands: [{ match: 'git *', run: 'allow' }] });
+      const d = decide(wd, 'run_command', { command: 'git status && git reset --hard' }, { mode: 'yolo' });
+      assert.deepStrictEqual([d.verdict, d.source, d.offerAlways], ['ask', 'danger', false]);
+      assert.match(d.reason, /Потеря незакоммиченных правок[\s\S]*• git reset --hard$/);
+    });
+
+    await check('закодированная команда и отдельный процесс: вопрос в yolo, карточка показывает содержимое', () => {
+      const wd = work();
+      const enc = (s) => Buffer.from(s, 'utf16le').toString('base64');
+      const ask = (command) => {
+        const d = decide(wd, 'run_command', { command }, { mode: 'yolo', alwaysAllow: [{ tool: 'run_command', program: 'saps' }] });
+        assert.strictEqual(d.verdict, 'ask', command);
+        assert.strictEqual(d.source, 'danger', command);
+        assert.strictEqual(d.offerAlways, false);
+        return d.reason;
+      };
+      assert.match(ask(`powershell -enc ${enc('Get-Date')}`), /Закодированная команда[\s\S]*• Get-Date/);
+      assert.match(ask(`powershell -enc ${enc('Remove-Item a.txt')}`), /Удаление файлов[\s\S]*• Remove-Item a\.txt[\s\S]*Закодированная/);
+      assert.match(ask('powershell -enc $x'), /расшифровать не удалось/);
+      assert.match(ask('saps notepad'), /отдельного процесса[\s\S]*• saps notepad/);
+      // длинное не обрезается молча, символы смены направления текста не прячут содержимое
+      assert.match(ask(`powershell -enc ${enc('#'.repeat(2100) + '\u202e')}`), /ещё символов: 101/);
+      assert.ok(!ask(`powershell -enc ${enc('a\u202eb')}`).includes('\u202e'));
     });
 
     await check('агент: замена истории котом и правка резюме идут через checkAction', async () => {
