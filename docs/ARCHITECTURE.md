@@ -118,6 +118,7 @@ flowchart TB
 | `src/core/dangerous.js` | вызовы, которые спрашивают подтверждение в любом режиме, даже в `yolo`: любое удаление файлов командой (`del`, `rm`, `Remove-Item`, `git clean`…), потеря правок в git (`reset --hard`, `checkout -- файл`, `restore`), `-EncodedCommand`, `Start-Process` / `start`, скачать-и-запустить, запись в системные папки | `isDangerous()` |
 | `src/core/outside-paths.js` | пути вне рабочей папки в тексте команды: такая команда спрашивает в любом режиме, карточка перечисляет пути | `outsidePaths()` |
 | `src/core/session.js` | журнал сессии, имя, закрепление, удаление | `Session` |
+| `src/core/session-search.js` | поиск подстроки по журналам всех чатов, без модели и индекса | `searchSessions()` |
 | `src/core/session-name.js` | авто-имя сессии из первых слов, без модели | `sessionName()` |
 | `src/core/config.js` | чтение и запись `config.json`, значения по умолчанию, пути | `loadConfig()`, `saveConfig()`, `HOME` |
 | `src/core/profiles.js` | профили провайдеров поверх обычных настроек, проверка сервера `GET /v1/models`, маскировка ключей для окна | `effectiveConfig()`, `probeProfile()`, `maskProfiles()` |
@@ -135,7 +136,7 @@ flowchart TB
 | `src/main/main.js` | окно Electron, сборка агента, IPC-обработчики, подтверждения, обрезка картинок через `nativeImage` | — |
 | `src/main/window-guard.js` | запрет окну уходить со своей страницы и открывать новые окна | `guardWindow()`, `isOwnPage()` |
 | `src/main/preload.js` | единственный мост окна к главному процессу (`window.d3`) | — |
-| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `work-fold.js` (работа агента одной строкой после ответа), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка), `start.js` (стартовый экран: кот и звёздный фон) | — |
+| `src/renderer/` | интерфейс: `app.js` (чат, настройки, сессии), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `work-fold.js` (работа агента одной строкой после ответа), `search.js` (поиск по чату и по всем чатам), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка), `start.js` (стартовый экран: кот и звёздный фон) | — |
 | `cli.js` | тот же агент в терминале, подтверждения через readline | — |
 | `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
 

@@ -30,7 +30,9 @@
         <button id="new-session" class="ghost">+ Новая сессия</button>
         <button id="new-folder" class="ghost" title="Новая папка: выбрать папку проекта, в ней начнётся новый чат" aria-label="Новая папка">+</button>
       </div>
+      <input id="chat-search" class="chat-search" type="search" placeholder="Поиск по чатам" title="Поиск по всем чатам (Ctrl+Shift+F)" aria-label="Поиск по чатам" spellcheck="false" />
       <div id="sessions" class="sessions"></div>
+      <div id="chat-results" class="sessions" hidden></div>
       <div class="sidebar-foot">
         <div id="profile-menu" class="popover" role="menu" hidden>
           <div id="pm-head" class="pop-head"></div>
@@ -72,6 +74,14 @@
           <option value="fr">FR</option>
         </select>
       </header>
+
+      <div id="find-bar" class="find-bar" role="search" hidden>
+        <input id="find-input" type="text" placeholder="Найти в чате" aria-label="Найти в чате" spellcheck="false" />
+        <span id="find-count" class="find-count" role="status"></span>
+        <button type="button" id="find-prev" class="icon-btn" title="Выше (Enter)" aria-label="Выше (Enter)">↑</button>
+        <button type="button" id="find-next" class="icon-btn" title="Ниже (Shift+Enter)" aria-label="Ниже (Shift+Enter)">↓</button>
+        <button type="button" id="find-close" class="icon-btn" title="Закрыть" aria-label="Закрыть">✕</button>
+      </div>
 
       <section id="transcript" aria-live="polite"></section>
 
@@ -436,5 +446,6 @@
     <script src="attach-view.js"></script>
     <script src="work-fold.js"></script>
     <script src="app.js"></script>
+    <script src="search.js"></script>
   </body>
 </html>

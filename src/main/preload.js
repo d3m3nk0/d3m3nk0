@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('d3', {
   creatorStop: () => ipcRenderer.invoke('creator:stop'),
   creatorTransfer: () => ipcRenderer.invoke('creator:transfer'),
   listSessions: () => ipcRenderer.invoke('session:list'),
+  searchSessions: (query) => ipcRenderer.invoke('session:search', query),
   newSession: (opts) => ipcRenderer.invoke('session:new', opts),
   pickFolder: () => ipcRenderer.invoke('folder:pick'),
   folderMenu: (dir, empty) => ipcRenderer.invoke('folder:menu', { dir, empty }),

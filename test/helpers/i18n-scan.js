@@ -27,6 +27,7 @@ const FILES = [
   'src/renderer/attach-view.js',
   'src/renderer/look.js',
   'src/renderer/markdown.js',
+  'src/renderer/search.js',
   'src/renderer/voice.js',
   'src/renderer/work-fold.js',
   'src/core/voice.js',

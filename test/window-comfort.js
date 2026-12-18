@@ -123,6 +123,39 @@ async function main() {
       assert.strictEqual(u.contextParts.reduce((n, p) => n + p.tokens, 0), u.contextTokens);
     });
 
+    await check('поиск: Ctrl+F находит через границы разметки и раскрывает сложенное, поиск по чатам открывает нужный', async () => {
+      const key = (shift) => `document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, shiftKey: ${shift}, code: 'KeyF', key: 'а', bubbles: true, cancelable: true }))`;
+      const type = (id, text) => `(() => { const i = document.getElementById('${id}'); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input')); })()`;
+      await evaluate(key(false));
+      assert.strictEqual(await evaluate(`document.activeElement.id`), 'find-input');
+      await evaluate(type('find-input', 'ВТОРОЙ кусок'));
+      const count = await evaluate(`document.getElementById('find-count').textContent`);
+      assert.match(count, /^(\d+) \/ \1$/);
+      assert.ok(await evaluate(`CSS.highlights.get('find').size > 1`));
+      await evaluate(type('find-input', 'заменено 1 вхождений')); // вывод инструмента в сложенной работе
+      assert.ok(await evaluate(`document.querySelector('details.work').open && document.querySelector('details.work .tool').classList.contains('open')`));
+      await evaluate(`void addAssistant('сила **реакции** \`опоры\` A')`);
+      await evaluate(type('find-input', 'сила реакции опоры'));
+      assert.strictEqual(await evaluate(`document.getElementById('find-count').textContent`), '1 / 1');
+      assert.strictEqual(await evaluate(`findRanges[0].toString()`), 'сила реакции опоры');
+      await evaluate(type('find-input', 'нет такого'));
+      assert.strictEqual(await evaluate(`document.getElementById('find-count').textContent`), '0 / 0');
+      await evaluate(`document.getElementById('find-close').click()`);
+      assert.ok(await evaluate(`document.getElementById('find-bar').hidden && !CSS.highlights.has('find')`));
+
+      await evaluate(`newChatIn(null)`);
+      await until(`!!document.querySelector('.start-chip')`);
+      await evaluate(key(true));
+      assert.strictEqual(await evaluate(`document.activeElement.id`), 'chat-search');
+      await evaluate(type('chat-search', 'ответь ДВА'));
+      await until(`document.querySelectorAll('.chat-hit').length === 1 && document.querySelector('.chat-hit mark').textContent === 'ответь два'`);
+      await evaluate(`document.querySelector('.chat-hit').click()`);
+      await until(`document.getElementById('find-count').textContent === '1 / 1'`);
+      await snap('search');
+      await evaluate(`closeFind(); document.getElementById('chat-search').value = ''; runChatSearch()`);
+      assert.ok(await evaluate(`!document.getElementById('sessions').hidden`));
+    });
+
     // --- следующие проверки ---
   });
 }

@@ -1136,3 +1136,22 @@ button.ctx-status:hover, button.ctx-status[aria-expanded="true"] { border-color:
 .p-history { background: color-mix(in srgb, var(--text) 80%, var(--panel-2)); }
 .p-reserve { background: repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px); }
 .p-free { box-shadow: inset 0 0 0 1px var(--muted); }
+
+/* Поиск: по чату (плашка над лентой) и по всем чатам (слева). */
+main { position: relative; }
+.find-bar { position: absolute; top: 54px; right: 22px; z-index: 15; display: flex; align-items: center; gap: 2px; padding: 5px 6px 5px 12px; border: 1px solid var(--pop-line); border-radius: 10px; background: var(--panel-2); box-shadow: 0 8px 24px var(--shadow); }
+.find-bar[hidden] { display: none; }
+.find-bar input { width: 210px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; outline: none; }
+.find-count { min-width: 52px; padding-right: 6px; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+::highlight(find) { background: color-mix(in srgb, var(--warn) 35%, transparent); }
+::highlight(find-now) { background: var(--warn); color: #1a1408; }
+.sessions[hidden] { display: none; }
+.chat-search { width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+.chat-search:focus { border-color: var(--line-strong); }
+.chat-search::placeholder { color: var(--muted); }
+.chat-hit { flex: none; display: flex; flex-direction: column; gap: 3px; padding: 8px 9px; border-color: transparent; background: transparent; text-align: left; font-size: 12px; }
+.chat-hit:hover, .chat-hit:focus-visible { background: var(--panel-2); outline: none; }
+.chat-hit-head { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.chat-hit-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
+.chat-hit-text { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chat-hit mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--text); border-radius: 3px; }

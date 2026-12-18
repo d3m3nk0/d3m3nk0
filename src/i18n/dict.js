@@ -720,5 +720,11 @@
     ['Место под ответ', 'Reserved for the answer', 'Réservé à la réponse'],
     ['Свободно', 'Free', 'Libre'],
     ['Когда занято {n}%, старая часть чата сжимается в резюме. Числа — оценка.', 'At {n}% the older part of the chat is compressed into a summary. Numbers are estimates.', 'À {n} %, le début de la discussion est condensé en résumé. Les chiffres sont des estimations.'],
+    ['Поиск по чатам', 'Search chats', 'Rechercher dans les discussions'],
+    ['Поиск по всем чатам (Ctrl+Shift+F)', 'Search all chats (Ctrl+Shift+F)', 'Rechercher dans toutes les discussions (Ctrl+Maj+F)'],
+    ['Найти в чате', 'Find in chat', 'Rechercher dans la discussion'],
+    ['Выше (Enter)', 'Up (Enter)', 'Plus haut (Entrée)'],
+    ['Ниже (Shift+Enter)', 'Down (Shift+Enter)', 'Plus bas (Maj+Entrée)'],
+    ['Ничего не найдено', 'Nothing found', 'Aucun résultat'],
   ];
 });

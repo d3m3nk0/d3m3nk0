@@ -19,6 +19,7 @@ const profiles = require('../core/profiles');
 const autostart = require('../core/autostart');
 const creator = require('../core/creator');
 const { Session } = require('../core/session');
+const { searchSessions } = require('../core/session-search');
 const folders = require('../core/folders');
 const { McpManager, describePlugins } = require('../core/mcp');
 const { Agent } = require('../core/agent');
@@ -469,6 +470,13 @@ ipcMain.handle('profiles:activate', async (_e, id) => {
 });
 
 ipcMain.handle('session:list', () => Session.list().map((s) => ({ ...s, current: s.id === session.id })));
+
+// Поиск по всем чатам: найденное — с именем и папкой, свежие сверху.
+ipcMain.handle('session:search', async (_e, query) => {
+  const found = new Map((await searchSessions(query)).map((h) => [h.id, h]));
+  if (!found.size) return [];
+  return Session.list().filter((s) => found.has(s.id)).sort((a, b) => b.mtime - a.mtime).slice(0, 50).map((s) => ({ ...s, ...found.get(s.id) }));
+});
 
 // Быстрые модели NVIDIA — общий список в core/resilience.js (они же запасные).
 

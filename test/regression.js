@@ -821,6 +821,19 @@ async function main() {
     assert.deepStrictEqual(missing, [], 'новый модуль — добавьте строку в таблицу «Модули» docs/ARCHITECTURE.md');
   });
 
+  await check('поиск по чатам: регистр и «ё», только слова людей и модели, битые строки не мешают', async () => {
+    const { searchSessions } = require('../src/core/session-search');
+    const dir = fs.mkdtempSync(path.join(TMP_ROOT, 'search-'));
+    const rec = (role, b) => JSON.stringify({ ts: 1, entry: { kind: 'message', message: { role, blocks: [b] } } });
+    fs.writeFileSync(path.join(dir, 'a.jsonl'), [rec('user', { type: 'text', text: 'Расчёт "балки"\nна изгиб' }), 'битая {', rec('assistant', { type: 'text', text: 'РАСЧЕТ готов' })].join('\n'));
+    fs.writeFileSync(path.join(dir, 'b.jsonl'), rec('user', { type: 'tool_result', content: 'расчет из файла' }));
+    const r = await searchSessions('расчет', { dir });
+    assert.deepStrictEqual(r, [{ id: 'a', count: 2, snippet: { before: '', match: 'Расчёт', after: ' "балки" на изгиб' } }]);
+    assert.strictEqual((await searchSessions('"балки"\nна', { dir })).length, 1, 'кавычки и перенос строки');
+    assert.deepStrictEqual(await searchSessions('р', { dir }), []);
+    assert.deepStrictEqual(await searchSessions('расчет', { dir: path.join(dir, 'нет') }), []);
+  });
+
   /* ------------------------ вложения в чате ------------------------ */
 
   await check('вложения: текст для модели разбирается обратно на любом языке, чужой текст — нет', async () => {

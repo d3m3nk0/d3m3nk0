@@ -784,6 +784,7 @@ let chatEpoch = 0; // растёт при смене чата: голос, на�
 
 function renderHistory(messages) {
   chatEpoch++;
+  closeFind();
   queuePaused = queue.length > 0; // очередь писали для другого чата
   renderQueue();
   window.Voice.stopSpeaking();
@@ -1109,6 +1110,15 @@ async function newChatIn(dir) {
   refreshSessions();
 }
 
+/** Открыть чат в его папке. */
+async function openSession(id) {
+  const res = await window.d3.loadSession(id);
+  await afterFolderSwitch(res);
+  renderHistory(res.messages);
+  if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
+  refreshSessions();
+}
+
 function sessionButton(s, box) {
   // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
   const btn = el('button', 'session', s.name || s.title || s.id);
@@ -1117,13 +1127,9 @@ function sessionButton(s, box) {
   if (s.pinned) btn.classList.add('pinned');
   if (s.current) btn.classList.add('active');
   btn.onclick = async () => {
-    const res = await window.d3.loadSession(s.id);
-    await afterFolderSwitch(res);
-    renderHistory(res.messages);
+    await openSession(s.id);
     for (const b of box.querySelectorAll('.session')) b.classList.remove('active');
     btn.classList.add('active');
-    if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
-    refreshSessions();
   };
   btn.oncontextmenu = async (e) => {
     e.preventDefault();
