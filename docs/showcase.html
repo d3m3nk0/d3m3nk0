@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (18.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (19.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -168,8 +168,8 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="new">
   <div class="wrap">
-    <h2>Новое в 0.5.1</h2>
-    <p class="lead">Версия от 18 декабря: агент помнит вас между чатами, окно удобнее, появился голос, а команды, которые теряют данные, спрашивают всегда.</p>
+    <h2>Новое в 0.5.1 и 0.5.2</h2>
+    <p class="lead">Агент помнит вас между чатами, окно удобнее, появился голос, а команды, которые теряют данные, спрашивают всегда. В 0.5.2 добавились две иконки: белая у основной копии, чёрная у песочницы.</p>
     <div class="new">
       <article class="feat">
         <span class="tag">память и скиллы</span>
@@ -243,8 +243,8 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="story">
   <div class="wrap">
-    <h2>Как он рос: 28 дней</h2>
-    <p class="lead">Первый коммит 21 ноября 2026, больше 230 коммитов к 18 декабря. Между 24 ноября и 4 декабря работы почти не было; больше половины сделано 5 и 6 декабря, а почти вся 0.5.1 — 18 декабря.</p>
+    <h2>Как он рос: 29 дней</h2>
+    <p class="lead">Первый коммит 21 ноября 2026, больше 230 коммитов к 19 декабря. Между 24 ноября и 4 декабря работы почти не было; больше половины сделано 5 и 6 декабря, а почти вся 0.5.1 — 18 декабря.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">По <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> и истории git.</p>
@@ -256,7 +256,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
     <h2>Проверено тестами</h2>
     <p class="lead">Ни одному набору не нужны ключ API и сеть: модель подменяется поддельным сервером, настройки и сессии живут во временной папке. CI на GitHub гоняет все три группы на каждый push и pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">379</span><small>автоматических проверок, все проходят в <code>main</code> (18.12.2026). Плюс живая проверка на Windows по <code>docs/archive/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
+      <div class="big"><span id="total">379</span><small>автоматических проверок, все проходят в <code>main</code> (19.12.2026). Плюс живая проверка на Windows по <code>docs/archive/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
       <table>
         <thead><tr><th>Набор</th><th>Что проверяет</th><th class="n">Проверок</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -303,7 +303,7 @@ const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.5.1","версия, 18 декабря"],["230+","коммитов за 28 дней"],["12 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
+const stats=[["0.5.2","версия, 19 декабря"],["230+","коммитов за 29 дней"],["12 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
@@ -365,8 +365,8 @@ const caps=[
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':72,'18.12':93},day=d=>POS[d.join('.')];
-const NOW='0.5.1';
+const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':68,'18.12':82,'19.12':95},day=d=>POS[d.join('.')];
+const NOW='0.5.2';
 const vers=[
  ["0.1.0",[21,11],"21.11",["окно и терминал, стриминг ответов","MCP-плагины и сжатие контекста"]],
  ["0.2.0",[23,11],"23.11",["профили провайдеров","счётчик токенов","правила проекта из AGENTS.md"]],
@@ -376,10 +376,11 @@ const vers=[
  ["0.3.2",[5,12],"5.12",["CI на GitHub","модульные тесты и покрытие","проверка безопасности"]],
  ["0.4.0",[6,12],"6.12",["белый список окружения","закрытие окна без потерь"]],
  ["0.5.0",[6,12],"6.12",["кот-суммаризатор","правила проекта agent.permissions.json","yolo спрашивает при выходе за папку","папки-проекты, кот, новый вид окна"]],
- [NOW,[18,12],"18.12",["память между чатами и скиллы","поиск, очередь сообщений, палитры","голосовой ввод и озвучка","опасные команды спрашивают всегда"]]
+ ["0.5.1",[18,12],"18.12",["память между чатами и скиллы","поиск, очередь сообщений, палитры","голосовой ввод и озвучка","опасные команды спрашивают всегда"]],
+ [NOW,[19,12],"19.12",["две иконки: основной агент и песочница"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'21 ноя'],[20,'23 ноя'],[37,'11 дней перерыва','gaptxt'],[54,'5 дек'],[72,'6 дек'],[93,'18 дек']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'21 ноя'],[20,'23 ноя'],[37,'11 дней перерыва','gaptxt'],[54,'5 дек'],[68,'6 дек'],[82,'18 дек'],[95,'19 дек']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];

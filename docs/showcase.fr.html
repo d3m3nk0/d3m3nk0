@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (18.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (19.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -168,8 +168,8 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="new">
   <div class="wrap">
-    <h2>Nouveautés de la 0.5.1</h2>
-    <p class="lead">Version du 18 décembre : l'agent se souvient de vous d'une conversation à l'autre, la fenêtre est plus pratique, la voix arrive, et les commandes qui font perdre des données demandent toujours confirmation.</p>
+    <h2>Nouveautés des 0.5.1 et 0.5.2</h2>
+    <p class="lead">L'agent se souvient de vous d'une conversation à l'autre, la fenêtre est plus pratique, la voix arrive, et les commandes qui font perdre des données demandent toujours confirmation. La 0.5.2 ajoute deux icônes : blanche pour la copie principale, noire pour le bac à sable.</p>
     <div class="new">
       <article class="feat">
         <span class="tag">mémoire et skills</span>
@@ -243,8 +243,8 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="story">
   <div class="wrap">
-    <h2>Comment il a grandi : 28 jours</h2>
-    <p class="lead">Premier commit le 21 novembre 2026, plus de 230 commits au 18 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; plus de la moitié a été faite les 5 et 6 décembre, et presque toute la 0.5.1 le 18 décembre.</p>
+    <h2>Comment il a grandi : 29 jours</h2>
+    <p class="lead">Premier commit le 21 novembre 2026, plus de 230 commits au 19 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; plus de la moitié a été faite les 5 et 6 décembre, et presque toute la 0.5.1 le 18 décembre.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">D'après <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> (en russe) et l'historique git.</p>
@@ -256,7 +256,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
     <h2>Vérifié par des tests</h2>
     <p class="lead">Aucune suite n'a besoin d'une clé API ni du réseau : le modèle est remplacé par un faux serveur, les réglages et les sessions vivent dans un dossier temporaire. L'intégration continue (CI) sur GitHub exécute les trois groupes à chaque push et chaque pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">379</span><small>tests automatisés, tous réussis sur <code>main</code> (18.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
+      <div class="big"><span id="total">379</span><small>tests automatisés, tous réussis sur <code>main</code> (19.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
       <table>
         <thead><tr><th>Suite</th><th>Ce qu'elle vérifie</th><th class="n">Tests</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -303,7 +303,7 @@ const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.5.1","version, 18 décembre"],["230+","commits en 28 jours"],["12 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
+const stats=[["0.5.2","version, 19 décembre"],["230+","commits en 29 jours"],["12 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
@@ -365,8 +365,8 @@ const caps=[
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':72,'18.12':93},day=d=>POS[d.join('.')];
-const NOW='0.5.1';
+const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':68,'18.12':82,'19.12':95},day=d=>POS[d.join('.')];
+const NOW='0.5.2';
 const vers=[
  ["0.1.0",[21,11],"21.11",["fenêtre et terminal, réponses en streaming","plugins MCP et compression du contexte"]],
  ["0.2.0",[23,11],"23.11",["profils de fournisseurs","compteur de tokens","règles du projet depuis AGENTS.md"]],
@@ -376,10 +376,11 @@ const vers=[
  ["0.3.2",[5,12],"5.12",["intégration continue (CI) sur GitHub","tests unitaires et couverture","revue de sécurité"]],
  ["0.4.0",[6,12],"6.12",["liste blanche de l'environnement","fermeture de la fenêtre sans perte"]],
  ["0.5.0",[6,12],"6.12",["chat résumeur","règles du projet agent.permissions.json","yolo demande avant de sortir du dossier","dossiers-projets, le chat, nouvel aspect de la fenêtre"]],
- [NOW,[18,12],"18.12",["mémoire entre conversations et skills","recherche, file d'attente, palettes","saisie vocale et lecture des réponses","les commandes dangereuses demandent toujours"]]
+ ["0.5.1",[18,12],"18.12",["mémoire entre conversations et skills","recherche, file d'attente, palettes","saisie vocale et lecture des réponses","les commandes dangereuses demandent toujours"]],
+ [NOW,[19,12],"19.12",["deux icônes : copie principale et bac à sable"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[20,'23 nov.'],[37,'11 jours de pause','gaptxt'],[54,'5 déc.'],[72,'6 déc.'],[93,'18 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[20,'23 nov.'],[37,'11 jours de pause','gaptxt'],[54,'5 déc.'],[68,'6 déc.'],[82,'18 déc.'],[95,'19 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];
