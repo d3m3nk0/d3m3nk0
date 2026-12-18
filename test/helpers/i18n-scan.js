@@ -28,6 +28,7 @@ const FILES = [
   'src/renderer/look.js',
   'src/renderer/markdown.js',
   'src/renderer/voice.js',
+  'src/renderer/work-fold.js',
   'src/core/voice.js',
   'src/core/tts.js',
   'src/core/azure-tts.js',

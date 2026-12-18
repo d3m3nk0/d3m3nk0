@@ -697,5 +697,11 @@
     ['Режим доступа', 'Access mode', 'Mode d’accès'],
     ['Неизвестный режим доступа', 'Unknown access mode', 'Mode d’accès inconnu'],
     ['Агент сейчас отвечает — смените режим после ответа', 'The agent is answering — change the mode after the reply', 'L’agent répond — changez de mode après la réponse'],
+    ['{m} мин {s} с', '{m} min {s} s', '{m} min {s} s'],
+    ['Работал {time}', 'Worked for {time}', 'A travaillé {time}'],
+    ['Ход работы', 'Work log', 'Déroulé'],
+    ['действий: {n}', 'actions: {n}', 'actions : {n}'],
+    ['изменено файлов: {n}', 'files changed: {n}', 'fichiers modifiés : {n}'],
+    ['ошибок: {n}', 'errors: {n}', 'erreurs : {n}'],
   ];
 });

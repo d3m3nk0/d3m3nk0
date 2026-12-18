@@ -412,6 +412,7 @@ function addToolCard(id, name, input) {
   const card = el('div', 'tool running');
   card.dataset.id = id;
   card.dataset.tool = name;
+  if ((name === 'edit_file' || name === 'write_file') && input?.path) card.dataset.file = String(input.path);
 
   // Шапка — одна строка: значок, имя, главный аргумент, время, статус.
   // Клик раскрывает аргументы и вывод; ошибка раскрывается сама.
@@ -754,8 +755,10 @@ function renderHistory(messages) {
   for (const m of messages) {
     for (const b of m.blocks || []) {
       if (b.type === 'text' && b.text.trim()) {
-        if (m.role === 'user') addUser(b.text);
-        else addAssistant(b.text, m.usage);
+        if (m.role === 'user') {
+          foldWork(transcript); // прошлый ход закончен
+          addUser(b.text);
+        } else addAssistant(b.text, m.usage);
       } else if (b.type === 'tool_use') {
         addToolCard(b.id, b.name, b.input);
         const res = resultsById.get(b.id);
@@ -763,6 +766,7 @@ function renderHistory(messages) {
       }
     }
   }
+  if (!busy) foldWork(transcript);
   scrollDown();
   window.d3.memory().then(setCompanionLabel).catch(() => {});
 }
@@ -832,6 +836,9 @@ function setModeMenu(open) {
     };
     return item;
   }));
+  // Узкое окно: меню не уходит за правый край.
+  modeMenu.style.left = '0';
+  modeMenu.style.left = `${Math.min(0, window.innerWidth - 12 - modeMenu.getBoundingClientRect().right)}px`;
   (modeMenu.querySelector('[aria-checked="true"]') || modeMenu.firstChild).focus();
 }
 
@@ -1235,6 +1242,7 @@ window.d3.onEvent((ev) => {
       clearPendingTools();
       setPhase(null);
       setBusy(false);
+      finishTurn();
       refreshSessions();
       refreshContext();
       speakLastAnswer();
@@ -1331,6 +1339,16 @@ document.addEventListener('drop', (e) => {
   input.focus();
 });
 
+let turnStarted = 0;
+
+/** Ход окончен: сложить шаги под одну строку, не дёргая ленту под глазами. */
+function finishTurn() {
+  const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
+  foldWork(transcript, turnStarted ? Date.now() - turnStarted : 0);
+  turnStarted = 0;
+  if (atBottom) scrollDown();
+}
+
 async function send() {
   // Enter во время записи: сначала дослушать и распознать, потом отправить.
   if (voiceState === 'recording') {
@@ -1350,6 +1368,7 @@ async function send() {
   window.Voice.stopSpeaking();
   lastAnswer = null;
   addUser(text);
+  turnStarted = Date.now();
   setBusy(true);
   setPhase(tr('ждём ответ сервера…'));
   try {

@@ -53,6 +53,26 @@ async function main() {
       await evaluate(`window.d3.setMode('ask').then(refreshConfig)`);
     });
 
+    await check('работа агента складывается после ответа, раскрывается кликом; в истории — тоже', async () => {
+      fs.writeFileSync(path.join(work, 'a.txt'), 'раз');
+      await evaluate(say('вызови {"name":"edit_file","input":{"path":"a.txt","old_string":"раз","new_string":"два"}}'));
+      await until(`document.querySelector('.perm')`);
+      await evaluate(`[...document.querySelectorAll('.perm button')].pop().click()`);
+      const look = `(() => {
+        const d = document.querySelector('#transcript > details.work');
+        return d && { label: d.firstChild.textContent, open: d.open, tools: d.querySelectorAll('.tool').length, loose: document.querySelectorAll('#transcript > .tool').length, answer: document.querySelector('#transcript > .msg.assistant')?.textContent };
+      })()`;
+      const live = await until(look);
+      assert.match(live.label, /^Работал \d+ с · действий: 1 · изменено файлов: 1$/);
+      assert.deepStrictEqual([live.open, live.tools, live.loose], [false, 1, 0]);
+      assert.ok(live.answer, 'итоговый ответ спрятан');
+      await evaluate(`document.querySelector('details.work > summary').click()`);
+      assert.ok(await evaluate(`document.querySelector('details.work .diff').getBoundingClientRect().height > 0`), 'diff не виден после раскрытия');
+      await snap('fold');
+      await evaluate(`window.d3.history().then(renderHistory)`);
+      assert.strictEqual((await evaluate(look)).label, 'Ход работы · действий: 1 · изменено файлов: 1');
+    });
+
     // --- следующие проверки ---
   });
 }
