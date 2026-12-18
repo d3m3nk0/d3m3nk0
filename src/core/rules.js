@@ -15,8 +15,8 @@
  *   1. жёсткий слой: запреты режима создателя, ошибка в файле правил, запись
  *      агентом в сам файл правил — правилами не отключается;
  *   2. deny из файла — побеждает всегда, никакой allow его не снимает;
- *   3. вопрос: выход за рабочую папку в yolo, опасный список, ask из файла,
- *      неразборчивая команда при запретах на пути;
+ *   3. вопрос: выход за рабочую папку в yolo, опасный список, команда с путём
+ *      вне рабочей папки, ask из файла, неразборчивая команда при запретах на пути;
  *   4. allow из файла — только если файл принят пользователем;
  *   5. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
  *      write_file поверх чужого непустого файла спрашивает.
@@ -34,6 +34,7 @@ const crypto = require('node:crypto');
 const { tr } = require('../i18n/i18n');
 const { coveredByProgramRule, isAlwaysAllowed, isInterpreter, programOf } = require('./permissions');
 const { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, WRITE_HINTS } = require('./dangerous');
+const { outsidePaths } = require('./outside-paths');
 const { creatorBlock } = require('./creator');
 
 const RULES_FILE = 'agent.permissions.json';
@@ -497,6 +498,7 @@ function analyzeCommand(command, cwd, depth = 0) {
 const VERB_OF = (tool) => (WRITE_TOOLS.has(tool) ? 'write' : 'read');
 
 const CARD_LIMIT = 2000;
+const OUTSIDE_LIMIT = 10; // путей в карточке
 
 /** Текст из команды для карточки: без управляющих и разворачивающих строку символов, не длиннее предела. */
 function cardText(s) {
@@ -521,6 +523,13 @@ function dangerReason(tool, input, workdir) {
   }
   if (starts.length) parts.push(tr('Запуск отдельного процесса: подтверждение нужно всегда, даже в yolo. Запускает:') + '\n' + list(starts.map(cardText)));
   return parts.length ? parts.join('\n') : tr('Опасное действие: подтверждение нужно всегда');
+}
+
+/** Причина для команды с путями наружу: какие именно пути. */
+function outsideReason(paths) {
+  const shown = paths.slice(0, OUTSIDE_LIMIT).map((p) => '  • ' + cardText(p));
+  if (paths.length > OUTSIDE_LIMIT) shown.push(tr('… и ещё путей: {n}', { n: paths.length - OUTSIDE_LIMIT }));
+  return tr('Команда обращается за пределы рабочей папки: подтверждение нужно всегда, даже в yolo. Пути:') + '\n' + shown.join('\n');
 }
 
 function ruleReason(hit) {
@@ -609,10 +618,19 @@ function checkAction(action, ctx) {
   if (denied) return deny(ruleReason(denied), 'rules');
 
   // 3. Вопросы, которые не снимают ни режим, ни allow.
-  if (outside && mode === 'yolo') {
-    return ask(tr('Путь вне рабочей папки: {path}. В yolo выход наружу — только с подтверждения', { path: outside }), 'outside', { outside: true });
+  // Причины складываются: карточка должна назвать и удаление, и путь наружу.
+  const away = tool === 'run_command' && ctx.outside
+    ? outsidePaths(input.command, { workdir, cwd: commandCwd(input, workdir), outside: ctx.outside })
+    : [];
+  const dangerous = isDangerous(tool, input, workdir);
+  const reasons = [];
+  if (outside && mode === 'yolo') reasons.push(tr('Путь вне рабочей папки: {path}. В yolo выход наружу — только с подтверждения', { path: outside }));
+  if (dangerous) reasons.push(dangerReason(tool, input, workdir));
+  if (away.length) reasons.push(outsideReason(away));
+  if (reasons.length) {
+    const leaves = outside && mode === 'yolo';
+    return ask(reasons.join('\n'), leaves || !dangerous ? 'outside' : 'danger', leaves ? { outside: true } : {});
   }
-  if (isDangerous(tool, input, workdir)) return ask(dangerReason(tool, input, workdir), 'danger');
   const asked = hits.find((h) => h.policy === 'ask');
   if (asked) return ask(ruleReason(asked), 'rules');
   if (opaque) return ask(tr('Команду не удалось разобрать (переменные, экранирование), а в проекте есть запреты на пути — нужно подтверждение'), 'opaque');

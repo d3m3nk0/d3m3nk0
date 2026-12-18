@@ -550,6 +550,32 @@ async function main() {
       assert.match(d.reason, /Потеря незакоммиченных правок[\s\S]*• git reset --hard$/);
     });
 
+    await check('путь вне папки в команде: вопрос в yolo, при «Разрешать всегда» и allow-правиле; карточка называет пути', () => {
+      const wd = work({ commands: [{ match: 'git *', run: 'allow' }] });
+      const far = path.join(path.dirname(wd), 'far.txt');
+      const always = [{ tool: 'run_command', program: 'more' }];
+      for (const [command, opts] of [
+        ['more ../far.txt', { mode: 'yolo' }], ['more ../far.txt', { mode: 'allow-edits', alwaysAllow: always }], ['git diff --no-index a ../far.txt', { mode: 'ask' }],
+      ]) {
+        const d = decide(wd, 'run_command', { command }, opts);
+        assert.deepStrictEqual([d.verdict, d.source, d.offerAlways, d.outside], ['ask', 'outside', false, undefined], command);
+        assert.ok(d.reason.includes('за пределы рабочей папки') && d.reason.endsWith('• ' + far), d.reason);
+      }
+      assert.strictEqual(verdict(wd, 'run_command', { command: 'more far.txt' }, { mode: 'allow-edits', alwaysAllow: always }), 'allow');
+      assert.strictEqual(verdict(wd, 'run_command', { command: 'git diff a b' }), 'allow');
+    });
+
+    await check('путь вне папки: причины складываются, длинный список обрезан, deny сильнее', () => {
+      const wd = work({ commands: [{ match: 'more *', run: 'deny' }] });
+      const both = decide(wd, 'run_command', { command: 'del x.txt && type ../far.txt', cwd: TMP }, { mode: 'yolo' });
+      assert.strictEqual(both.outside, true, 'cwd снаружи: после «да» инструмент должен пустить');
+      assert.match(both.reason, /Путь вне рабочей папки[\s\S]*Удаление файлов[\s\S]*за пределы рабочей папки/);
+      const many = decide(wd, 'run_command', { command: 'type ' + Array.from({ length: 13 }, (_, i) => `../f${i}`).join(' ') }, { mode: 'yolo' });
+      assert.strictEqual(many.reason.match(/•/g).length, 10);
+      assert.match(many.reason, /ещё путей: 3$/);
+      assert.strictEqual(verdict(wd, 'run_command', { command: 'more ../far.txt' }, { mode: 'yolo' }), 'deny');
+    });
+
     await check('закодированная команда и отдельный процесс: вопрос в yolo, карточка показывает содержимое', () => {
       const wd = work();
       const enc = (s) => Buffer.from(s, 'utf16le').toString('base64');
