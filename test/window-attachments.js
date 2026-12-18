@@ -172,7 +172,7 @@ async function main() {
   delete env.D3M3NK0_SMOKE;
   delete env.D3M3NK0_SHOT_PROMPT;
 
-  const child = spawn(electron, ['.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream'], {
+  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream'], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -182,6 +182,7 @@ async function main() {
   child.stderr.on('data', (d) => (appLog += d.toString()));
 
   let cdp = null;
+  let mainCdp = null; // отладчик главного процесса: настройки окна и подмена браузера
   const watchdog = setTimeout(() => {
     console.log(`FAIL проверка окна не уложилась в ${CHECK_TIMEOUT_MS / 1000} с`);
     killApp(child);
@@ -804,6 +805,81 @@ async function main() {
       assert.deepStrictEqual([ru.send, ru.newSession, ru.settingsTab, ru.lang], ['Отправить', '+ Новая сессия', 'Работа и доступ', 'ru']);
     });
 
+    // Защита окна: чужая страница на месте нашей получила бы window.d3.
+    await check('окно: песочница включена, страница не уходит, новых окон нет, ссылки — в браузер', async () => {
+      const inspector = appLog.match(/Debugger listening on (ws:\/\/\S+)/)?.[1];
+      assert.ok(inspector, 'нет отладчика главного процесса');
+      mainCdp = await connect(inspector);
+      const inMain = async (body) => {
+        const res = await mainCdp.send('Runtime.evaluate', {
+          expression: `(() => { const { BrowserWindow, shell } = process.mainModule.require('electron'); ${body} })()`,
+          returnByValue: true,
+        });
+        if (res.exceptionDetails) throw new Error(`главный процесс: ${res.exceptionDetails.exception?.description}`);
+        return res.result.value;
+      };
+      // Браузер подменён: тест не открывает вкладок на компьютере разработчика.
+      await inMain('globalThis.opened = []; shell.openExternal = async (u) => { opened.push(u); };');
+      const prefs = await inMain('const p = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(); return { sandbox: p.sandbox, contextIsolation: p.contextIsolation, nodeIntegration: p.nodeIntegration };');
+      assert.deepStrictEqual(prefs, { sandbox: true, contextIsolation: true, nodeIntegration: false });
+
+      // Куда страницу пытаются увести: локальный сервер считает запросы.
+      const hits = [];
+      const away = require('node:http').createServer((req, res) => {
+        hits.push(req.url);
+        res.end('<title>чужая</title>');
+      });
+      await new Promise((r) => away.listen(0, '127.0.0.1', r));
+      const url = `http://127.0.0.1:${away.address().port}`;
+      const other = require('node:url').pathToFileURL(path.join(TMP, 'other.html')).href;
+      fs.writeFileSync(path.join(TMP, 'other.html'), '<title>чужая</title>');
+      try {
+        await evaluate('window.samePage = true');
+        const own = await evaluate('location.href');
+        for (const code of [
+          `location.href = '${url}/assign'`,
+          `location.href = ${JSON.stringify(other)}`,
+          `(() => { const a = document.createElement('a'); a.href = '${url}/link'; a.onclick = (e) => e.stopPropagation(); document.body.append(a); a.click(); a.remove(); })()`,
+          `(() => { const f = document.createElement('form'); f.action = '${url}/form'; document.body.append(f); f.submit(); f.remove(); })()`,
+        ]) {
+          await evaluate(`${code}; undefined`);
+          await sleep(300);
+          assert.strictEqual(await evaluate('location.href'), own, code);
+          assert.strictEqual(await evaluate('window.samePage'), true, `страница перезагрузилась: ${code}`);
+        }
+        assert.strictEqual(await evaluate(`window.open('${url}/open') === null`), true, 'window.open вернул окно');
+        assert.strictEqual(await evaluate(`window.open('about:blank') === null`), true, 'window.open вернул пустое окно');
+
+        // Настоящие клики: ссылка из ответа модели и обычная ссылка интерфейса.
+        await evaluate(`(() => {
+          const box = document.createElement('div');
+          box.id = 'guard-links';
+          box.style.cssText = 'position:fixed;left:20px;top:20px;z-index:99999;background:#fff;padding:10px';
+          window.Markdown.renderMarkdownInto(box, '[модель](${url}/model)', mdHooks);
+          const a = document.createElement('a');
+          a.href = '${url}/ui';
+          a.textContent = 'интерфейс';
+          box.append(a);
+          document.body.append(box);
+        })()`);
+        for (const [i, button] of [[0, 'left'], [1, 'left'], [0, 'middle'], [1, 'middle']]) {
+          const at = await evaluate(`(() => { const r = document.querySelectorAll('#guard-links a')[${i}].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+          for (const type of ['mousePressed', 'mouseReleased']) {
+            await cdp.send('Input.dispatchMouseEvent', { type, ...at, button, clickCount: 1 });
+          }
+          await sleep(200);
+        }
+        await evaluate(`document.getElementById('guard-links').remove()`);
+        assert.deepStrictEqual(await inMain('return opened;'), ['/model', '/ui', '/model', '/ui'].map((p) => url + p));
+        assert.strictEqual(await inMain('return BrowserWindow.getAllWindows().length;'), 1, 'открылось новое окно');
+        assert.strictEqual(await evaluate('location.href'), own);
+        assert.deepStrictEqual(hits, [], 'запрос к чужому адресу ушёл');
+      } finally {
+        away.closeAllConnections();
+        away.close();
+      }
+    });
+
     await check('в консоли окна нет ошибок (CSP, обработчики)', async () => {
       const errors = cdp.events
         .filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'))
@@ -829,6 +905,7 @@ async function main() {
   } finally {
     clearTimeout(watchdog);
     cdp?.close();
+    mainCdp?.close();
     killApp(child);
     await sleep(500);
     // Временные файлы убираем: рабочая папка теста никому больше не нужна.
