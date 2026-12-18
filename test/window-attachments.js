@@ -434,6 +434,29 @@ async function main() {
       assert.ok(!res.config.includes('test-voice-key'), 'ключ распознавания ушёл в окно');
     });
 
+    await check('нейронный голос: не скачан — в настройках кнопка загрузки, ответ дочитывает голос Windows', async () => {
+      const res = await evaluate(`(async () => {
+        await saveVoice(window.d3.saveVoice({ voiceName: 'neural:irina' }));
+        const get = document.getElementById('voice-get');
+        const shown = { picked: document.getElementById('voice-name').value, hidden: get.hidden, label: get.textContent };
+        const said = [];
+        const real = speechSynthesis.speak; // вслух на компьютере разработчика не читаем
+        speechSynthesis.speak = (u) => { said.push(u.text); setTimeout(() => u.onend?.(), 10); };
+        const hasWindowsVoice = !!window.Voice.pickVoice(speechSynthesis.getVoices(), 'ru', '');
+        const error = await new Promise((done) => {
+          let failed = null;
+          speakText('Раз. Два.', () => done(failed), (e) => (failed = e.message));
+        });
+        speechSynthesis.speak = real;
+        await saveVoice(window.d3.saveVoice({ voiceName: '' }));
+        return { shown, said, error, hasWindowsVoice, hiddenAfter: get.hidden };
+      })()`);
+      assert.deepStrictEqual(res.shown, { picked: 'neural:irina', hidden: false, label: 'Скачать голос (64 МБ)' });
+      assert.match(res.error, /не скачан/);
+      assert.deepStrictEqual(res.said, res.hasWindowsVoice ? ['Раз. Два.'] : []);
+      assert.strictEqual(res.hiddenAfter, true);
+    });
+
     // Кроп view_image — настоящий nativeImage в главном процессе: картинка 40×30,
     // левая половина красная, правая синяя; модель просит правую половину.
     await check('view_image region: nativeImage вырезает фрагмент, увеличивает, за краем — ошибка', async () => {

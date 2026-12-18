@@ -7,7 +7,7 @@ const { tr } = require('../i18n/i18n');
  *
  * Настройки — config.voice. Ключ в окно не уходит (publicVoice), запись на диск
  * не пишется: байты приходят из окна и сразу отправляются на распознавание.
- * Озвучка ответов живёт в окне (src/renderer/voice.js) и сеть не использует.
+ * Озвучка ответов сеть не использует: src/renderer/voice.js и tts.js.
  */
 
 const fs = require('node:fs');
@@ -20,7 +20,7 @@ const DEFAULTS = {
   model: 'whisper-large-v3-turbo',
   autoSend: false, // распознанное сразу отправляется агенту
   speak: false, // готовый ответ озвучивается сам
-  voiceName: '', // голос Windows; '' — первый подходящий к языку окна
+  voiceName: '', // голос Windows или 'neural:<id>' (tts.js); '' — первый голос Windows для языка окна
   rate: 1,
 };
 const MAX_BYTES = 24 * 1048576; // у Groq предел 25 МБ на файл

@@ -25,6 +25,7 @@ const { Agent } = require('../core/agent');
 const { NVIDIA_FAST_MODELS } = require('../core/resilience');
 const attachments = require('../core/attachments');
 const voice = require('../core/voice');
+const tts = require('../core/tts');
 const { cropPlan, killRunning } = require('../core/tools');
 
 // Режим скриншота: GPU-композитинг в удалённой сессии не отдаёт кадр
@@ -321,7 +322,7 @@ ipcMain.handle('config:get', () => {
     ...config,
     apiKey: config.apiKey ? '••••••••' : '',
     hasKey: !!config.apiKey,
-    voice: voice.publicVoice(config), // без ключа распознавания
+    voice: voiceView(),
     profiles: profiles.maskProfiles(config.profiles), // ключи профилей в окно не уходят
     live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive },
     creatorSuggest: creator.suggestRepo(),
@@ -405,6 +406,7 @@ app.on('will-quit', () => {
   creator.stopCopy();
   // Команды агента (cmd.exe и потомки) иначе переживают закрытие окна.
   killRunning();
+  speaker.stop();
 });
 
 /* ------------------------- профили провайдеров (Пункт 11) ------------------------ */
@@ -773,10 +775,15 @@ ipcMain.handle('theme:set', (_e, theme) => {
 
 /* ---------------------------------- голос --------------------------------- */
 
+const speaker = new tts.Speaker();
+const installing = new Set(); // голоса, которые сейчас скачиваются
+// Для окна: без ключа распознавания, со списком нейронных голосов.
+const voiceView = () => ({ ...voice.publicVoice(config), neural: tts.listVoices() });
+
 // Настройки голоса не касаются агента: сохраняются сразу, без его пересборки.
 function saveVoice(patch) {
   config = saveConfig({ voice: voice.mergeVoice(config, patch) });
-  return { ok: true, voice: voice.publicVoice(config) };
+  return { ok: true, voice: voiceView() };
 }
 
 ipcMain.handle('voice:save', (_e, patch) => {
@@ -801,6 +808,36 @@ ipcMain.handle('voice:hermesKey', () => {
 ipcMain.handle('voice:transcribe', async (_e, { data, mime }) => {
   try {
     return { ok: true, text: await voice.transcribe({ config, data, mime, language: I18N.getLang() }) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Нейронный голос: скачать по кнопке, озвучить кусок ответа.
+ipcMain.handle('voice:install', async (e, id) => {
+  if (installing.has(id)) return { ok: false, error: tr('Голос уже скачивается') };
+  installing.add(id);
+  let shown = -1;
+  try {
+    await tts.installVoice(id, {
+      onProgress: (part) => {
+        const percent = Math.floor(part * 100);
+        if (percent === shown || e.sender.isDestroyed()) return;
+        shown = percent;
+        e.sender.send('voice:progress', { id, percent });
+      },
+    });
+    return { ok: true, voice: voiceView() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally {
+    installing.delete(id);
+  }
+});
+
+ipcMain.handle('voice:say', async (_e, { id, text }) => {
+  try {
+    return { ok: true, ...(await speaker.say(id, text, voice.voiceConfig(config).rate)) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
