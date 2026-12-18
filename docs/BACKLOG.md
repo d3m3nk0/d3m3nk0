@@ -14,8 +14,7 @@
 
 ## Сначала: безопасность (очередь; описание рисков — SECURITY_NOTES)
 
-1. Окно Electron: `setWindowOpenHandler`, `will-navigate`, `sandbox: true`
-   (SECURITY_NOTES 3.6).
+Очередь пуста. Остальные известные риски — в разделе 3 SECURITY_NOTES.
 
 ## Баги
 

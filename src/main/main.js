@@ -28,6 +28,9 @@ const voice = require('../core/voice');
 const tts = require('../core/tts');
 const azure = require('../core/azure-tts');
 const { cropPlan, killRunning } = require('../core/tools');
+const { guardWindow } = require('./window-guard');
+
+const PAGE = path.join(__dirname, '..', 'renderer', 'index.html');
 
 // Режим скриншота: GPU-композитинг в удалённой сессии не отдаёт кадр
 // (capturePage падает с UnknownVizError), поэтому рисуем программно.
@@ -178,7 +181,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true, // preload.js берёт из electron только то, что доступно в песочнице
     },
   });
   // Electron по умолчанию разрешает странице всё. Окну нужны только микрофон
@@ -188,7 +191,8 @@ function createWindow() {
     const micOnly = permission === 'media' && types.length > 0 && types.every((t) => t === 'audio');
     callback(micOnly || permission === 'clipboard-sanitized-write');
   });
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  guardWindow(win.webContents, PAGE);
+  win.loadFile(PAGE);
   // <title> страницы иначе заменил бы заголовок окна с версией.
   win.on('page-title-updated', (e) => e.preventDefault());
   win.on('closed', () => {

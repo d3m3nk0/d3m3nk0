@@ -1582,6 +1582,40 @@ process.on('exit', () => {
   process.exitCode = 1;
 });
 
+async function testWindowGuard() {
+  const { EventEmitter } = require('node:events');
+  const { pathToFileURL } = require('node:url');
+  const { guardWindow, isOwnPage } = require('../src/main/window-guard');
+  const page = path.join(tmpDir('guard'), 'моя папка #1', 'index.html');
+  const own = pathToFileURL(page).href;
+
+  await check('окно: своя страница — только тот же файл', () => {
+    for (const url of [own, `${own}#раздел`, `${own}?a=1`]) assert.strictEqual(isOwnPage(url, page), true, url);
+    const other = pathToFileURL(path.join(path.dirname(page), 'other.html')).href;
+    for (const url of ['https://example.com/index.html', other, 'data:text/html,x', 'about:blank', 'javascript:1', 'file://%zz', '', undefined]) {
+      assert.strictEqual(isOwnPage(url, page), false, String(url));
+    }
+  });
+
+  await check('окно: уход, фрейм и перенаправление отменяются, новое окно запрещено', () => {
+    const contents = new EventEmitter();
+    let open = null;
+    contents.setWindowOpenHandler = (fn) => (open = fn);
+    guardWindow(contents, page);
+    assert.deepStrictEqual(open({ url: 'https://example.com/' }), { action: 'deny' });
+    assert.deepStrictEqual(open({ url: own }), { action: 'deny' });
+    for (const event of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
+      const prevented = (url) => {
+        let stopped = false;
+        contents.emit(event, { url, preventDefault: () => (stopped = true) });
+        return stopped;
+      };
+      assert.strictEqual(prevented('https://example.com/'), true, event);
+      assert.strictEqual(prevented(own), false, `${event}: перезагрузка`);
+    }
+  });
+}
+
 async function main() {
   await testPermissions();
   await testConfig();
@@ -1596,6 +1630,7 @@ async function main() {
   await testI18n();
   await testLook();
   await testVoice();
+  await testWindowGuard();
 
   const failed = results.filter((r) => r.startsWith('FAIL')).length;
   finished = true;

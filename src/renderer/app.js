@@ -2225,11 +2225,14 @@ $('new-folder').replaceChildren(window.StartScreen.icon('folder-plus'));
 
 // Любая http(s)-ссылка в окне открывается в браузере, а не внутри агента.
 // Ссылки из ответов модели уже обработаны в markdown.js (defaultPrevented).
-document.addEventListener('click', (e) => {
+// auxclick — средняя кнопка: без обработчика она просит новое окно, а оно запрещено.
+function openLinkOutside(e) {
   const a = e.target.closest?.('a[href]');
-  if (!a || e.defaultPrevented) return;
+  if (!a || e.defaultPrevented || e.button > 1) return;
   const href = a.getAttribute('href');
   if (!/^https?:\/\//i.test(href)) return;
   e.preventDefault();
   window.d3.openExternal(href);
-});
+}
+document.addEventListener('click', openLinkOutside);
+document.addEventListener('auxclick', openLinkOutside);
