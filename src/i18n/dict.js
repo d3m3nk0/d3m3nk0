@@ -31,6 +31,8 @@
     ['Модель и ключ', 'Model and key', 'Modèle et clé'],
     ['Профили провайдеров', 'Provider profiles', 'Profils de fournisseurs'],
     ['Работа и доступ', 'Work and access', 'Travail et accès'],
+    ['Копировать сообщение', 'Copy message', 'Copier le message'],
+    ['Вставить в поле ввода', 'Put into the input field', 'Remettre dans le champ de saisie'],
     ['Палитра', 'Palette', 'Palette'],
     ['Цвета окна. У каждой есть дневной и ночной вариант.', 'Window colours. Each one has a day and a night version.', 'Couleurs de la fenêtre. Chacune a une version jour et une version nuit.'],
     ['Классика', 'Classic', 'Classique'],

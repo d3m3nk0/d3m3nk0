@@ -78,7 +78,10 @@ const scrollDown = () => {
 
 function addUser(text) {
   leaveStart();
-  transcript.append(el('div', 'msg user', text));
+  const node = el('div', 'msg user', text);
+  rawText.set(node, text);
+  transcript.append(node);
+  messageTools(node, 'user');
   scrollDown();
 }
 
@@ -122,6 +125,8 @@ function addAssistant(text, usage) {
   rawText.set(node, text);
   renderAssistant(node, true);
   transcript.append(node);
+  // Готовый текст (история) — сразу с кнопками, даже если расход не записан.
+  if (text) messageTools(node, 'assistant');
   // Строка расхода — отдельным узлом после ответа: сама карточка перерисовывается
   // при стриме, и всё, что внутри неё, стёрлось бы.
   if (usage !== undefined) addUsage(node, usage);
@@ -137,12 +142,74 @@ function usageText(u) {
   return tr('токены: {parts}', { parts: parts.join(' · ') });
 }
 
+/* ------------------------ кнопки под сообщением ------------------------- */
+
+const toolRows = new WeakMap(); // пузырь -> строка кнопок под ним
+
+function toolButton(icon, label, onclick) {
+  const b = el('button', 'msg-tool');
+  b.type = 'button';
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.append(window.StartScreen.icon(icon));
+  b.onclick = () => onclick(b);
+  return b;
+}
+
+/** Скопировать исходный текст сообщения; у ответа — Markdown, как прислала модель. */
+async function copyMessage(node, button) {
+  let ok = true;
+  try {
+    await navigator.clipboard.writeText(rawText.get(node) || '');
+  } catch {
+    ok = false;
+  }
+  const label = button.title;
+  const note = tr(ok ? 'Скопировано' : 'Не вышло');
+  button.classList.add(ok ? 'done' : 'failed');
+  button.replaceChildren(window.StartScreen.icon(ok ? 'check' : 'warn'));
+  button.title = note;
+  button.setAttribute('aria-label', note);
+  button.disabled = true;
+  setTimeout(() => {
+    button.classList.remove('done', 'failed');
+    button.replaceChildren(window.StartScreen.icon('copy'));
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.disabled = false;
+  }, 1500);
+}
+
+/** Прошлое сообщение — в поле ввода, к уже набранному: черновик не теряется. */
+function reuseMessage(text) {
+  if (busy) return;
+  const draft = input.value.trimEnd();
+  input.value = draft ? `${draft}\n\n${text}` : text;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+/**
+ * Строка кнопок под сообщением: отдельный узел, потому что карточка ответа
+ * при стриме перерисовывается целиком. Повторный вызов вернёт ту же строку.
+ */
+function messageTools(node, role) {
+  let row = toolRows.get(node);
+  if (row) return row;
+  row = el('div', `msg-tools ${role}`);
+  row.append(toolButton('copy', tr('Копировать сообщение'), (b) => copyMessage(node, b)));
+  if (role === 'user') row.append(toolButton('pencil', tr('Вставить в поле ввода'), () => reuseMessage(rawText.get(node) || '')));
+  toolRows.set(node, row);
+  node.after(row);
+  return row;
+}
+
 function addUsage(afterNode, usage) {
-  const meta = el('div', 'msg-meta', usageText(usage));
+  const meta = el('span', 'msg-meta', usageText(usage));
   meta.title =
     tr('Вход — история, правила и схемы инструментов; выход — ответ модели; кэш — часть входа, прочитанная из кэша провайдера (дешевле обычного входа).');
   const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
-  afterNode.after(meta);
+  messageTools(afterNode, 'assistant').append(meta);
   // Строка токенов — последняя в ответе: докрутить, чтобы её не закрывал кот над полем ввода.
   if (atBottom) scrollDown();
   return meta;
@@ -156,6 +223,8 @@ function ensureAssistant() {
 }
 
 function endAssistant() {
+  // Прерванный ответ («Стоп», обрыв) остаётся без строки расхода, но копировать его можно.
+  if (currentAssistant && rawText.get(currentAssistant)) messageTools(currentAssistant, 'assistant');
   currentAssistant = null;
 }
 
@@ -1188,6 +1257,16 @@ sendBtn.onclick = send;
 stopBtn.onclick = () => window.d3.abort();
 
 input.addEventListener('keydown', (e) => {
+  // ↑ в пустом поле — последнее своё сообщение, как в терминале.
+  if (e.key === 'ArrowUp' && !input.value && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+    const mine = transcript.querySelectorAll('.msg.user');
+    const text = mine.length ? rawText.get(mine[mine.length - 1]) : '';
+    if (text) {
+      e.preventDefault();
+      reuseMessage(text);
+    }
+    return;
+  }
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     send();

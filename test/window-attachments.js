@@ -348,13 +348,43 @@ async function main() {
             const a = [...document.querySelectorAll('#transcript .msg.assistant')].pop();
             return a && a.nextElementSibling ? a.nextElementSibling.className : '';
           })()`),
-          'msg-meta',
-          'строки расхода нет под ответом'
+          'msg-tools assistant',
+          'строки кнопок и расхода нет под ответом'
         );
         assert.match(res.meta, /токены: ↑ 1\s200 · ↓ 34 · кэш 900/, `строка расхода: «${res.meta}»`);
       } finally {
         await fake.close();
       }
+    });
+
+    await check('копирование: кнопки у каждого сообщения, вставка не теряет черновик, ↑ — последнее своё', async () => {
+      // Буфер обмена подменён: тест не должен затирать настоящий.
+      const res = await evaluate(`(async () => {
+        const copied = [];
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { copied.push(t); } } });
+        const box = document.getElementById('transcript');
+        const last = (sel) => [...box.querySelectorAll(sel)].pop();
+        last('.msg-tools.assistant .msg-tool').click();
+        last('.msg-tools.user .msg-tool[aria-label="Копировать сообщение"]').click();
+        await new Promise((r) => setTimeout(r, 50));
+        const input = document.getElementById('input');
+        input.value = 'черновик';
+        last('.msg-tools.user .msg-tool[aria-label="Вставить в поле ввода"]').click();
+        const reused = input.value;
+        input.value = '';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+        const up = input.value;
+        input.value = '';
+        renderHistory([{ role: 'user', blocks: [{ type: 'text', text: 'a' }] }, { role: 'assistant', blocks: [{ type: 'text', text: 'b' }] }]);
+        const history = box.querySelectorAll('.msg-tools').length;
+        renderHistory(await window.d3.history());
+        return { copied, reused, up, history };
+      })()`);
+      const { STREAM_CHUNKS } = require('./helpers/fake-llm');
+      assert.deepStrictEqual(res.copied, [STREAM_CHUNKS.join(''), 'ответь']);
+      assert.strictEqual(res.reused, 'черновик\n\nответь');
+      assert.strictEqual(res.up, 'ответь');
+      assert.strictEqual(res.history, 2, 'в истории без usage нет кнопок');
     });
 
     // Кроп view_image — настоящий nativeImage в главном процессе: картинка 40×30,
