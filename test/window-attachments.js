@@ -724,7 +724,7 @@ async function main() {
           send: document.getElementById('send').textContent,
           placeholder: document.getElementById('input').placeholder,
           newSession: document.getElementById('new-session').textContent,
-          settingsTab: document.querySelector('[data-tab="work"]').textContent,
+          settingsTab: document.querySelector('[data-tab="work"] .nav-title').textContent,
           lang: document.documentElement.lang,
           bubbles: [...document.querySelectorAll('#transcript .msg.info')].map((n) => n.textContent),
         })`);

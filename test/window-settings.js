@@ -127,6 +127,17 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     await close();
   });
 
+  await check('главная: группы карточек, раздел в одну ступень, назад — к своей карточке', async () => {
+    await evaluate('openSettings()');
+    const at = () => evaluate(`({ home: !document.getElementById('settings-home').hidden, pane: document.querySelector('[data-pane]:not([hidden])')?.dataset.pane || null, back: !document.getElementById('settings-back').hidden, crumb: document.querySelector('.sv2-head h2').textContent, focus: document.activeElement.dataset.tab || null })`);
+    assert.deepStrictEqual(await at(), { home: true, pane: null, back: false, crumb: 'Настройки', focus: 'profile' });
+    await evaluate(`document.querySelector('[data-tab="appearance"]').click()`);
+    assert.deepStrictEqual(await at(), { home: false, pane: 'appearance', back: true, crumb: 'Настройки › Внешний вид', focus: null });
+    await evaluate(`document.getElementById('settings-back').click()`);
+    assert.deepStrictEqual(await at(), { home: true, pane: null, back: false, crumb: 'Настройки', focus: 'appearance' });
+    await close();
+  });
+
   await check('поиск: строки из всех разделов, свёрнутое раскрывается, Esc возвращает раздел', async () => {
     await open('work');
     await evaluate(`document.querySelector('details.more').open = false`);
@@ -143,7 +154,7 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     await close();
   });
 
-  await check('окно 900×600, три языка: ничего не вылезает вбок, раздел в меню виден', async () => {
+  await check('окно 900×600, три языка: ничего не вылезает вбок', async () => {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 600, deviceScaleFactor: 1, mobile: false });
     for (const lang of ['ru', 'en', 'fr']) {
       await evaluate(`window.d3.setConfig({ language: '${lang}' }).then(refreshConfig)`);
@@ -151,15 +162,12 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
       const bad = await evaluate(`(() => {
         const pane = document.querySelector('.sv2-pane');
         const out = [];
-        const nav = document.querySelector('.sv2-nav').getBoundingClientRect();
         for (const b of settingsNav) {
           selectTab(b.dataset.tab);
           for (const d of pane.querySelectorAll('section:not([hidden]) details')) d.open = true;
           const right = pane.getBoundingClientRect().left + pane.clientWidth;
           if (pane.scrollWidth > pane.clientWidth) out.push(b.dataset.tab + ': прокрутка вбок');
           for (const n of pane.querySelectorAll('section:not([hidden]) :is(input, select, button, textarea)')) if (n.checkVisibility() && n.getBoundingClientRect().right > right) out.push(b.dataset.tab + ': ' + n.id);
-          const r = b.getBoundingClientRect();
-          if (r.top < nav.top - 1 || r.bottom > nav.bottom + 1) out.push(b.dataset.tab + ': не видно в меню');
         }
         return out;
       })()`);

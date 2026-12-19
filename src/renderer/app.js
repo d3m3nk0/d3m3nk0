@@ -2121,7 +2121,8 @@ $('model-badge').onclick = async () => {
 
 // Поля, черновик, «Сохранить» и поиск — в settings.js.
 
-async function openSettings(tab = 'profile') {
+/** tab — сразу раздел; без него — главная страница с группами. */
+async function openSettings(tab = null) {
   await refreshConfig();
   mcpDraft = structuredClone(currentConfig?.mcpServers || {});
   syncMcpJson();
@@ -2138,8 +2139,8 @@ async function openSettings(tab = 'profile') {
   setProvStatus('');
   $('prov-error').hidden = true;
   settingsDlg.showModal();
-  selectTab(tab); // теперь, когда меню видно, прокрутить его к разделу
-  settingsDlg.querySelector('.sv2-nav .active')?.focus(); // а не крестик «Закрыть»
+  selectTab(tab);
+  (tab ? $('settings-back') : settingsDlg.querySelector('.sv2-nav button')).focus(); // а не крестик «Закрыть»
   await renderPlugins();
   await learn;
   renderDirty();
@@ -2397,55 +2398,51 @@ function fillSelect(id, key, look) {
   sel.value = look[key];
 }
 
-/** Карточки палитр: маленькое окно в цветах палитры для текущей темы (день/ночь). */
-function renderPalettes(look) {
-  const box = $('look-palette');
-  // Карточки пересоздаются: вернуть фокус на выбранную, иначе клавиатура теряет место.
-  const hadFocus = box.contains(document.activeElement);
-  box.replaceChildren();
-  const theme = window.Look.effectiveTheme(look);
-  const classic = theme === 'dark'
-    ? ['#12141a', '#171a22', '#1d212b', '#262b36', '#e6e9ef', '#8b93a5', '#7aa2f7']
-    : ['#f7f7f5', '#eeeeea', '#e4e4df', '#d6d6cf', '#1d1f24', '#62666f', '#3a6fd8'];
-  for (const o of window.Look.OPTIONS.palette) {
-    const [bg, panel, , line, text, muted, accent] = window.Look.paletteColors(o.value, theme) || classic;
-    const b = el('button', 'palette');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(look.palette === o.value));
-    if (look.palette === o.value) b.classList.add('on');
-    const mini = el('span', 'palette-mini');
-    mini.style.background = bg;
-    mini.style.borderColor = line;
-    const side = el('span', 'pm-side');
-    side.style.background = panel;
-    mini.append(side);
-    for (const [cls, color] of [['pm-user', accent], ['pm-line', text], ['pm-line short', muted]]) {
-      const part = el('span', cls);
-      part.style.background = color;
-      mini.append(part);
-    }
-    b.append(mini, el('span', 'palette-name', tr(o.label)));
-    b.onclick = () => renderLook(window.Look.set('palette', o.value));
-    box.append(b);
+/** Карточка-миниатюра: окно в цветах [bg, panel, …]. Две палитры — окно пополам (тема «Как в Windows»). */
+function miniCard(label, on, colors, onPick) {
+  const [[bg, panel, , line, text, muted, accent], half] = colors;
+  const b = el('button', `palette${on ? ' on' : ''}`);
+  b.type = 'button';
+  b.setAttribute('role', 'radio');
+  b.setAttribute('aria-checked', String(on));
+  const mini = el('span', 'palette-mini');
+  mini.style.background = half ? `linear-gradient(90deg, ${bg} 50%, ${half[0]} 50%)` : bg;
+  mini.style.borderColor = line;
+  const side = el('span', 'pm-side');
+  side.style.background = panel;
+  mini.append(side);
+  for (const [cls, color] of [['pm-user', accent], ['pm-line', half ? muted : text], ['pm-line short', muted]]) {
+    const part = el('span', cls);
+    part.style.background = color;
+    mini.append(part);
   }
+  b.append(mini, el('span', 'palette-name', label));
+  b.onclick = onPick;
+  return b;
+}
+
+const CLASSIC_MINI = {
+  dark: ['#12141a', '#171a22', '#1d212b', '#262b36', '#e6e9ef', '#8b93a5', '#7aa2f7'],
+  light: ['#f7f7f5', '#eeeeea', '#e4e4df', '#d6d6cf', '#1d1f24', '#62666f', '#3a6fd8'],
+};
+const miniColors = (palette, theme) => window.Look.paletteColors(palette, theme) || CLASSIC_MINI[theme];
+
+/** Заменить карточки; фокус остаётся на выбранной, иначе клавиатура теряет место. */
+function fillCards(id, cards) {
+  const box = $(id);
+  const hadFocus = box.contains(document.activeElement);
+  box.replaceChildren(...cards);
   if (hadFocus) box.querySelector('.on')?.focus();
 }
 
 function renderLook(look = window.Look.load()) {
-  const theme = $('look-theme');
-  theme.replaceChildren();
-  const icons = { system: '🖥', light: '☀', dark: '☾' };
-  for (const o of window.Look.OPTIONS.theme) {
-    const b = el('button', 'seg-btn', `${icons[o.value]}  ${tr(o.label)}`);
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(look.theme === o.value));
-    if (look.theme === o.value) b.classList.add('on');
-    b.onclick = () => renderLook(window.Look.set('theme', o.value));
-    theme.append(b);
-  }
-  renderPalettes(look);
+  const { OPTIONS, set, effectiveTheme } = window.Look;
+  fillCards('look-theme', OPTIONS.theme.map((o) => {
+    const themes = o.value === 'system' ? ['light', 'dark'] : [o.value];
+    return miniCard(tr(o.label), look.theme === o.value, themes.map((t) => miniColors(look.palette, t)), () => renderLook(set('theme', o.value)));
+  }));
+  fillCards('look-palette', OPTIONS.palette.map((o) =>
+    miniCard(tr(o.label), look.palette === o.value, [miniColors(o.value, effectiveTheme(look))], () => renderLook(set('palette', o.value)))));
   const sw = $('look-accent');
   sw.replaceChildren();
   for (const o of window.Look.OPTIONS.accent) {
@@ -2462,6 +2459,7 @@ function renderLook(look = window.Look.load()) {
     sw.append(b);
   }
   for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'glass', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
+  syncSegments();
   window.Markdown.renderMarkdownInto($('look-preview'), preview());
 }
 

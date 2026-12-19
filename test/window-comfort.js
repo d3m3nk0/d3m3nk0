@@ -207,7 +207,7 @@ async function main() {
       await evaluate(`closeFind()`);
     });
 
-    await check('прозрачность окна: сквозит фон, но не диалог; чужое значение отклонено; выключается', async () => {
+    await check('прозрачность окна: сквозят фон и диалог (с размытием); чужое значение отклонено; выключается', async () => {
       const bg = (sel) => evaluate(`getComputedStyle(document.querySelector('${sel}')).backgroundColor`);
       const solid = await bg('main');
       const { glassSupported } = require('../src/main/glass');
@@ -215,9 +215,12 @@ async function main() {
       await evaluate(`(() => { const s = document.getElementById('look-glass'); s.value = 'strong'; s.onchange(); })()`);
       if (glassSupported()) {
         await until(`document.documentElement.dataset.glass === 'strong'`);
-        assert.match(await bg('main'), /\/ 0\.64\)/);
-        assert.match(await bg('#sidebar'), /\/ 0\.64\)/);
-        assert.doesNotMatch(await bg('#settings'), /\/ 0|rgba/);
+        const alpha = async (sel) => Number((await bg(sel)).match(/\/ ([\d.]+)\)/)?.[1] ?? 1);
+        assert.deepStrictEqual([await alpha('main'), await alpha('#sidebar'), await alpha('#settings')], [0.5, 0.5, 0.7]);
+        assert.match(await evaluate(`getComputedStyle(document.getElementById('settings')).backdropFilter`), /blur/, 'чат просвечивает сквозь настройки без размытия');
+        await evaluate(`document.querySelector('#look-glass + .seg [data-value="max"]').click()`);
+        await until(`document.documentElement.dataset.glass === 'max'`);
+        assert.ok((await alpha('main')) < 0.3);
       } else {
         await evaluate(`window.d3.setGlass('strong')`);
         assert.ok(!(await evaluate(`document.documentElement.dataset.glass`)));

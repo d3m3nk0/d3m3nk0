@@ -187,29 +187,35 @@
     <dialog id="settings" class="settings-v2">
       <form method="dialog" class="sv2">
         <div class="sv2-head">
-          <h2>Настройки</h2>
+          <button type="button" id="settings-back" class="icon-btn" aria-label="Назад к разделам" title="Назад к разделам" hidden>←</button>
+          <h2><button type="button" id="settings-crumb-home">Настройки</button><span id="settings-crumb"></span></h2>
+          <input id="settings-search" type="search" placeholder="Найти настройку" aria-label="Найти настройку" />
           <button type="button" id="settings-close" class="icon-btn" aria-label="Закрыть">✕</button>
         </div>
         <div class="sv2-body">
-          <nav class="sv2-nav" aria-label="Разделы настроек">
-            <input id="settings-search" type="search" placeholder="Найти настройку" aria-label="Найти настройку" />
-            <div class="sv2-group">Окно</div>
-            <button type="button" data-tab="profile" data-icon="user">Профиль</button>
-            <button type="button" data-tab="appearance" data-icon="palette">Внешний вид</button>
-            <button type="button" data-tab="voice" data-icon="mic">Голос</button>
-            <div class="sv2-group">Модель</div>
-            <button type="button" data-tab="model" data-icon="chip">Модель и ключ</button>
-            <button type="button" data-tab="profiles" data-icon="link">Профили провайдеров</button>
-            <div class="sv2-group">Агент</div>
-            <button type="button" data-tab="work" data-icon="shield">Работа и доступ</button>
-            <button type="button" data-tab="learn" data-icon="book">Память и скиллы</button>
-            <button type="button" data-tab="plugins" data-icon="plug">Плагины</button>
-            <button type="button" data-tab="creator" data-icon="pencil">Режим создателя</button>
-          </nav>
-
           <div class="sv2-pane settings-form">
+            <nav id="settings-home" class="sv2-nav" aria-label="Разделы настроек">
+              <div class="sv2-group"><h3>Окно</h3><p class="pane-note">Как выглядит d3m3nk0 и как с ним разговаривать.</p></div>
+              <div class="nav-card">
+                <button type="button" data-tab="profile" data-icon="user"><span class="nav-text"><span class="nav-title">Профиль</span><span class="pane-note">Имя и фото внизу слева</span></span></button>
+                <button type="button" data-tab="appearance" data-icon="palette"><span class="nav-text"><span class="nav-title">Внешний вид</span><span class="pane-note">Тема, палитра, прозрачность, шрифты и код</span></span></button>
+                <button type="button" data-tab="voice" data-icon="mic"><span class="nav-text"><span class="nav-title">Голос</span><span class="pane-note">Голосовой ввод, разговор без рук и озвучка ответов</span></span></button>
+              </div>
+              <div class="sv2-group"><h3>Модель</h3><p class="pane-note">Кто отвечает и сколько помнит за один запрос.</p></div>
+              <div class="nav-card">
+                <button type="button" data-tab="model" data-icon="chip"><span class="nav-text"><span class="nav-title">Модель и ключ</span><span class="pane-note">Провайдер, ключ, длина ответа и бюджет контекста</span></span></button>
+                <button type="button" data-tab="profiles" data-icon="link"><span class="nav-text"><span class="nav-title">Профили провайдеров</span><span class="pane-note">Готовые подключения: локальные модели и API</span></span></button>
+              </div>
+              <div class="sv2-group"><h3>Агент</h3><p class="pane-note">Что ему можно, что он помнит и чем умеет пользоваться.</p></div>
+              <div class="nav-card">
+                <button type="button" data-tab="work" data-icon="shield"><span class="nav-text"><span class="nav-title">Работа и доступ</span><span class="pane-note">Рабочая папка, разрешения, язык и уведомления</span></span></button>
+                <button type="button" data-tab="learn" data-icon="book"><span class="nav-text"><span class="nav-title">Память и скиллы</span><span class="pane-note">Что агент знает о вас и чему научился</span></span></button>
+                <button type="button" data-tab="plugins" data-icon="plug"><span class="nav-text"><span class="nav-title">Плагины</span><span class="pane-note">Новые инструменты через MCP-серверы</span></span></button>
+                <button type="button" data-tab="creator" data-icon="pencil"><span class="nav-text"><span class="nav-title">Режим создателя</span><span class="pane-note">Агент дорабатывает копию самого себя</span></span></button>
+              </div>
+            </nav>
             <p id="settings-nothing" class="pane-note" role="status" hidden>Ничего не найдено.</p>
-            <section data-pane="profile">
+            <section data-pane="profile" hidden>
               <div class="sv2-title"><h3>Профиль</h3><span class="apply">По кнопке «Сохранить»</span></div>
               <div class="look-rows">
                 <div class="look-row">
@@ -417,26 +423,37 @@
             </section>
 
             <section data-pane="appearance" hidden>
-              <div class="sv2-title"><h3>Внешний вид</h3><span class="apply now">Применяется сразу</span></div>
+              <div class="sv2-title"><h3>Тема</h3><span class="apply now">Применяется сразу</span></div>
               <div class="look-rows">
                 <div class="look-row">
-                  <div><div class="lr-title">Тема</div><div class="pane-note">«Как в Windows» переключается вместе с системой.</div></div>
-                  <div id="look-theme" class="seg" role="radiogroup" aria-label="Тема"></div>
-                </div>
-                <div class="look-row look-row-tall">
-                  <div><div class="lr-title">Палитра</div><div class="pane-note">Цвета окна. У каждой есть дневной и ночной вариант.</div></div>
-                  <div id="look-palette" class="palettes" role="radiogroup" aria-label="Палитра"></div>
+                  <div><div class="lr-title">Цветовой режим</div><div class="pane-note">«Как в Windows» переключается вместе с системой.</div></div>
+                  <div id="look-theme" class="palettes themes" role="radiogroup" aria-label="Цветовой режим"></div>
                 </div>
                 <div class="look-row">
                   <div><div class="lr-title">Цвет акцента</div><div class="pane-note">Кнопки, ссылки, переключатели, пузыри сообщений.</div></div>
                   <div id="look-accent" class="swatches" role="radiogroup" aria-label="Цвет акцента"></div>
                 </div>
+                <div class="look-row look-row-tall">
+                  <div><div class="lr-title">Палитра</div><div class="pane-note">Цвета окна. У каждой есть дневной и ночной вариант.</div></div>
+                  <div id="look-palette" class="palettes" role="radiogroup" aria-label="Палитра"></div>
+                </div>
+              </div>
+
+              <h3 class="look-sub">Окно и фон</h3>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="look-glass">Прозрачность окна</label><div class="pane-note">За окном виден размытый рабочий стол. Нужна Windows 11; окно не в фокусе становится сплошным.</div></div>
+                  <select id="look-glass" class="as-seg"></select>
+                </div>
+                <div class="look-row"><label class="lr-title" for="look-bg">Звёздный фон</label><select id="look-bg"></select></div>
+              </div>
+
+              <h3 class="look-sub">Чтение</h3>
+              <div class="look-rows">
+                <div class="look-row"><label class="lr-title" for="look-fontSize">Размер текста</label><select id="look-fontSize" class="as-seg"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-col">Ширина чата</label><select id="look-col" class="as-seg"></select></div>
                 <div class="look-row"><label class="lr-title" for="look-fontUi">Шрифт интерфейса</label><select id="look-fontUi"></select></div>
                 <div class="look-row"><label class="lr-title" for="look-fontAnswer">Шрифт ответов</label><select id="look-fontAnswer"></select></div>
-                <div class="look-row"><label class="lr-title" for="look-fontSize">Размер текста</label><select id="look-fontSize"></select></div>
-                <div class="look-row"><label class="lr-title" for="look-col">Ширина чата</label><select id="look-col"></select></div>
-                <div class="look-row"><label class="lr-title" for="look-bg">Звёздный фон</label><select id="look-bg"></select></div>
-                <div class="look-row"><div><div class="lr-title">Прозрачность окна</div><div class="pane-note">За окном виден размытый рабочий стол. Нужна Windows 11; окно не в фокусе становится сплошным.</div></div><select id="look-glass" aria-label="Прозрачность окна"></select></div>
               </div>
 
               <h3 class="look-sub">Код</h3>

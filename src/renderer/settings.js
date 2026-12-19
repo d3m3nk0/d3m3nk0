@@ -48,7 +48,7 @@ const SETTING_FIELDS = [
 
 const settingBase = new Map(); // id → что было в поле, когда его заполнили: отличие — несохранённая правка
 let alwaysBase = '[]';
-let currentTab = 'profile';
+let currentTab = null; // null — главная страница с группами
 let closeAsked = false; // внизу спрашиваем, закрыть ли без сохранения
 
 const rawValue = (id) => {
@@ -185,7 +185,10 @@ settingsDlg.addEventListener('cancel', (e) => {
 
 settingsDlg.addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return; // поле разобралось само
-  if (e.key === 'Escape') {
+  if (e.altKey && e.key === 'ArrowLeft' && (currentTab || $('settings-search').value)) {
+    e.preventDefault();
+    settingsHome();
+  } else if (e.key === 'Escape') {
     e.preventDefault(); // иначе второй Esc подряд закрыл бы окно в обход вопроса
     if ($('settings-search').value) clearSearch();
     else closeSettings();
@@ -267,12 +270,20 @@ document.getElementById('save-settings').onclick = (e) => {
 const settingsNav = [...settingsDlg.querySelectorAll('.sv2-nav [data-tab]')];
 const settingsPanes = [...settingsDlg.querySelectorAll('[data-pane]')];
 
+/** Открыть раздел; null — главная страница. */
 function selectTab(tab) {
   currentTab = tab;
   $('settings-search').value = '';
   searchSettings('');
   settingsDlg.querySelector('.sv2-pane').scrollTop = 0;
-  settingsDlg.querySelector('.sv2-nav .active')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Назад к группам: фокус — на карточке раздела, из которого вышли. */
+function settingsHome() {
+  const from = settingsNav.find((b) => b.dataset.tab === currentTab) || settingsNav[0];
+  selectTab(null);
+  from.focus();
+  from.scrollIntoView({ block: 'nearest' });
 }
 
 function clearSearch() {
@@ -280,23 +291,24 @@ function clearSearch() {
   $('settings-search').focus();
 }
 
-/** Показать строки всех разделов, где есть query; пусто — обычный вид: один раздел. */
+const navTitle = (tab) => settingsNav.find((b) => b.dataset.tab === tab)?.querySelector('.nav-title').textContent || '';
+
+/** Показать строки всех разделов, где есть query; пусто — раздел или главная. */
 function searchSettings(query) {
   const q = query.trim().toLowerCase();
-  const has = (node) => node.textContent.toLowerCase().includes(q);
+  const has = (text) => text.toLowerCase().includes(q);
   let found = 0;
-  for (const b of settingsNav) {
-    const on = !q && b.dataset.tab === currentTab;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-current', on ? 'page' : 'false');
-  }
+  $('settings-home').hidden = !!q || !!currentTab;
+  $('settings-back').hidden = !q && !currentTab;
+  $('settings-crumb').textContent = q ? ` › ${tr('Поиск')}` : currentTab ? ` › ${navTitle(currentTab)}` : '';
   for (const pane of settingsPanes) {
-    const nav = settingsNav.find((b) => b.dataset.tab === pane.dataset.pane);
-    const whole = !q || has(nav); // совпало название раздела — он виден целиком
+    const name = navTitle(pane.dataset.pane);
+    pane.querySelector('.sv2-title h3').dataset.title = name; // заголовок раздела в результатах поиска
+    const whole = !q || has(name); // совпало название раздела — он виден целиком
     const hits = [];
     for (const row of pane.querySelectorAll('.look-row')) {
       // Формы «Добавить» — не настройки: в поиске они видны только со всем разделом.
-      const hit = whole || (has(row) && !row.closest('.plugin-add'));
+      const hit = whole || (has(row.textContent) && !row.closest('.plugin-add'));
       row.classList.toggle('miss', !hit);
       if (hit) hits.push(row);
     }
@@ -313,9 +325,12 @@ function searchSettings(query) {
       }
     }
   }
+  settingsDlg.querySelector('.sv2-pane').classList.toggle('searching', !!q);
   $('settings-nothing').hidden = !q || found > 0;
 }
 
+document.getElementById('settings-back').onclick = () => settingsHome();
+document.getElementById('settings-crumb-home').onclick = () => settingsHome();
 document.getElementById('settings-search').addEventListener('input', (e) => searchSettings(e.target.value));
 for (const b of settingsNav) {
   b.prepend(window.StartScreen.icon(b.dataset.icon));

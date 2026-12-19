@@ -8,7 +8,7 @@
 
 const os = require('node:os');
 
-const MODES = new Set(['off', 'light', 'strong']);
+const MODES = new Set(['off', 'light', 'strong', 'max']);
 const CLEAR = '#00000000';
 
 /** Материалы окна есть с Windows 11 22H2 (сборка 22621). */
