@@ -36,8 +36,8 @@ function linksOf(text) {
 }
 
 const NETWORK = /^[\\/]{2}/;
-/** Путь вложения из сообщения — внутри папки чата. */
-const staysInside = (rel) => isWithin(path.resolve('/d3'), path.resolve('/d3', rel));
+/** Путь вложения из сообщения — внутри папки чата. «\» — разделитель и в Linux: журнал мог прийти из Windows. */
+const staysInside = (rel) => isWithin(path.resolve('/d3'), path.resolve('/d3', rel.replace(/\\/g, '/')));
 
 /** Настоящий путь файла или null: без папки чата или сетевой (к серверу не обращаемся). */
 function resolveFile(workdir, file) {

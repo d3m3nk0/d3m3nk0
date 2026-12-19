@@ -571,11 +571,18 @@ async function main() {
       await evaluate('refreshConfig()');
       assert.deepStrictEqual(await evaluate(auras), [true, true]);
       const moving = `getComputedStyle(document.querySelector('.companion .cat-glow')).animationName`;
-      assert.strictEqual(await evaluate(moving), 'aura-breathe');
-      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-      assert.strictEqual(await evaluate(moving), 'none');
-      await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-      await evaluate(`window.d3.setConfig({ creatorMode: false }).then(refreshConfig)`);
+      // Задаём оба значения: на сервере CI анимации Windows выключены.
+      const motion = (value) => cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+      try {
+        await motion('no-preference');
+        assert.strictEqual(await evaluate(moving), 'aura-breathe');
+        await motion('reduce');
+        assert.strictEqual(await evaluate(moving), 'none');
+      } finally {
+        // Иначе следующие проверки шли бы в папке копии.
+        await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+        await evaluate(`window.d3.setConfig({ creatorMode: false }).then(refreshConfig)`);
+      }
       assert.deepStrictEqual(await evaluate(auras), [false, false], 'аура осталась после выключения');
     });
 
