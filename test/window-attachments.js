@@ -24,6 +24,7 @@ const ROOT = path.join(__dirname, '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'd3m3nk0-window-'));
 const HOME = path.join(TMP, 'home');
 const WORK = path.join(TMP, 'work');
+const PROFILE = path.join(TMP, 'profile'); // свой localStorage: вид настоящего окна (свёрнутая панель) не мешает и не меняется
 const PDF = path.join(TMP, 'схема задачи.pdf');
 
 const CHECK_TIMEOUT_MS = 90000; // дольше — что-то зависло, окно всё равно закроем
@@ -82,7 +83,7 @@ async function main() {
   delete env.D3M3NK0_SMOKE;
   delete env.D3M3NK0_SHOT_PROMPT;
 
-  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...AWAKE], {
+  const child = spawn(electron, ['--inspect=127.0.0.1:0', '.', `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...AWAKE, `--user-data-dir=${PROFILE}`], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -667,7 +668,7 @@ async function main() {
           [`powershell -enc ${encoded}`, /Удаление файлов[\s\S]*Закодированная команда[\s\S]*• Remove-Item marker\.txt/],
           ['powershell -c "Start-Process notepad"', /Запуск отдельного процесса[\s\S]*• Start-Process notepad/],
           ['git reset --hard', /Потеря незакоммиченных правок[\s\S]*• git reset --hard/],
-          ['type ..\\far.txt', /за пределы рабочей папки[\s\S]*• .*far\.txt/],
+          [process.platform === 'win32' ? 'type ..\\far.txt' : 'cat ../far.txt', /за пределы рабочей папки[\s\S]*• .*far\.txt/],
         ]) {
           const text = `вызови ${JSON.stringify({ name: 'run_command', input: { command } })}`;
           await evaluate(`document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click();`);
