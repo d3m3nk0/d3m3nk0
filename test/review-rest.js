@@ -11,6 +11,7 @@
  *  16. ошибка «путь вне рабочей папки» обещала настройку, которой нет;
  *  17. вложение из папки «..data» внутри рабочей папки считалось внешним;
  *  21. MCP-сервер с «__» в имени: вызов уходил не тому серверу;
+ *  бэклог: read_file с limit ≤ 0 отдавал почти весь файл или весь;
  *  23. автозапуск на Windows вклеивал путь в строку cmd («%…%» раскрывался).
  */
 
@@ -162,6 +163,24 @@ async function main() {
     } finally {
       I18N.setLang('ru');
     }
+  });
+
+  /* ---- read_file: limit меньше единицы ---- */
+
+  await check('read_file: limit ≤ 0 и не число — понятная ошибка, а не весь файл', async () => {
+    const ctx = { workdir: TMP, allowOutside: false };
+    fs.writeFileSync(path.join(TMP, 'lines.txt'), ['l1', 'l2', 'l3', 'l4', 'l5'].join('\n'));
+    const read = (extra) => runTool('read_file', { path: 'lines.txt', ...extra }, ctx);
+    for (const limit of [0, -2, 0.5, 'много']) {
+      const err = await read({ limit }).then(() => null, (e) => e);
+      assert.ok(err, `limit ${limit}: ошибки нет`);
+      assert.match(err.message, /limit/);
+      assert.ok(err.message.includes(String(limit)), err.message);
+    }
+    const two = await read({ offset: 2, limit: 2 });
+    assert.ok(/l2/.test(two) && /l3/.test(two) && !/l1|l4/.test(two), two);
+    // Не задан (или null, как присылают некоторые модели) — по умолчанию.
+    for (const extra of [{}, { limit: null }]) assert.match(await read(extra), /l1[^]*l5/);
   });
 
   /* ---- 23. Автозапуск на Windows: путь не вклеивается в строку cmd ---- */

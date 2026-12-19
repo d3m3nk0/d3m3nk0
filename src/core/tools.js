@@ -23,6 +23,9 @@ const { tools: skillTools } = require('./skills');
 const MAX_OUTPUT = 30000; // символов на результат инструмента
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache', '.d3m3nk0']);
 
+// read_file: сколько строк отдать, если limit не задан.
+const READ_MAX_LINES = 2000;
+
 // grep_search: сколько всего времени можно потратить на сверку с шаблоном.
 // Обычный поиск укладывается в доли секунды, дольше считает только шаблон
 // с катастрофическим перебором вроде «(a+)+$».
@@ -406,16 +409,18 @@ const tools = [
       properties: {
         path: { type: 'string', description: 'Путь к файлу (относительно рабочей папки или абсолютный)' },
         offset: { type: 'integer', description: 'С какой строки начать (1-based)' },
-        limit: { type: 'integer', description: 'Сколько строк вернуть' },
+        limit: { type: 'integer', description: 'Сколько строк вернуть, от 1; по умолчанию 2000' },
       },
       required: ['path'],
     },
     async run(input, ctx) {
       const file = resolvePath(input, ctx);
+      // 0 и отрицательные slice() понимает по-своему: отдал бы весь файл или без хвоста.
+      const limit = Math.floor(Number(input.limit ?? READ_MAX_LINES));
+      if (!(limit >= 1)) throw new Error(tr('limit — сколько строк вернуть, целое число от 1 (получено: {limit}). Без limit — до {max} строк.', { limit: input.limit, max: READ_MAX_LINES }));
       const text = await fsp.readFile(file, 'utf8');
       const lines = text.split('\n');
       const offset = Math.max(1, input.offset || 1);
-      const limit = input.limit || 2000;
       const slice = lines.slice(offset - 1, offset - 1 + limit);
       const numbered = slice.map((l, i) => `${String(offset + i).padStart(5)}: ${l}`).join('\n');
       const note = slice.length < lines.length - (offset - 1) ? `\n${tr('[...строки {from}-{to} из {total}]', { from: offset, to: offset + slice.length - 1, total: lines.length })}` : '';
