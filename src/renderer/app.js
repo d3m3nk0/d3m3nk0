@@ -977,6 +977,7 @@ async function refreshConfig() {
 
 /** После смены языка: перерисовать то, что окно строит само (чат, списки, меню). */
 async function rerenderForLanguage() {
+  syncAgentCard();
   await refreshSessions();
   await refreshProfile();
   if (!busy) renderHistory(await window.d3.history());
@@ -1338,6 +1339,7 @@ function setBusy(value) {
   sendBtn.firstChild.nodeValue = tr(value ? 'В очередь' : 'Отправить');
   stopBtn.hidden = !value;
   syncMic();
+  syncAgentCard();
   langSwitch.disabled = value; // смена языка пересобирает агента: только между ответами
   // Фокус — в поле, но не из-под рук: человек мог открыть переименование или поиск.
   if (!value && [document.body, null, stopBtn].includes(document.activeElement)) input.focus();
@@ -2246,7 +2248,6 @@ async function refreshProfile() {
   // В узкой полосе от кнопки остаётся одна аватарка: остальное — в подсказке.
   profileBtn.title = `${tr('Профиль')}: ${info.name} · ${$('pf-sub').textContent}`;
   profileBtn.setAttribute('aria-label', profileBtn.title);
-  $('brand-cat').title = `d3m3nk0 ${info.versionShort || ''}`.trim();
   $('pm-head').textContent = info.hasKey ? tr('Модель через {provider} по API-ключу', { provider: info.provider }) : tr('API-ключ не задан');
   return info;
 }
@@ -2337,16 +2338,95 @@ profileMenu.addEventListener('click', async (e) => {
   } else if (act === 'workdir' || act === 'help') {
     const res = await window.d3.openPlace(act);
     if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error || act }));
-  } else if (act === 'about') {
-    const info = await window.d3.appInfo();
-    showInfo(tr('О программе'), [
-      ['d3m3nk0', info.version],
-      ['Electron', info.electron],
-      ['Node.js', info.node],
-      [tr('Подключение'), `${info.provider}, ${info.hasKey ? tr('ключ задан') : tr('ключа нет')}`],
-    ], tr('Десктопный агент для работы с кодом. Аккаунта нет: модель подключена по API-ключу из настроек.'));
-  }
+  } else if (act === 'about') showAbout();
 });
+
+async function showAbout() {
+  const info = await window.d3.appInfo();
+  showInfo(tr('О программе'), [
+    ['d3m3nk0', info.version],
+    ['Electron', info.electron],
+    ['Node.js', info.node],
+    [tr('Подключение'), `${info.provider}, ${info.hasKey ? tr('ключ задан') : tr('ключа нет')}`],
+  ], tr('Десктопный агент для работы с кодом. Аккаунта нет: модель подключена по API-ключу из настроек.'));
+}
+
+/* ------------------------------ карточка агента ------------------------------ */
+
+// Вверху панели — агент: кот, имя, чем занят. Имя — только подпись в окне (как
+// ширина панели, в localStorage): в промпт и настройки оно не попадает.
+const AGENT = { def: 'd3m3nk0', key: 'd3m3nk0.agentName', max: 40 };
+const agentCard = $('agent-card');
+const agentMenu = $('agent-menu');
+
+function syncAgentCard() {
+  const name = localStorage.getItem(AGENT.key) || AGENT.def;
+  const state = permissionArea.childElementCount ? 'wait' : busy ? 'busy' : 'ready';
+  const text = { wait: tr('Ждёт разрешения'), busy: tr('Работает…'), ready: tr('Готов') }[state];
+  agentCard.dataset.state = state;
+  $('agent-name').textContent = name;
+  $('agent-state').textContent = text;
+  agentCard.title = `${name} · ${text}`;
+  agentCard.setAttribute('aria-label', agentCard.title);
+}
+// Карточки запросов убирают в нескольких местах — следим за самим списком.
+new MutationObserver(syncAgentCard).observe(permissionArea, { childList: true });
+
+function setAgentMenu(open) {
+  agentMenu.hidden = !open;
+  agentCard.setAttribute('aria-expanded', String(open));
+  if (open) agentMenu.querySelector('.pop-item').focus();
+}
+
+/** Имя правится прямо в карточке. Enter или уход фокуса — сохранить, Esc — отмена, пусто — исходное. */
+function renameAgent() {
+  setRail(false);
+  const field = el('input', 'session-rename agent-rename');
+  field.value = $('agent-name').textContent;
+  field.maxLength = AGENT.max;
+  field.placeholder = AGENT.def;
+  field.setAttribute('aria-label', tr('Имя агента'));
+  field.title = tr('Enter — сохранить, Esc — отмена');
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    const name = field.value.trim();
+    if (save && name && name !== AGENT.def) localStorage.setItem(AGENT.key, name);
+    else if (save) localStorage.removeItem(AGENT.key);
+    field.remove();
+    syncAgentCard();
+  };
+  field.addEventListener('blur', () => finish(true));
+  field.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation(); // Esc здесь — только отмена правки
+    finish(e.key === 'Enter');
+    agentCard.focus();
+  });
+  agentCard.after(field);
+  field.focus();
+  field.select();
+}
+
+agentCard.onclick = () => setAgentMenu(agentMenu.hidden);
+agentMenu.addEventListener('click', (e) => {
+  const act = e.target.closest('.pop-item')?.dataset.act;
+  if (!act) return;
+  setAgentMenu(false);
+  ({ rename: renameAgent, memory: openMemory, learn: () => openSettings('learn'), about: showAbout })[act]();
+});
+// Захват: кнопка профиля останавливает всплытие клика, а меню должно закрыться и от неё.
+document.addEventListener('click', (e) => {
+  if (!agentMenu.hidden && !e.target.closest('.agent-wrap')) setAgentMenu(false);
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || agentMenu.hidden) return;
+  setAgentMenu(false);
+  agentCard.focus();
+});
+syncAgentCard();
 
 $('save-settings').onclick = async (e) => {
   e.preventDefault();

@@ -23,7 +23,21 @@
       </svg>
     </template>
     <aside id="sidebar">
-      <div class="brand"><span id="brand-cat" class="brand-cat"></span><span class="brand-name">d3m3nk0<span class="ver" id="app-version"></span></span>
+      <div class="brand">
+        <div class="agent-wrap">
+          <button id="agent-card" class="agent-card" data-state="ready" aria-haspopup="menu" aria-expanded="false">
+            <span id="brand-cat" class="brand-cat"></span>
+            <span class="agent-text wide-only"><span id="agent-name" class="agent-name">d3m3nk0</span><span id="agent-state" class="agent-state"></span></span>
+          </button>
+          <div id="agent-menu" class="popover" role="menu" hidden>
+            <div class="pop-head">d3m3nk0 <span id="app-version"></span></div>
+            <button class="pop-item" role="menuitem" data-act="rename">Переименовать</button>
+            <button class="pop-item" role="menuitem" data-act="memory">Что я помню о сессии</button>
+            <button class="pop-item" role="menuitem" data-act="learn">Память и скиллы</button>
+            <div class="pop-sep"></div>
+            <button class="pop-item" role="menuitem" data-act="about">О программе</button>
+          </div>
+        </div>
         <button id="sidebar-toggle" class="side-btn" aria-expanded="true" aria-controls="sidebar"
                 title="Свернуть или развернуть панель (Ctrl+B)" aria-label="Боковая панель"></button>
       </div>

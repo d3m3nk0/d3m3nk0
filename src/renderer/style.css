@@ -176,18 +176,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 #sidebar-resizer:focus-visible::after,
 body.resizing #sidebar-resizer::after { background: var(--accent); }
 
-.brand {
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  font-size: 16px;
-}
-.brand .ver {
-  margin-left: 6px;
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 500;
-}
-
 .sessions {
   flex: 1;
   overflow-y: auto;
@@ -902,8 +890,22 @@ body.creator header { background: color-mix(in srgb, var(--accent) 7%, transpare
 svg.cat { display: block; fill: currentColor; }
 /* Отступы панели — внутри: за верхний край тоже можно тащить окно. */
 .brand { display: flex; align-items: center; gap: 7px; margin: -14px -12px 0; padding: 14px 12px 0; }
-.brand-cat { color: var(--strong); display: inline-flex; }
-.brand-cat svg.cat { width: 30px; height: 30px; }
+.brand-cat { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 9px; color: var(--strong); }
+.brand-cat svg.cat { width: 28px; height: 28px; }
+
+/* Карточка агента: кот, имя и состояние (app.js, syncAgentCard). Точка — цвет состояния. */
+.agent-wrap { position: relative; flex: 1; min-width: 0; }
+.agent-card { width: 100%; display: flex; align-items: center; gap: 9px; padding: 4px 8px 4px 5px; border-color: var(--line); border-radius: 11px; background: transparent; text-align: left; }
+.agent-card:hover, .agent-card[aria-expanded="true"] { background: var(--panel-2); }
+.agent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.agent-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-name { font-weight: 700; }
+.agent-state { font-size: 11px; color: var(--muted); }
+.brand-cat::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border: 2px solid var(--panel); border-radius: 50%; background: var(--ok); }
+.agent-card[data-state="busy"] .brand-cat::after { background: var(--accent); }
+.agent-card[data-state="wait"] .brand-cat::after { background: var(--warn); }
+#agent-menu { top: calc(100% + 6px); bottom: auto; }
+.agent-rename { position: absolute; left: 46px; right: 5px; top: 50%; width: auto; transform: translateY(-50%); }
 
 /* Фон стартового экрана: за всем содержимым main, виден только на старте. */
 main { position: relative; }
@@ -1096,19 +1098,18 @@ svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
 #new-folder { display: inline-flex; align-items: center; justify-content: center; }
 #new-folder svg.ico { width: 18px; height: 18px; }
 
-/* Кнопка «свернуть» в верхней строке панели. Версии в узкой панели не хватает места —
-   она переносится на вторую строку, а видна только первая. */
-.brand-name { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; height: 1lh; overflow: hidden; }
+/* Кнопка «свернуть» в верхней строке панели. */
 .side-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; margin-left: auto; padding: 5px; border-color: transparent; background: transparent; color: var(--muted); }
 .side-btn:hover { color: var(--text); background: var(--panel-2); }
 
 /* Панель, свёрнутая до иконок (app.js, setRail). --sidebar-w хранит ширину развёрнутой. */
 body:not(.rail) .rail-only { display: none; }
 body.rail { grid-template-columns: 60px minmax(0, 1fr); }
-body.rail :is(.wide-only, .brand-name, .chat-search, .sessions, #sidebar-resizer, .pf-text, .pf-chev) { display: none; }
+body.rail :is(.wide-only, .chat-search, .sessions, #sidebar-resizer, .pf-text, .pf-chev) { display: none; }
 body.rail :is(.brand, .side-actions) { flex-direction: column; }
-/* Подсказка у кота видна только вне зоны перетаскивания; вокруг него окно тащится. */
-body.rail .brand-cat { -webkit-app-region: no-drag; }
+body.rail .agent-wrap { flex: none; width: 100%; }
+body.rail .agent-card { padding: 0; border-color: transparent; justify-content: center; }
+body.rail #agent-menu { right: auto; width: 240px; }
 body.rail .side-btn { margin: 0; }
 body.rail #sidebar :is(.side-btn, .side-actions button) { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 34px; padding: 0; border-color: transparent; }
 body.rail #sidebar svg.ico { width: 19px; height: 19px; }

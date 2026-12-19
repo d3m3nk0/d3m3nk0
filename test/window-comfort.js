@@ -300,9 +300,8 @@ async function main() {
         const r = b.getBoundingClientRect();
         return { id: b.id, tip: !!b.title && !!b.ariaLabel, inside: r.left >= 0 && r.right <= 60, w: r.width, pic: !!b.querySelector('svg, .avatar')?.checkVisibility() };
       })`);
-      assert.deepStrictEqual(icons.map((i) => i.id), ['sidebar-toggle', 'new-session', 'new-folder', 'rail-search', 'rail-chats', 'profile']);
+      assert.deepStrictEqual(icons.map((i) => i.id), ['agent-card', 'sidebar-toggle', 'new-session', 'new-folder', 'rail-search', 'rail-chats', 'profile']);
       for (const i of icons) assert.ok(i.tip && i.inside && i.pic && i.w === icons[0].w, JSON.stringify(i));
-      assert.match(await evaluate(`document.getElementById('brand-cat').title`), /^d3m3nk0 \d/);
       assert.strictEqual(await evaluate(`getComputedStyle(document.querySelector('.brand')).webkitAppRegion`), 'drag');
       await evaluate(`document.getElementById('profile').click()`);
       // Каждый пункт меню — верхний элемент в своих углах: ни полоса, ни чат его не закрывают.
@@ -333,10 +332,85 @@ async function main() {
       assert.strictEqual(await width('#sidebar'), 60);
       await evaluate(`setRail(false)`);
       assert.strictEqual(await width('#sidebar'), 300);
-      // Самая узкая панель: название и кнопка в верхней строке не налезают друг на друга.
+      // Самая узкая панель: карточка агента и кнопка в верхней строке не налезают друг на друга.
       await evaluate(`setSidebarWidth(0)`);
-      assert.ok(await evaluate(`document.querySelector('.brand-name').getBoundingClientRect().right <= document.getElementById('sidebar-toggle').getBoundingClientRect().left && document.getElementById('sidebar-toggle').getBoundingClientRect().right <= document.getElementById('sidebar').getBoundingClientRect().right`));
+      assert.ok(await evaluate(`document.getElementById('agent-card').getBoundingClientRect().right <= document.getElementById('sidebar-toggle').getBoundingClientRect().left && document.getElementById('sidebar-toggle').getBoundingClientRect().right <= document.getElementById('sidebar').getBoundingClientRect().right`));
       await evaluate(`setSidebarWidth(SIDEBAR.def)`);
+    });
+
+    await check('карточка агента: состояние — готов, работает, ждёт разрешения и снова готов', async () => {
+      const card = () => evaluate(`[document.getElementById('agent-card').dataset.state, document.getElementById('agent-state').textContent, document.getElementById('agent-card').title]`);
+      assert.deepStrictEqual(await card(), ['ready', 'Готов', 'd3m3nk0 · Готов']);
+      await evaluate(say('расскажи долго'));
+      assert.deepStrictEqual((await card()).slice(0, 2), ['busy', 'Работает…']);
+      await evaluate(`document.getElementById('stop').click()`);
+      await until(IDLE);
+      assert.strictEqual((await card())[0], 'ready');
+      fs.writeFileSync(path.join(work, 'b.txt'), 'раз');
+      await evaluate(say('вызови {"name":"edit_file","input":{"path":"b.txt","old_string":"раз","new_string":"два"}}'));
+      await until(`document.querySelector('.perm')`);
+      assert.deepStrictEqual((await card()).slice(0, 2), ['wait', 'Ждёт разрешения']);
+      await snap('agent-wait');
+      await evaluate(`[...document.querySelectorAll('.perm button')].pop().click()`);
+      await until(`document.getElementById('agent-card').dataset.state !== 'wait'`);
+      await until(`${IDLE} && document.getElementById('agent-card').dataset.state === 'ready'`);
+    });
+
+    await check('карточка агента: меню не обрезано и в полосе, закрывается Esc и кнопкой профиля, пункты открывают окна', async () => {
+      const item = (act) => evaluate(`document.getElementById('agent-card').click(); document.querySelector('#agent-menu [data-act=${act}]').click()`);
+      const closed = () => evaluate(`document.getElementById('agent-menu').hidden`);
+      for (const rail of [false, true]) {
+        await evaluate(`setRail(${rail}); document.getElementById('agent-card').click()`);
+        assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#agent-menu .pop-item')].filter((b) => {
+          const r = b.getBoundingClientRect();
+          return ![r.left + 4, r.right - 4].every((x) => b.contains(document.elementFromPoint(x, r.top + r.height / 2)));
+        }).map((b) => b.dataset.act)`), []);
+        assert.ok(await evaluate(`document.getElementById('agent-menu').getBoundingClientRect().top >= document.querySelector('header').getBoundingClientRect().bottom`), 'меню под зоной шапки: клики съест Windows');
+        await snap(`agent-menu-${rail ? 'icons' : 'full'}`);
+        await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+        assert.ok(await closed());
+        assert.strictEqual(await evaluate(`document.activeElement.id`), 'agent-card');
+      }
+      await evaluate(`document.getElementById('agent-card').click(); document.getElementById('profile').click()`);
+      assert.ok(await closed(), 'открыты два меню сразу');
+      await evaluate(`setProfileMenu(false)`);
+      await item('memory');
+      await until(`document.getElementById('memory-dialog').open`);
+      await evaluate(`document.getElementById('memory-dialog').close()`);
+      await item('learn');
+      await until(`document.getElementById('settings').open && !document.querySelector('[data-pane=learn]').hidden`);
+      await evaluate(`document.getElementById('settings').close()`);
+      await item('about');
+      await until(`document.getElementById('info-dialog').open`);
+      await evaluate(`document.getElementById('info-dialog').close()`);
+    });
+
+    await check('карточка агента: имя меняется из полосы, Esc отменяет, пустое — исходное, модели не уходит', async () => {
+      const rename = (text, key) => evaluate(`(() => {
+        document.getElementById('agent-card').click();
+        document.querySelector('#agent-menu [data-act=rename]').click();
+        const f = document.querySelector('.agent-rename');
+        f.value = ${JSON.stringify(text)};
+        f.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true }));
+        return document.getElementById('agent-name').textContent;
+      })()`);
+      await evaluate(`setRail(true)`);
+      assert.strictEqual(await rename('  Мурзик <b>1</b>  ', 'Enter'), 'Мурзик <b>1</b>');
+      assert.ok(!(await evaluate(RAIL)), 'поле имени спрятано в полосе');
+      assert.strictEqual(await rename('Другой', 'Escape'), 'Мурзик <b>1</b>');
+      assert.ok(!fs.readFileSync(path.join(home, 'config.json'), 'utf8').includes('Мурзик'));
+      await evaluate(`document.getElementById('agent-card').click(); document.querySelector('#agent-menu [data-act=rename]').click()`);
+      await snap('agent-rename');
+      await evaluate(`document.querySelector('.agent-rename').blur()`);
+      assert.strictEqual(await evaluate(`document.getElementById('agent-name').textContent`), 'Мурзик <b>1</b>');
+      const long = await rename('Очень длинное имя агента, сорок символов', 'Enter');
+      await evaluate(`setSidebarWidth(0)`);
+      assert.strictEqual(await evaluate(`document.getElementById('agent-name').textContent`), long);
+      assert.ok(await evaluate(`document.getElementById('agent-card').getBoundingClientRect().right <= document.getElementById('sidebar-toggle').getBoundingClientRect().left`), 'длинное имя вытолкнуло кнопку');
+      await snap('agent-long');
+      await evaluate(`setSidebarWidth(SIDEBAR.def)`);
+      assert.strictEqual(await rename('   ', 'Enter'), 'd3m3nk0');
+      assert.strictEqual(await evaluate(`localStorage.getItem('d3m3nk0.agentName')`), null);
     });
 
     if (SHOTS) await check('полоса иконок: снимки в двух темах, со стеклом и без, 900×600', async () => {
