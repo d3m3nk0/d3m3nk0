@@ -10,7 +10,7 @@
  * Правило одно на агента и на скрипт замера — оно живёт только здесь.
  */
 
-const { estimateTokens } = require('./providers');
+const { estimateTokens, imageTokens } = require('./providers');
 
 const HEAD_TOKENS = 200; // сколько оставить с начала результата
 const TAIL_TOKENS = 100; // и с конца: там бывают итоги, ошибки, последние строки
@@ -53,11 +53,24 @@ function lastUserTurnIndex(messages) {
  * Картинки (view_image) из прошлых ходов не отправляются вовсе — даже при
  * limit 0: иначе каждая открытая картинка ехала бы в каждом запросе. Вместо
  * неё модель видит пометку и может открыть картинку снова.
+ *
+ * maxImageTokens — сколько места картинкам текущего хода: страницы скана,
+ * открытые одна за другой, иначе заняли бы всё окно локальной модели. Остаются
+ * самые новые (последняя — всегда), вместо остальных — пометка.
  */
-function prepareForRequest(messages, limit) {
+function prepareForRequest(messages, limit, { maxImageTokens = Infinity } = {}) {
   messages = closeOrphanToolUses(messages);
   const boundary = lastUserTurnIndex(messages);
+  const crowded = crowdedImages(messages, boundary, maxImageTokens);
   return messages.map((m, i) => {
+    if (i >= boundary && m.role === 'user' && (m.blocks || []).some((b) => crowded.has(b))) {
+      return {
+        ...m,
+        blocks: m.blocks.map((b) => (crowded.has(b)
+          ? { ...b, image: { ...b.image, data: undefined }, content: `${b.content || ''}\n${crowdedImageNote(b.image.path)}` }
+          : b)),
+      };
+    }
     if (i >= boundary || m.role !== 'user') return m;
     let changed = false;
     const blocks = (m.blocks || []).map((b) => {
@@ -116,6 +129,25 @@ function closeOrphanToolUses(messages) {
     }
   }
   return out || messages;
+}
+
+/** Картинки текущего хода, которым не хватило места: старые уступают новым. */
+function crowdedImages(messages, boundary, maxTokens) {
+  const out = new Set();
+  let used = 0;
+  for (let i = messages.length - 1; i >= Math.max(0, boundary); i--) {
+    for (const b of [...(messages[i].blocks || [])].reverse()) {
+      if (b.type !== 'tool_result' || !b.image?.data) continue;
+      const tokens = imageTokens(b.image);
+      if (used && used + tokens > maxTokens) out.add(b);
+      else used += tokens;
+    }
+  }
+  return out;
+}
+
+function crowdedImageNote(p) {
+  return `[картинка ${p} убрана из запроса: вместе с более новыми она не помещается в контекст; нужна снова — вызови view_image]`;
 }
 
 function pastImageNote(p) {

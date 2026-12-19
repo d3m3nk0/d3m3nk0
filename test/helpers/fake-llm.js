@@ -11,6 +11,7 @@
  *       /json/v1      — stream: true молча игнорируется, ответ — обычный JSON
  *       /stream/v1    — SSE (по умолчанию)
  *       /nousage/v1   — SSE без usage: провайдер «не умеет» считать токены
+ *       /novision/v1  — 500 на любой запрос с картинкой, как llama.cpp без mmproj
  *       /nooptions/v1 — 400 на stream_options: старый сервер, стриминг работает
  *   - для SSE:
  *       системный промпт кота-суммаризатора («### TASK») — резюме SUMMARY_TEXT;
@@ -168,6 +169,10 @@ function startFakeLlm(opts = {}) {
     if (mode === 'nooptions' && payload.stream_options) {
       res.writeHead(400, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ error: { message: 'unknown parameter: stream_options' } }));
+    }
+    if (mode === 'novision' && images.length) {
+      res.writeHead(500, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ error: { message: 'image input is not supported - hint: if this is unexpected, you may need to provide the mmproj' } }));
     }
     if (mode === 'json') return whole();
 

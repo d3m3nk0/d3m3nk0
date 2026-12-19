@@ -19,6 +19,7 @@ const { childEnv } = require('./child-env');
 const { decodeOutput } = require('./console-encoding');
 const { tool: memoryTool } = require('./memory');
 const { tools: skillTools } = require('./skills');
+const { imageSize, shrinkImage, renderPdfPage } = require('./vision');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__pycache__', '.cache', '.d3m3nk0']);
@@ -134,6 +135,31 @@ function cropPlan(region, { width, height }) {
     outHeight: Math.max(1, Math.round(h * scale)),
     imageWidth: width,
     imageHeight: height,
+  };
+}
+
+/** view_image для PDF: одна страница (или её фрагмент) картинкой. */
+async function viewPdfPage(abs, input, ctx) {
+  const page = input.page == null ? 1 : Number(input.page);
+  const region = input.region === undefined ? null : parseRegion(input.region);
+  const out = await renderPdfPage(await fsp.readFile(abs), page, {
+    maxSide: IMAGE_MAX_SIDE, maxBytes: IMAGE_SHRINK_BYTES, region, plan: cropPlan, signal: ctx.signal,
+  });
+  const rel = path.relative(ctx.workdir, abs) || path.basename(abs);
+  const r = out.rect;
+  const note = r
+    ? tr(', фрагмент x={x}, y={y}, {w}×{h} из картинки {iw}×{ih}', { x: r.x, y: r.y, w: r.width, h: r.height, iw: out.full.width, ih: out.full.height }) +
+      (out.clamped ? tr(' (region выходил за край — обрезан по краю)') : '')
+    : `, ${out.width}×${out.height} px`;
+  return {
+    text: tr(
+      'PDF {file}: страница {page} из {total} показана картинкой ({kb} КБ{note}). Изображение передано тебе вместе с этим результатом — ты его видишь. Мелкий текст не разобрать — открой часть страницы через region, не додумывай.',
+      { file: rel, page, total: out.total, kb: Math.round(out.data.length / 1024), note },
+    ),
+    image: {
+      media_type: out.mediaType, data: out.data.toString('base64'), path: tr('{file}, стр. {page}', { file: rel, page }),
+      bytes: out.data.length, width: out.width, height: out.height,
+    },
   };
 }
 
@@ -683,7 +709,7 @@ const tools = [
     description:
       'Прочитать текст из PDF в рабочей папке (курсы, задачи, формуляры). Читай частями: ' +
       `pages — например "1-5, 8" (за раз до ${PDF_MAX_PAGES} страниц; без pages — первые ${PDF_DEFAULT_PAGES}). ` +
-      'Рисунки и сканы так не читаются — для них сохрани страницу картинкой и используй view_image.',
+      'Рисунки, схемы и сканы так не читаются — посмотри страницу через view_image с page.',
     input_schema: {
       type: 'object',
       properties: {
@@ -710,7 +736,7 @@ const tools = [
           let text = '';
           for (const it of content.items) text += (it.str || '') + (it.hasEOL ? '\n' : ' ');
           text = text.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-          parts.push(`${tr('--- страница {n} ---', { n })}\n${text || tr('(текста нет — скан или рисунок; используй view_image)')}`);
+          parts.push(`${tr('--- страница {n} ---', { n })}\n${text || tr('(текста нет — скан или рисунок; посмотри страницу: view_image с этим же path и page: {n})', { n })}`);
         }
         const last = list[list.length - 1];
         if (last < total) {
@@ -727,20 +753,21 @@ const tools = [
   {
     name: 'view_image',
     description:
-      'Посмотреть картинку из рабочей папки (png, jpg, jpeg, gif, webp): модель увидит её содержимое. ' +
-      'Для схем и рисунков задач, фото, скриншотов. Не превращай картинку в base64 сам — вызывай этот инструмент. ' +
-      'Если нужен мелкий фрагмент (штамп, размер, подпись на чертеже), передай region [x, y, ширина, высота] в пикселях: ' +
-      'придёт только вырезанная часть, крупнее и читаемее. Обрезка доступна только в окне агента.',
+      'Посмотреть картинку (png, jpg, jpeg, gif, webp) или страницу PDF (номер в page, по одной за вызов) из рабочей папки. ' +
+      'Для схем, сканов, фото, скриншотов; не превращай их в base64 сам. ' +
+      'Мелкое (подпись, размер, текст скана) смотри крупнее: region [x, y, ширина, высота] в пикселях. ' +
+      'region у картинок — только в окне агента, у PDF — везде.',
     input_schema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Путь к картинке (относительно рабочей папки)' },
+        path: { type: 'string', description: 'Путь относительно рабочей папки' },
+        page: { type: 'integer', description: 'Номер страницы PDF, по умолчанию 1' },
         region: {
           type: 'array',
           items: { type: 'number' },
           minItems: 4,
           maxItems: 4,
-          description: '[x, y, ширина, высота] в пикселях от левого верхнего угла; только в окне агента',
+          description: '[x, y, ширина, высота] от левого верхнего угла',
         },
       },
       required: ['path'],
@@ -748,8 +775,9 @@ const tools = [
     async run(input, ctx) {
       const abs = resolvePath(input, ctx);
       const ext = path.extname(abs).toLowerCase();
+      if (ext === '.pdf') return await viewPdfPage(abs, input, ctx);
       const mediaType = IMAGE_TYPES[ext];
-      if (!mediaType) throw new Error(tr('Не картинка или формат не поддержан: {ext}. Можно: {allowed}', { ext: ext || tr('без расширения'), allowed: Object.keys(IMAGE_TYPES).join(', ') }));
+      if (!mediaType) throw new Error(tr('Не картинка или формат не поддержан: {ext}. Можно: {allowed}', { ext: ext || tr('без расширения'), allowed: [...Object.keys(IMAGE_TYPES), '.pdf'].join(', ') }));
       const stat = await fsp.stat(abs);
       if (!stat.isFile()) throw new Error(tr('Это не файл: {name}', { name: abs }));
       if (stat.size > IMAGE_MAX_READ) throw new Error(tr('Картинка слишком большая: {mb} МБ (предел {max} МБ)', { mb: Math.round(stat.size / 1048576), max: IMAGE_MAX_READ / 1048576 }));
@@ -778,8 +806,11 @@ const tools = [
           (cropped.clamped ? tr(' (region выходил за край — обрезан по краю)') : '') +
           (cropped.scale > 1 ? tr(', увеличен до {w}×{h}', { w: cropped.width, h: cropped.height }) : '');
       }
-      // В окне Electron большие картинки уменьшаются (nativeImage); в CLI — как есть.
-      const resized = ctx.resizeImage ? await ctx.resizeImage(data, { maxSide: IMAGE_MAX_SIDE, maxBytes: IMAGE_SHRINK_BYTES }) : null;
+      // Размер нужен модели, чтобы назвать region: он считается в пикселях самого файла.
+      const original = region ? null : imageSize(data);
+      if (original) note += `, ${original.width}×${original.height} px`;
+      // Большие картинки уменьшаются: в окне — nativeImage, в CLI — canvas.
+      const resized = await (ctx.resizeImage || shrinkImage)(data, { maxSide: IMAGE_MAX_SIDE, maxBytes: IMAGE_SHRINK_BYTES });
       if (resized) {
         data = resized.data;
         type = resized.mediaType;
@@ -791,6 +822,7 @@ const tools = [
         );
       }
       const rel = path.relative(ctx.workdir, abs) || path.basename(abs);
+      const size = resized || imageSize(data);
       return {
         // Модели нужно однозначно: изображение — это файл, который она открыла сама,
         // а не вставка пользователя; пользователь видит то же превью в окне.
@@ -798,7 +830,7 @@ const tools = [
           'Файл {file} открыт ({kb} КБ{note}). Его изображение передано тебе вместе с этим результатом — ты его видишь. Пользователь видит ту же картинку в карточке инструмента. Мелкий текст читай осторожно: если не уверен в цифрах или буквах, так и скажи, не додумывай.',
           { file: rel, kb: Math.round(data.length / 1024), note },
         ),
-        image: { media_type: type, data: data.toString('base64'), path: rel, bytes: data.length },
+        image: { media_type: type, data: data.toString('base64'), path: rel, bytes: data.length, ...(size ? { width: size.width, height: size.height } : {}) },
       };
     },
   },
