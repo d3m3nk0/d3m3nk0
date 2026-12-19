@@ -8,8 +8,8 @@
  * «готово»; ошибка остаётся на экране, пока её не закроют. Закрыть раньше можно
  * всегда: клавиша или «Открыть окно», дальше о сервере расскажут строки в чате.
  *
- * Кот рисуется на обычном canvas: силуэт логотипа «надувается» в объём, по его
- * поверхности рассыпаны точки, каждый кадр они поворачиваются и освещаются.
+ * Кот рисуется на обычном canvas: фигура задана формулой (catShape), по её
+ * поверхности штрихами лежат точки, каждый кадр они поворачиваются и освещаются.
  * При «уменьшении движения» в системе — один неподвижный кадр.
  */
 (function () {
@@ -37,86 +37,145 @@
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
+  // Мягкое слияние двух форм: без складки на стыке, k — ширина перехода.
+  const blend = (a, b, k) => {
+    const h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.min(a, b) - (h * h * k) / 4;
+  };
+  const ball = (x, y, z, rx, ry, rz) => {
+    const k = Math.hypot(x / rx, y / ry, z / rz);
+    return ((k - 1) * k) / (Math.hypot(x / (rx * rx), y / (ry * ry), z / (rz * rz)) || 1e-6);
+  };
+  /** Сужающийся «палец» от a к b с радиусами ra → rb. */
+  const limb = (x, y, z, a, b, ra, rb) => {
+    const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz)));
+    return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - (ra + (rb - ra) * t);
+  };
 
-  const GRID = 4; // клеток сетки на единицу рисунка 64×64
-  const SIZE = 64 * GRID;
-
-  /** Высота поверхности над плоскостью рисунка: у края 0, дальше округляется. */
-  function inflate(d, thick, round) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = SIZE;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.scale(GRID, GRID);
-    ctx.fill(new Path2D(d), 'evenodd');
-    const alpha = ctx.getImageData(0, 0, SIZE, SIZE).data;
-    const dist = new Float32Array(SIZE * SIZE);
-    for (let i = 0; i < dist.length; i++) dist[i] = alpha[i * 4 + 3] > 127 ? 1e6 : 0;
-    // Расстояние до края: два прохода с соседями.
-    const pass = (from, to, step) => {
-      for (let i = from; i !== to; i += step) {
-        const x = i % SIZE;
-        if (!dist[i] || x === 0 || x === SIZE - 1) continue;
-        const up = i - step * SIZE;
-        const near = (j, w) => {
-          if (j >= 0 && j < dist.length && dist[j] + w < dist[i]) dist[i] = dist[j] + w;
-        };
-        near(i - step, 1);
-        near(up, 1);
-        near(up - 1, 1.414);
-        near(up + 1, 1.414);
-      }
-    };
-    pass(0, dist.length, 1);
-    pass(dist.length - 1, -1, -1);
-    const height = new Float32Array(dist.length);
-    for (let i = 0; i < dist.length; i++) {
-      const k = 1 - Math.min(1, dist[i] / GRID / round);
-      height[i] = dist[i] ? thick * Math.sqrt(1 - k * k) : 0;
-    }
-    return { dist, height };
+  /**
+   * Фигура сидящего кота: расстояние от точки до поверхности (минус — внутри).
+   * x вправо, y вниз, z к зрителю; кот симметричен, поэтому считаем одну половину.
+   */
+  function catShape(px, y, z) {
+    const x = Math.abs(px);
+    let d = ball(x, y + 14, z - 3, 10.4, 8.8, 9); // череп
+    d = blend(d, ball(x - 4.6, y + 10.4, z - 7.4, 4.4, 3.9, 4.2), 3); // щёки
+    d = blend(d, ball(x - 1.5, y + 9.3, z - 12, 2.5, 2.1, 2.3), 1.8); // подушечки усов
+    d = blend(d, ball(x, y + 7, z - 10.6, 2.3, 1.5, 2), 1.4); // подбородок
+    d = blend(d, limb(x, y, z, [0, -17.5, 10.6], [0, -11.4, 13.2], 1.9, 1.1), 2.2); // переносица
+    // Ухо: конус, сплюснутый спереди назад, с впадиной внутри.
+    let ear = limb(x, y, (z - 2) * 1.7 + 2, [5.8, -18.5, 2], [9.6, -30.5, 2], 5.6, 0.5) * 0.75;
+    ear = Math.max(ear, -limb(x, y, (z - 4.4) * 1.5 + 4.4, [6, -19.5, 4.4], [9.2, -28, 4.4], 4.1, 0.3) * 0.7);
+    d = blend(d, ear, 1.2);
+    d = blend(d, ball(x, y + 2, z - 0.5, 6.6, 8, 6.4), 3.5); // шея
+    d = blend(d, ball(x, y - 8, z - 1.2, 9, 14, 8.4), 4); // грудь
+    d = blend(d, ball(x, y - 17, z + 4, 11, 11.5, 9.5), 4); // спина и живот
+    d = blend(d, ball(x - 9, y - 19.5, z - 0.5, 5.4, 8.6, 8.6), 1.6); // бёдра
+    d = blend(d, limb(x, y, z, [4.1, 5, 5.4], [3.5, 25, 8.6], 3.7, 2.5), 1.3); // передние лапы
+    d = blend(d, ball(x - 3.7, y - 26.6, z - 10.6, 3.2, 2.1, 3.7), 1); // их стопы
+    return blend(d, ball(x - 10.4, y - 27, z - 7, 3, 1.8, 4.6), 1); // задние стопы
   }
 
-  /** Точки на поверхности: x, y, z, нормаль, рыхлость (насколько точку уносит пылью). */
-  function surface(out, d, count, thick, round, lift) {
-    const { dist, height } = inflate(d, thick, round);
-    const at = (x, y) => height[Math.min(SIZE - 1, Math.max(0, y)) * SIZE + Math.min(SIZE - 1, Math.max(0, x))];
-    const slope = (x, y) => [(at(x - 1, y) - at(x + 1, y)) * GRID / 2, (at(x, y - 1) - at(x, y + 1)) * GRID / 2];
-    // Точек столько, сколько поверхности в клетке: на крутом боку её больше, чем видно анфас.
-    const cells = [];
-    const sums = [];
-    let sum = 0;
-    for (let i = 0; i < dist.length; i++) {
-      if (!dist[i] && !dist[i + 1] && !dist[i + SIZE] && !dist[i + SIZE + 1]) continue; // ряд клеток снаружи: от него бок и начинается
-      sum += Math.min(7, Math.hypot(...slope(i % SIZE, (i / SIZE) | 0), 1));
-      cells.push(i);
-      sums.push(sum);
+  const EYE = { x: 4.35, y: -14.2, rx: 2.75, ry: 1.85, tilt: 0.24 };
+  /** Место точки в глазу: |u|, |v| ≤ 1 — внутри миндалины с поднятым внешним углом. */
+  function inEye(x, y) {
+    const [dx, dy] = [Math.abs(x) - EYE.x, y - EYE.y];
+    const u = (dx * Math.cos(EYE.tilt) - dy * Math.sin(EYE.tilt)) / EYE.rx;
+    const v = (dx * Math.sin(EYE.tilt) + dy * Math.cos(EYE.tilt)) / EYE.ry;
+    return { u, v, r: Math.abs(v) + u * u }; // парабола сверху и снизу: острые уголки
+  }
+
+  function normal(x, y, z) {
+    const e = 0.08;
+    const n = [catShape(x + e, y, z) - catShape(x - e, y, z), catShape(x, y + e, z) - catShape(x, y - e, z), catShape(x, y, z + e) - catShape(x, y, z - e)];
+    const len = Math.hypot(...n) || 1;
+    return n.map((c) => c / len);
+  }
+
+  /** Поставить точку на поверхность; null — не сошлось. */
+  function settle(x, y, z) {
+    for (let i = 0; i < 4; i++) {
+      const d = catShape(x, y, z);
+      const n = normal(x, y, z);
+      if (Math.abs(d) < 0.04) return { x, y, z, nx: n[0], ny: n[1], nz: n[2] };
+      x -= n[0] * d;
+      y -= n[1] * d;
+      z -= n[2] * d;
     }
-    for (let n = 0; n < count; n++) {
-      const want = Math.random() * sum;
-      let lo = 0;
-      for (let hi = sums.length - 1; lo < hi;) {
-        const mid = (lo + hi) >> 1;
-        if (sums[mid] < want) lo = mid + 1;
-        else hi = mid;
+    return null;
+  }
+
+  /** Поверхность спереди в точке (x, y) — для глаз, носа и усов. */
+  function front(x, y, lift) {
+    let z = 22;
+    for (let i = 0; i < 40; i++) {
+      const d = catShape(x, y, z);
+      if (d < 0.05) break;
+      z -= d * 0.8;
+    }
+    const [nx, ny, nz] = normal(x, y, z);
+    return { x, y, z: z + lift, nx, ny, nz };
+  }
+
+  /** Шерсть: короткие штрихи из точек. Ложатся по телу вниз, на морде — от носа. */
+  function fur(out, strokes) {
+    for (let made = 0, tries = 0; made < strokes && tries < strokes * 40; tries++) {
+      const [x, y, z] = [(Math.random() - 0.5) * 38, -33 + Math.random() * 63, -16 + Math.random() * 33];
+      if (Math.abs(catShape(x, y, z)) > 0.9) continue; // тонкий слой у поверхности: точки ложатся ровно
+      const p = settle(x, y, z);
+      if (!p || (p.nz < -0.55 && Math.random() < 0.6)) continue; // спину почти не видно
+      const face = p.y < -5;
+      if (!face && Math.random() < 0.3) continue; // на морде штрихи мельче и гуще
+      made++;
+      let [gx, gy, gz] = face ? [p.x, (p.y + 11) * 0.9, -4] : [p.x * 0.25, 10, 1.5];
+      const along = gx * p.nx + gy * p.ny + gz * p.nz;
+      gx += (Math.random() - 0.5) * 3.5 - along * p.nx;
+      gy += (Math.random() - 0.5) * 3.5 - along * p.ny;
+      gz -= along * p.nz;
+      const len = Math.hypot(gx, gy, gz) || 1;
+      const step = (face ? 0.22 : 0.34) / len;
+      const inner = p.y < -20 && p.z > 1.5 && p.nz > 0.2; // внутри уха темнее
+      const tint = (inner ? 0.55 : 0.8) + Math.random() * 0.36; // волоски разной яркости
+      const loose = Math.random() < 0.09 ? 0.25 + Math.random() * 0.35 : 0;
+      for (let i = 0; i < 4; i++) {
+        const q = { ...p, x: p.x + gx * step * i, y: p.y + gy * step * i, z: p.z + gz * step * i, tint: tint * (1 - i * 0.09), loose };
+        if (q.nz > 0 && q.y < -10 && q.y > -19 && inEye(q.x, q.y).r < 1.25) continue; // вокруг глаза — тёмная обводка
+        // Рот: от носа вниз и дугами в стороны.
+        const mx = Math.abs(q.x);
+        if (q.z > 11 && ((mx < 0.16 && q.y > -10.6 && q.y < -8.3) || (mx < 3 && Math.abs(q.y + 8.2 + 0.24 * (mx - 1.5) ** 2) < 0.17))) continue;
+        out.push(q);
       }
-      const [x, y] = [cells[lo] % SIZE, (cells[lo] / SIZE) | 0];
-      const [jx, jy] = [Math.random(), Math.random()];
-      const z = (at(x, y) * (1 - jx) + at(x + 1, y) * jx) * (1 - jy) + (at(x, y + 1) * (1 - jx) + at(x + 1, y + 1) * jx) * jy;
-      const [nx, ny] = slope(x, y);
-      const len = Math.hypot(nx, ny, 1);
-      const side = Math.random() < 0.3 ? -1 : 1;
-      out.push({
-        x: (x + jx) / GRID,
-        y: (y + jy) / GRID,
-        z: side * z + lift,
-        nx: nx / len, ny: ny / len, nz: side / len,
-        loose: Math.random() < 0.05 ? 0.25 + Math.random() * 0.35 : 0,
-      });
+    }
+  }
+
+  function face(out) {
+    for (const side of [-1, 1]) {
+      for (let n = 0; n < 520; n++) {
+        const [x, y] = [side * (EYE.x + (Math.random() - 0.5) * 6), EYE.y + (Math.random() - 0.5) * 5];
+        const { u, v, r } = inEye(x, y);
+        if (r > 0.96 || Math.abs(u + 0.06) < 0.17 * Math.sqrt(1 - Math.min(1, Math.abs(v)))) continue; // просвет — зрачок
+        const glint = Math.hypot(x - side * EYE.x + 0.75, (y - EYE.y + 0.6) * 1.2) < 0.42;
+        out.push({ ...front(x, y, 0.25), eye: glint ? 'glint' : 'iris', tint: 0.55 + 0.45 * Math.min(1, Math.abs(u) + (v + 1) * 0.3) });
+      }
+      // Усы: растут из подушечек, к кончику тоньше.
+      for (let w = 0; w < 4; w++) {
+        const root = front(side * 2.4, -9.9 + w * 0.6, 0);
+        for (let i = 0; i < 34; i++) {
+          const s = i / 33;
+          out.push({ ...root, x: root.x + side * s * (13 - w * 0.6), y: root.y + s * (w * 2 - 3.6) + s * s * 2.6, z: root.z - s * s * 5, nx: 0, ny: 0, nz: 1, whisker: s, tint: 0.95 - s * 0.6 });
+        }
+      }
+    }
+    for (let n = 0; n < 170; n++) { // нос — треугольник углом вниз
+      const v = Math.random();
+      const x = (Math.random() - 0.5) * 2.5 * (1 - v * 0.85);
+      out.push({ ...front(x, -12 + v * 1.4, 0.12), eye: 'nose', tint: 0.75 + Math.random() * 0.25 });
     }
   }
 
   // Хвост длиннее, чем в логотипе: по нему видно и объём, и улетающую пыль.
-  const TAIL = [[25, 53], [8, 66], [-9, 55], [-3, 41], [0, 33], [-5, 25], [-12, 27]];
+  const TAIL = [[-6, 23], [-22, 33], [-41, 24], [-36, 9], [-33, 0], [-37, -9], [-45, -7]];
   function tailPoint(s) {
     const k = s < 0.6 ? 0 : 3;
     const t = s < 0.6 ? s / 0.6 : (s - 0.6) / 0.4;
@@ -125,39 +184,50 @@
     return [0, 1].map((i) => u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i]);
   }
 
-  function tail(out, count) {
-    for (let n = 0; n < count; n++) {
-      const s = Math.random();
-      const [x, y] = tailPoint(s);
-      const [x2, y2] = tailPoint(Math.min(1, s + 0.01));
-      const [x1, y1] = tailPoint(Math.max(0, s - 0.01));
-      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  function tail(out, strokes) {
+    for (let n = 0; n < strokes; n++) {
+      const from = Math.random();
       const turn = Math.random() * Math.PI * 2;
-      const nx = (-(y2 - y1) / len) * Math.cos(turn);
-      const ny = ((x2 - x1) / len) * Math.cos(turn);
-      const nz = Math.sin(turn);
-      const r = 2.7 - 1.3 * s;
-      out.push({ x: x + nx * r, y: y + ny * r, z: nz * r, nx, ny, nz, s, loose: smooth(0.3, 1, s) });
+      const tint = 0.74 + Math.random() * 0.36;
+      for (let i = 0; i < 4; i++) {
+        const s = Math.min(1, from + i * 0.0055);
+        const [x, y] = tailPoint(s);
+        const [x2, y2] = tailPoint(Math.min(1, s + 0.01));
+        const [x1, y1] = tailPoint(Math.max(0, s - 0.01));
+        const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const nx = (-(y2 - y1) / len) * Math.cos(turn);
+        const ny = ((x2 - x1) / len) * Math.cos(turn);
+        const nz = Math.sin(turn);
+        const r = 2.9 - 0.9 * s;
+        out.push({ x: x + nx * r, y: y + ny * r, z: nz * r - 5 + 5 * s, nx, ny, nz, s, tint, loose: smooth(0.3, 1, s) });
+      }
+    }
+  }
+
+  /** Частицы внутри фигуры: кружат каждая по своей петле и просвечивают сквозь шерсть. */
+  function atoms(out, count) {
+    for (let made = 0, tries = 0; made < count && tries < count * 60; tries++) {
+      const [x, y, z] = [(Math.random() - 0.5) * 34, -30 + Math.random() * 58, -13 + Math.random() * 26];
+      if (catShape(x, y, z) > -1) continue;
+      if (z > 4 && y < -8 && Math.random() < 0.7) continue; // мордочка остаётся разборчивой
+      made++;
+      out.push({ x, y, z, nx: 0, ny: 0, nz: 1, atom: 1.2 + Math.random() * 2.6, speed: (0.5 + Math.random() * 1.1) * (Math.random() < 0.5 ? -1 : 1), tint: 0.35 + Math.random() * 0.65 });
     }
   }
 
   function buildCat() {
-    const shapes = document.getElementById('cat-logo').content;
-    const [head, body] = [...shapes.querySelectorAll('path[fill-rule="evenodd"]')].map((p) => p.getAttribute('d'));
     const points = [];
-    surface(points, body, 4300, 7, 6.5, -1);
-    surface(points, head, 4000, 8.5, 7, 4);
-    tail(points, 2600);
-    for (const lid of shapes.querySelectorAll('.cat-lid')) {
-      const eye = [];
-      surface(eye, lid.getAttribute('d'), 300, 0.8, 1, 10.5);
-      const mid = eye.reduce((sum, p) => sum + p.x, 0) / eye.length;
-      for (const p of eye) if (Math.abs(p.x - mid) > 0.42) points.push({ ...p, loose: 0, eye: true }); // просвет — зрачок
-    }
+    fur(points, 3900);
+    atoms(points, 1700);
+    face(points);
+    tail(points, 800);
     for (const p of points) {
+      p.loose = p.loose || 0;
+      p.head = p.s === undefined ? 1 - smooth(-7, -1, p.y) : 0; // насколько точка идёт за головой
       p.phase = Math.random();
       p.rate = 0.14 + Math.random() * 0.2;
-      p.size = 0.75 + Math.random() * 0.6;
+      p.size = p.whisker === undefined ? 0.65 + Math.random() * 0.5 : 0.6;
+      p.float = p.eye || p.whisker !== undefined || p.atom ? 0 : 0.35 + Math.random() ** 3 * 1.9; // большинство держит форму, часть парит над ней
       // Откуда точка прилетает при появлении и куда улетает в конце.
       const a = Math.random() * Math.PI * 2;
       const b = Math.acos(2 * Math.random() - 1);
@@ -174,19 +244,28 @@
   }
 
   const LIGHT = [-0.48, -0.62, 0.62];
-  const SHADES = 10;
+  const SHADES = 12;
   const FAR = 230; // камера: чем ближе, тем сильнее перспектива
+  const CELL = 1.6; // клетка глубины: ближние точки закрывают дальние
+  const COLS = 80;
+  const PAD = 90; // запас холста сверху и снизу, px: пыль не обрезается (столько же в style.css)
 
   function startCat(canvas) {
     const ctx = canvas.getContext('2d');
     const { points, orbit } = buildCat();
+    const depth = new Float32Array(COLS * COLS);
+    // Место точки на экране и её нормаль: один массив на все кадры, без мусора в памяти.
+    const STEP = 7;
+    const seen = new Float32Array(points.length * STEP);
+    const at = [0, 0, 0];
     const t0 = performance.now();
     const aim = { x: 0, y: 0 };
     const lean = { x: 0, y: 0 };
     let leaving = 0;
     let raf = 0;
+    let stopped = false;
     let colors = [];
-    let eyeColor = '';
+    let eyeColors = [];
     let lightTheme = false;
     let w = 0;
     let h = 0;
@@ -205,9 +284,10 @@
       colors = Array.from({ length: SHADES }, (_, i) => {
         const k = i / (SHADES - 1);
         const mix = accent.map((c, j) => Math.round(c + (ink[j] - c) * k * 0.75));
-        return `rgba(${mix.join(', ')}, ${(0.1 + 0.9 * k).toFixed(2)})`;
+        return `rgba(${mix.join(', ')}, ${(0.08 + 0.92 * k).toFixed(2)})`;
       });
-      eyeColor = `rgb(${accent.join(', ')})`;
+      eyeColors = [0.45, 0.7, 1].map((a) => `rgba(${accent.join(', ')}, ${a})`);
+      eyeColors.push('#ffffff');
     }
 
     function resize() {
@@ -224,23 +304,28 @@
       const t = still ? 3 : (now - t0) / 1000;
       const born = still ? 9 : t / 1.15;
       const gone = leaving ? Math.min(1, (now - leaving) / LEAVE_MS) : 0;
-      const unit = Math.min(w / 108, h / 78);
-      const cx = w / 2 + 7 * unit;
-      const cy = h / 2;
+      const unit = Math.min(w / 112, (h - 2 * PAD) / 74);
+      const cx = w / 2 + 8 * unit;
+      const cy = h / 2 + unit;
       lean.x += (aim.x - lean.x) * 0.06;
       lean.y += (aim.y - lean.y) * 0.06;
-      const yaw = Math.sin(t * 0.75 - 0.6) * 0.62 + lean.x * 0.35;
-      const pitch = Math.sin(t * 0.5) * 0.09 + lean.y * 0.2;
+      const yaw = Math.sin(t * 0.6 - 0.6) * 0.5 + lean.x * 0.25;
+      const pitch = 0.1 + Math.sin(t * 0.5) * 0.05 + lean.y * 0.12;
       const [sy, cyaw, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
-      const bob = Math.sin(t * 1.3) * 0.7;
+      // Голова живёт отдельно: оглядывается, следит за мышью, чуть склоняется.
+      const look = Math.sin(t * 0.83 + 0.7) * 0.3 + lean.x * 0.35;
+      const tip = Math.sin(t * 0.47) * 0.07;
+      const breath = 0.015 + Math.sin(t * 1.5) * 0.03;
       const gust = 0.75 + 0.25 * Math.sin(t * 0.9);
       const beat = t % 4.6;
       const lid = still ? 0 : beat > 4.3 ? 1 - Math.abs(beat - 4.45) / 0.15 : 0;
-      const dot = Math.max(1, unit * 0.27);
+      const dot = Math.max(0.9, unit * 0.22);
 
       ctx.clearRect(0, 0, w, h);
       const shades = colors.map(() => []);
-      const eyes = [];
+      const eyes = eyeColors.map(() => []);
+      const solid = born > 1.3 && !gone; // фигура собрана: дальние точки закрыты ближними
+      if (solid) depth.fill(-1e6);
 
       const project = (x, y, z) => {
         const x1 = x * cyaw + z * sy;
@@ -248,23 +333,67 @@
         const y2 = y * cp - z1 * sp;
         const z2 = y * sp + z1 * cp;
         const k = FAR / (FAR - z2);
-        return [cx + x1 * k * unit, cy + (y2 + bob) * k * unit, z2];
+        at[0] = cx + x1 * k * unit;
+        at[1] = cy + y2 * k * unit;
+        at[2] = z2;
+      };
+      const cellOf = (px, py) => {
+        const c = Math.floor((px - cx) / unit / CELL) + COLS / 2;
+        const r = Math.floor((py - cy) / unit / CELL) + COLS / 2;
+        return c < 1 || r < 1 || c > COLS - 2 || r > COLS - 2 ? -1 : r * COLS + c;
       };
 
-      for (const p of points) {
-        let { x, y, z } = p;
+      for (let n = 0; n < points.length; n++) {
+        const p = points[n];
+        const i = n * STEP;
+        seen[i + 6] = 0; // яркость 0 — не рисуем
+        let { x, y, z, nx, ny, nz } = p;
         let dim = 1;
+        if (p.atom) {
+          const a = t * p.speed + p.phase * 6.3;
+          x += Math.cos(a) * p.atom;
+          y += Math.sin(a * 0.8 + p.phase * 9) * p.atom * 1.3 - Math.sin(t * 0.6 + p.phase * 6.3);
+          z += Math.sin(a) * p.atom;
+          dim = 0.55 + 0.45 * Math.sin(t * 2.2 + p.phase * 40);
+        } else if (p.float) {
+          // Раздувается волной снизу вверх, и каждая точка плывёт в общем медленном потоке.
+          const calm = 1 - (p.s === undefined ? 0.6 * (1 - smooth(-7, -1, p.y)) : 0.3); // морда спокойнее
+          const puff = (0.35 + 0.65 * Math.sin(t * 1.5 + p.y * 0.11)) * p.float * 1.1 * calm;
+          const flow = p.float * 0.8 * calm;
+          x += nx * puff + Math.sin(t * 1.1 + p.y * 0.32 + p.phase * 2) * flow;
+          y += ny * puff + Math.sin(t * 0.9 + p.x * 0.3 + p.phase * 3) * flow * 0.8;
+          z += nz * puff + Math.cos(t * 1.2 + p.y * 0.27 + p.phase * 2) * flow;
+        }
         if (p.s !== undefined) {
           // Волна по хвосту: основание на месте, кончик отстаёт.
-          const a = Math.sin(t * 1.7 - p.s * 2.4) * 0.2 * p.s;
+          const a = (Math.sin(t * 1.9 - p.s * 2.8) * 0.36 + Math.sin(t * 0.7) * 0.14) * p.s;
           const [dx, dy] = [x - TAIL[0][0], y - TAIL[0][1]];
           x = TAIL[0][0] + dx * Math.cos(a) - dy * Math.sin(a);
           y = TAIL[0][1] + dx * Math.sin(a) + dy * Math.cos(a);
-          z += Math.sin(t * 1.1 - p.s * 2) * 5 * p.s;
+          const flick = p.s * p.s * 4; // кончик подёргивается сам по себе
+          x += Math.sin(t * 3.1 - p.s * 6) * flick;
+          y += Math.cos(t * 2.6 - p.s * 5) * flick * 0.6;
+          z += Math.sin(t * 1.3 - p.s * 2.4) * 11 * p.s;
+        } else {
+          if (p.eye && p.eye !== 'nose') y = EYE.y + 0.5 + (y - EYE.y - 0.5) * (1 - lid * 0.94);
+          if (p.whisker) y += Math.sin(t * 2.1 + p.whisker * 2) * 0.5 * p.whisker;
+          const grow = 1 + breath * (1 - p.head);
+          x *= grow;
+          z *= grow;
+          if (p.head) {
+            const ca = Math.cos(look * p.head);
+            const sa = Math.sin(look * p.head);
+            const cb = Math.cos(tip * p.head);
+            const sb = Math.sin(tip * p.head);
+            const x1 = x * ca + z * sa;
+            z = z * ca - x * sa;
+            const n1 = nx * ca + nz * sa;
+            nz = nz * ca - nx * sa;
+            nx = n1;
+            x = x1 * cb - (y + 4) * sb;
+            y = x1 * sb + (y + 4) * cb - 4;
+          }
         }
-        if (p.eye) y = 15.6 + (y - 15.6) * (1 - lid * 0.95);
-        x -= 32;
-        y -= 33;
         if (p.loose) {
           // Пыль: точку сносит вверх и вбок, она гаснет и появляется на своём месте.
           const life = (t * p.rate + p.phase) % 1;
@@ -289,23 +418,49 @@
           z += p.fz * gone * gone;
           dim *= 1 - gone;
         }
-        const nx = p.nx * cyaw + p.nz * sy;
-        const nz0 = p.nz * cyaw - p.nx * sy;
-        const ny = p.ny * cp - nz0 * sp;
-        const nz = p.ny * sp + nz0 * cp;
-        if (nz < -0.05 && !p.loose && !gone && born > 1.3) continue; // обратная сторона закрыта самим котом
-        const [px, py, pz] = project(x, y, z);
+        const nx1 = nx * cyaw + nz * sy;
+        const nz0 = nz * cyaw - nx * sy;
+        const ny1 = ny * cp - nz0 * sp;
+        const nz1 = ny * sp + nz0 * cp;
+        if (nz1 < -0.02 && !p.loose && solid) continue; // обратная сторона закрыта самим котом
+        project(x, y, z);
+        if (solid && !p.loose && !p.atom && p.whisker === undefined) {
+          const c = cellOf(at[0], at[1]);
+          if (c >= 0 && at[2] > depth[c]) depth[c] = at[2];
+        }
+        seen[i] = at[0];
+        seen[i + 1] = at[1];
+        seen[i + 2] = at[2];
+        seen[i + 3] = nx1;
+        seen[i + 4] = ny1;
+        seen[i + 5] = nz1;
+        seen[i + 6] = dim;
+      }
+
+      for (let n = 0; n < points.length; n++) {
+        const i = n * STEP;
+        const dim = seen[i + 6];
+        if (dim <= 0) continue;
+        const p = points[n];
+        const px = seen[i];
+        const py = seen[i + 1];
+        const pz = seen[i + 2];
+        if (solid && !p.atom) {
+          // Голова перед шеей, лапы перед грудью, тело перед хвостом.
+          const c = cellOf(px, py);
+          if (c >= 0 && depth[c] - pz > 4.6) continue;
+        }
         const size = dot * p.size * (1 + pz / 120);
         if (p.eye) {
-          if (dim > 0.3) eyes.push(px, py, size * 1.25);
+          if (dim < 0.3) continue;
+          eyes[p.eye === 'glint' ? 3 : Math.min(2, Math.floor(p.tint * 3))].push(px, py, size * (p.eye === 'nose' ? 1 : 1.25));
           continue;
         }
-        const lit = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
-        const rim = Math.pow(1 - Math.min(1, Math.abs(nz)), 2) * 0.55;
-        const tone = (lightTheme ? 0.95 - lit * 0.75 : 0.1 + lit * 0.85) + rim;
+        const lit = Math.max(0, seen[i + 3] * LIGHT[0] + seen[i + 4] * LIGHT[1] + seen[i + 5] * LIGHT[2]);
+        const rim = Math.pow(1 - Math.min(1, Math.abs(seen[i + 5])), 2.5) * 0.5;
+        const tone = p.whisker !== undefined || p.atom ? p.tint : ((lightTheme ? 0.98 - lit * 0.72 : 0.2 + lit * lit * 0.3 + lit * 0.5) + rim) * p.tint;
         const shade = Math.round(Math.min(1, tone) * dim * (SHADES - 1));
-        if (shade <= 0 && dim < 0.5) continue;
-        shades[Math.max(0, shade)].push(px, py, size);
+        if (shade > 0) shades[shade].push(px, py, size);
       }
 
       if (state.stage !== 'error') {
@@ -315,27 +470,24 @@
           const r = (o.ring ? 45 : 39) + o.spread * (1 + o.lag);
           const tilt = o.ring ? 0.42 : -0.3;
           const [ox, oz] = [Math.cos(a) * r, Math.sin(a) * r];
-          const [px, py, pz] = project(ox * Math.cos(tilt), ox * Math.sin(tilt) + oz * 0.36, oz);
-          // За котом кольцо не видно.
-          if (pz < 0 && Math.abs(px - cx) < 11 * unit && Math.abs(py - cy) < 28 * unit) continue;
+          project(ox * Math.cos(tilt), ox * Math.sin(tilt) + oz * 0.2, oz);
+          const [px, py, pz] = at;
+          const c = cellOf(px, py);
+          if (c >= 0 && depth[c] > pz) continue; // за котом кольцо не видно
           const shade = Math.round((1 - o.lag) * spin * (pz < 0 ? 0.45 : 0.85) * (SHADES - 1));
           if (shade > 0) shades[shade].push(px, py, dot * o.size * (1 + pz / 120));
         }
       }
 
-      const draw = (list) => {
-        for (let i = 0; i < list.length; i += 3) ctx.fillRect(list[i], list[i + 1], list[i + 2], list[i + 2]);
+      const draw = (list, i, palette) => {
+        ctx.fillStyle = palette[i];
+        for (let k = 0; k < list.length; k += 3) ctx.fillRect(list[k], list[k + 1], list[k + 2], list[k + 2]);
       };
-      shades.forEach((list, i) => {
-        ctx.fillStyle = colors[i];
-        draw(list);
-      });
-      ctx.fillStyle = eyeColor;
-      draw(eyes);
-      if (!still && !closedFully) raf = requestAnimationFrame(frame);
+      shades.forEach((list, i) => draw(list, i, colors));
+      eyes.forEach((list, i) => draw(list, i, eyeColors));
+      if (!still && !stopped) raf = requestAnimationFrame(frame);
     }
 
-    let closedFully = false;
     const redraw = () => {
       if (!raf) raf = requestAnimationFrame(frame);
     };
@@ -360,7 +512,7 @@
         leaving = performance.now();
       },
       stop() {
-        closedFully = true;
+        stopped = true;
         cancelAnimationFrame(raf);
         window.removeEventListener('resize', onResize);
         window.removeEventListener('pointermove', onMove);
