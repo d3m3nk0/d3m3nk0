@@ -216,7 +216,7 @@ function resolvePath(input, ctx) {
   const outside = !isWithin(ctx.workdir, abs) || !isWithin(realPath(ctx.workdir), realPath(abs));
   if (outside && !ctx.allowOutside) {
     throw new Error(
-      tr('Путь вне рабочей папки: {path}. Рабочая папка: {workdir}. Разрешите доступ вне неё в настройках, если это действительно нужно.', {
+      tr('Путь вне рабочей папки: {path}. Рабочая папка: {workdir}. Если файл оттуда нужен, пусть пользователь скопирует его в рабочую папку или выберет другую рабочую папку.', {
         path: abs, workdir: ctx.workdir,
       })
     );

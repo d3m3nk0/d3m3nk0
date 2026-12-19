@@ -8,6 +8,7 @@
  *  11. «Разрешать всегда» на git/node/powershell разрешало git push --force и любой код;
  *  14. разбор Markdown квадратичный на тексте с незакрытыми ** / __ / \( ;
  *  15. LoopGuard не считал таймаут команды ошибкой;
+ *  16. ошибка «путь вне рабочей папки» обещала настройку, которой нет;
  *  17. вложение из папки «..data» внутри рабочей папки считалось внешним;
  *  21. MCP-сервер с «__» в имени: вызов уходил не тому серверу;
  *  23. автозапуск на Windows вклеивал путь в строку cmd («%…%» раскрывался).
@@ -24,6 +25,7 @@ process.env.D3M3NK0_HOME = path.join(TMP, 'home'); // до require ядра: н�
 const perms = require('../src/core/permissions');
 const { needsApproval, LoopGuard } = require('../src/core/agent');
 const { runTool } = require('../src/core/tools');
+const I18N = require('../src/i18n/i18n');
 const { parseInline } = require('../src/renderer/markdown');
 const { attachFile } = require('../src/core/attachments');
 const { McpManager } = require('../src/core/mcp');
@@ -138,6 +140,27 @@ async function main() {
       assert.strictEqual(step(1), null);
       assert.strictEqual(step(2), null);
       assert.match(step(3) || '', /3 неудачных/, `таймаут не посчитан: ${content}`);
+    }
+  });
+
+  /* ---- 16. Ошибка о пути наружу говорит, что делать на самом деле ---- */
+
+  await check('путь вне рабочей папки: ошибка не обещает настройку, которой нет, на всех языках', async () => {
+    const outside = path.join(TMP, 'other', 'x.txt');
+    const workdir = path.join(TMP, 'wd');
+    fs.mkdirSync(workdir, { recursive: true });
+    const expected = { ru: /скопирует его в рабочую папку/, en: /copy it into the working folder/, fr: /le copier dans le dossier de travail/ };
+    try {
+      for (const [lang, re] of Object.entries(expected)) {
+        I18N.setLang(lang);
+        const err = await runTool('read_file', { path: outside }, { workdir, allowOutside: false }).then(() => null, (e) => e);
+        assert.ok(err, 'чтение снаружи прошло');
+        assert.ok(err.message.includes(outside) && err.message.includes(workdir), err.message);
+        assert.doesNotMatch(err.message, /настройк|settings|paramètres/i);
+        assert.match(err.message, re);
+      }
+    } finally {
+      I18N.setLang('ru');
     }
   });
 
