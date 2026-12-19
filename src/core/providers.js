@@ -1,5 +1,6 @@
 'use strict';
 const { tr } = require('../i18n/i18n');
+const { watchReasoning } = require('./repeat-guard');
 
 /**
  * Провайдеры моделей.
@@ -166,6 +167,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
   let current = null;
   let usage = null;
   let stopReason = null;
+  const reason = watchReasoning(onReasoning);
 
   for await (const raw of sseEvents(res)) {
     for (const data of dataLines(raw)) {
@@ -195,7 +197,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
         } else if (d.type === 'input_json_delta' && current) {
           current.json += d.partial_json || '';
         } else if (d.type === 'thinking_delta' && d.thinking) {
-          onReasoning?.(d.thinking); // только для показа, в блоки ответа не попадает
+          reason(d.thinking); // только для показа, в блоки ответа не попадает
         }
       } else if (ev.type === 'content_block_stop') {
         if (current) {
@@ -330,6 +332,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
   const calls = new Map(); // index -> { id, name, args }
   let usage = null;
   let stopReason = null;
+  const reason = watchReasoning(onReasoning);
 
   let finished = false;
   for await (const raw of sseEvents(res)) {
@@ -352,7 +355,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
       // Ход рассуждения (NVIDIA Nemotron, DeepSeek и др.): только для показа,
       // в text и историю не попадает.
       const reasoning = delta.reasoning_content || delta.reasoning;
-      if (reasoning) onReasoning?.(reasoning);
+      if (reasoning) reason(reasoning);
       if (delta.content) {
         text += delta.content;
         onText?.(delta.content);

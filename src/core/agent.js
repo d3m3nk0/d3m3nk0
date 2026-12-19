@@ -691,9 +691,17 @@ class Agent {
       }
     } catch (e) {
       const aborted = e.name === 'AbortError';
-      outcome = aborted ? 'stopped' : 'error';
+      const looped = e.code === 'D3_REASONING_LOOP'; // модель ходит по кругу в рассуждении (repeat-guard.js)
+      outcome = aborted ? 'stopped' : looped ? 'guard' : 'error';
+      if (looped && !live.streamed) {
+        // Ответа не было: пометка, чтобы в истории на вопрос остался ответ.
+        const note = { role: 'assistant', blocks: [{ type: 'text', text: tr('[Остановлено защитой от метаний: {reason}]', { reason: e.message }) }] };
+        this.messages.push(note);
+        this.record(note);
+      }
       if (live.streamed) this.savePartial(live.streamed, aborted ? tr('прервано пользователем') : tr('прервано: {error}', { error: e.message || e }));
       if (aborted) this.emit({ type: 'info', message: tr('Остановлено пользователем') });
+      else if (looped) this.emit({ type: 'guard_stop', message: tr('Остановился: {reason}. Отправьте запрос ещё раз или сформулируйте его иначе.', { reason: e.message }) });
       else this.emit({ type: 'error', message: String(e.message || e) });
     } finally {
       this.busy = false;

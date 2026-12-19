@@ -419,6 +419,8 @@
     ['Ошибка инструмента: {error}', 'Tool error: {error}', 'Erreur de l’outil : {error}'],
     ['[Остановлено защитой от метаний: {reason}]', '[Stopped by the loop guard: {reason}]', '[Arrêté par la protection anti-boucle : {reason}]'],
     ['Остановился: {reason}. Подскажите, что делать дальше.', 'Stopped: {reason}. Tell me what to do next.', 'Arrêté : {reason}. Dites-moi quoi faire ensuite.'],
+    ['модель зациклилась: повторяет в рассуждении одно и то же', 'the model is stuck in a loop: it keeps repeating the same thing in its reasoning', 'le modèle tourne en boucle : il répète la même chose dans son raisonnement'],
+    ['Остановился: {reason}. Отправьте запрос ещё раз или сформулируйте его иначе.', 'Stopped: {reason}. Send the request again or rephrase it.', 'Arrêté : {reason}. Renvoyez la requête ou reformulez-la.'],
     ['прервано пользователем', 'interrupted by the user', 'interrompu par l’utilisateur'],
     ['прервано: {error}', 'interrupted: {error}', 'interrompu : {error}'],
     ['Остановлено пользователем', 'Stopped by the user', 'Arrêté par l’utilisateur'],

@@ -21,6 +21,9 @@
  *       содержит «жди»    — пауза headerDelayMs до заголовков, потом обычный ответ
  *       содержит «долго»  — длинный поток (slowChunks кусков), для «Стоп»
  *       содержит «оборви» — несколько кусков и обрыв соединения
+ *       содержит «зациклись» — рассуждение по кругу без конца (пока клиент не уйдёт);
+ *                           «зациклись после текста» — то же, но сначала кусок ответа
+ *       содержит «думай подробно» — LONG_REASONING (код, таблица, план), потом LONG_ANSWER
  *       иначе             — короткий ответ из STREAM_CHUNKS
  *
  * Паузы между кусками щедрые (сотни мс) и задаются параметрами, чтобы
@@ -43,8 +46,23 @@ const USAGE = {
 const VIEW_CALL = { name: 'view_image', arguments: JSON.stringify({ path: 'pic.png' }) };
 const WRITE_CALL = { name: 'write_file', arguments: JSON.stringify({ path: 'denied.txt', content: 'не должно появиться' }) };
 
+// Обычное долгое рассуждение: похожие, но разные строки — код, INSERT, таблица, проверка шагов.
+const LONG_REASONING = [
+  'Сначала прикину таблицу.\n| n | n² | чётность |\n|---|---|---|\n',
+  ...Array.from({ length: 120 }, (_, i) => `| ${i} | ${i * i} | ${i % 2 ? 'нечётное' : 'чётное'} |\n`),
+  'Теперь скрипт.\n```sql\n',
+  ...Array.from({ length: 80 }, (_, i) => `INSERT INTO users (id, name, email, created_at) VALUES (${i}, 'user${i}', 'user${i}@example.com', '2026-12-19');\n`),
+  '```\nПроверю по шагам.\n',
+  ...Array.from({ length: 80 }, (_, i) => `Шаг ${i + 1}: сравниваю элемент ${i * 7 % 31} с опорным ${i * 5 % 23}, меняю местами и перехожу к следующему элементу массива.\n`),
+  // Тот же черновик кода трижды: перечитывание — ещё не зацикливание.
+  ...Array(3).fill('```js\nfor (let i = 0; i < rows.length; i++) {\n  if (!rows[i]) continue;\n  total += rows[i].sum;\n}\nreturn total;\n```\nПроверим ещё раз.\n'),
+];
+// В самом ответе повтор законен: его могли попросить.
+const LONG_ANSWER = 'одна и та же строка\n'.repeat(400);
+
 const sse = (o) => `data: ${JSON.stringify(o)}\n\n`;
 const delta = (content) => sse({ choices: [{ index: 0, delta: { content } }] });
+const thought = (reasoning_content) => sse({ choices: [{ index: 0, delta: { reasoning_content } }] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function lastUserText(payload) {
@@ -68,6 +86,7 @@ function startFakeLlm(opts = {}) {
   const cutAfter = opts.cutAfter ?? 3;
   const headerDelayMs = opts.headerDelayMs ?? 1500;
   const requests = [];
+  let loopsClosed = 0; // сколько бесконечных рассуждений клиент оборвал сам
   // Список моделей (GET /v1/models, как у Ollama) — для проверки профиля при выборе.
   const models = opts.models ?? ['model-ok'];
   const modelListRequests = [];
@@ -180,6 +199,23 @@ function startFakeLlm(opts = {}) {
       res.write(delta(AFTER_TOOL_TEXT));
       return done();
     }
+    // «зациклись» — рассуждение по кругу: без защиты кончилось бы только тайм-аутом теста.
+    if (/зациклись/.test(text)) {
+      if (/после текста/.test(text)) res.write(delta('Начало ответа.'));
+      res.write(thought('Нужно найти файл настроек и поправить порт.\n'));
+      while (alive()) {
+        res.write(thought('Хм, подождите. Проверим ещё раз: порт указан '));
+        res.write(thought('в настройках, значит, ответ верный.\n'));
+        await sleep(1);
+      }
+      loopsClosed += 1;
+      return;
+    }
+    if (/думай подробно/.test(text)) {
+      for (const c of LONG_REASONING) res.write(thought(c));
+      res.write(delta(LONG_ANSWER));
+      return done();
+    }
     // «обрежь» — view_image с region: правая половина crop.png 40×30;
     // «обрежь за краем» — region за пределами картинки (ожидается ошибка).
     if (/обрежь/.test(text)) {
@@ -257,10 +293,11 @@ function startFakeLlm(opts = {}) {
         url: (mode = 'stream') => `http://127.0.0.1:${port}/${mode}/v1`,
         requests,
         modelListRequests,
+        loopsClosed: () => loopsClosed,
         close: () => new Promise((r) => server.close(r)),
       });
     });
   });
 }
 
-module.exports = { startFakeLlm, STREAM_CHUNKS, WHOLE_TEXT, AFTER_TOOL_TEXT, USAGE };
+module.exports = { startFakeLlm, STREAM_CHUNKS, WHOLE_TEXT, AFTER_TOOL_TEXT, USAGE, LONG_REASONING, LONG_ANSWER };

@@ -23,7 +23,7 @@ const HOME = path.join(TMP_ROOT, 'home');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.D3M3NK0_HOME = HOME; // до require ядра: config.js читает его при загрузке
 
-const { startFakeLlm, STREAM_CHUNKS, WHOLE_TEXT, AFTER_TOOL_TEXT, USAGE } = require('./helpers/fake-llm');
+const { startFakeLlm, STREAM_CHUNKS, WHOLE_TEXT, AFTER_TOOL_TEXT, USAGE, LONG_REASONING, LONG_ANSWER } = require('./helpers/fake-llm');
 const { loadConfig } = require('../src/core/config');
 const { Session } = require('../src/core/session');
 const { Agent, buildSystemPrompt, loadProjectRules, projectRuleFiles, RULES_FILES, RULES_MAX_CHARS } = require('../src/core/agent');
@@ -1709,6 +1709,58 @@ async function main() {
     assert.strictEqual(g.check([call(4, 'd')], [res(4, 'exit code: 1')]), null);
     assert.ok(/неудачных/.test(g.check([call(5, 'e')], [res(5, 'exit code: 2')]) || '') === false, 'сработало на 2 подряд');
     assert.ok(/3 неудачных/.test(g.check([call(6, 'f')], [res(6, 'exit code: 2')]) || ''), 'не сработало на 3 подряд');
+  });
+
+  /* ---------------------- зацикливание в рассуждении ---------------------- */
+
+  await check('зацикливание: повтор в рассуждении обрывает запрос с понятным сообщением', async () => {
+    const closed = llm.loopsClosed();
+    const { ev, requests, agent } = await runLoop('зациклись');
+    const stop = ev.find((e) => e.type === 'guard_stop');
+    assert.ok(stop && /модель зациклилась/.test(stop.message), stop?.message || 'нет остановки');
+    assert.ok(!ev.some((e) => e.type === 'error'), 'показана ещё и ошибка');
+    assert.strictEqual(requests, 1, `запросов к модели: ${requests}`);
+    assert.strictEqual(ev.find((e) => e.type === 'idle').outcome, 'guard');
+    assert.strictEqual(agent.busy, false);
+    assert.deepStrictEqual(agent.history.map((m) => m.role), ['user', 'assistant'], 'вопрос остался без пометки');
+    assert.ok(/защитой от метаний/.test(JSON.stringify(agent.history.at(-1))));
+    const shown = ev.filter((e) => e.type === 'assistant_reasoning').map((e) => e.text).join('');
+    assert.ok(shown.length < 6000, `остановлено поздно: ${shown.length} символов`);
+    for (let i = 0; i < 100 && llm.loopsClosed() === closed; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(llm.loopsClosed(), closed + 1, 'соединение не закрыто: сервер продолжает генерировать');
+  });
+
+  await check('зацикливание: уже показанный текст ответа сохраняется с пометкой', async () => {
+    const { ev, agent } = await runLoop('зациклись после текста');
+    assert.ok(ev.some((e) => e.type === 'guard_stop'));
+    assert.strictEqual(agent.history.length, 2);
+    assert.ok(/^Начало ответа\.[^]*модель зациклилась/.test(agent.history.at(-1).blocks[0].text), agent.history.at(-1).blocks[0].text);
+  });
+
+  await check('зацикливание: долгое рассуждение с кодом и таблицей и повторы в ответе не обрываются', async () => {
+    const { ev, agent } = await runLoop('думай подробно');
+    assert.ok(!ev.some((e) => e.type === 'guard_stop' || e.type === 'error'), JSON.stringify(ev.find((e) => e.type === 'guard_stop' || e.type === 'error')));
+    assert.strictEqual(ev.filter((e) => e.type === 'assistant_reasoning').map((e) => e.text).join(''), LONG_REASONING.join(''));
+    assert.strictEqual(agent.history.at(-1).blocks[0].text, LONG_ANSWER);
+    assert.strictEqual(ev.find((e) => e.type === 'idle').outcome, 'done');
+  });
+
+  await check('зацикливание: абзац по кругу, счётчик попыток, короткий повтор', () => {
+    const { ReasoningGuard } = require('../src/core/repeat-guard');
+    const hit = (text) => {
+      const g = new ReasoningGuard();
+      for (let i = 0; i < text.length; i += 11) if (g.feed(text.slice(i, i + 11))) return true;
+      return false;
+    };
+    // Абзац из 150 разных слов (~900 символов) — длиннее, чем ловит точный период хвоста.
+    const para = Array.from({ length: 150 }, (_, i) => `мысль${i}`).join(' ') + '.\n';
+    assert.ok(hit(para.repeat(8)), 'длинный абзац по кругу не пойман');
+    assert.ok(!hit(para.repeat(3)), 'три прохода — ещё не зацикливание');
+    const attempts = Array.from({ length: 80 }, (_, i) => `Попытка ${i}: прочитаю файл ещё раз и проверю, что порт указан правильно, а потом отвечу пользователю.\n`).join('');
+    assert.ok(hit(attempts), 'одна мысль со счётчиком не поймана');
+    assert.ok(hit('0123456789'.repeat(500)), 'повтор без пробелов не пойман');
+    assert.ok(!hit('=====\n'.repeat(100)), 'короткий повтор оборван');
+    assert.ok(!hit(Array(20).fill(Array(20).fill('0').join(', ')).join('\n')), 'матрица нулей 20×20 оборвана');
   });
 
   /* ------------------------------ вложения ------------------------------ */

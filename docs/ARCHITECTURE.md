@@ -107,6 +107,7 @@ flowchart TB
 |---|---|---|
 | `src/core/agent.js` | цикл «модель → инструменты → модель», системный промпт (с разделом «Чьи указания выполнять»: текст из файлов и инструментов — данные), правила проекта из рабочей папки, гейт подтверждений, сжатие истории, защита от метаний | `Agent`, `buildSystemPrompt()`, `needsApproval()`, `LoopGuard` |
 | `src/core/providers.js` | перевод канонической истории в запрос Anthropic или OpenAI-совместимого API, разбор SSE-стрима, единый `usage`, оценка токенов | `runTurn()`, `endpoint()`, `estimateTokens()` |
+| `src/core/repeat-guard.js` | повтор в потоке рассуждения: модель дословно ходит по кругу — запрос обрывается (`D3_REASONING_LOOP`) | `watchReasoning()`, `ReasoningGuard` |
 | `src/core/resilience.js` | ожидание первого байта и тишины в стриме, повтор при 429/5xx и сбое сети, переход на запасную модель | `runWithRetry()` |
 | `src/core/console-encoding.js` | вывод команд → текст: UTF-8 или OEM-кодировка консоли Windows | `decodeOutput()` |
 | `src/core/tools.js` | встроенные инструменты: `read_file`, `write_file`, `edit_file`, `list_dir`, `glob_search`, `grep_search`, `run_command`, `read_pdf`, `view_image`; проверка, что путь внутри рабочей папки | `toolSchemas()`, `runTool()`, `resolvePath()` |
@@ -284,7 +285,7 @@ sequenceDiagram
 | `assistant_message` | ответ шага целиком (`partial: true` — оборван) |
 | `tool_start`, `tool_end` | инструмент запущен / завершён (`ok`, `output`) |
 | `info`, `error` | служебное сообщение / ошибка |
-| `guard_stop` | остановка защитой от метаний |
+| `guard_stop` | остановка защитой от метаний или от зацикливания в рассуждении |
 | `turn_end`, `idle` | ход закончен; агент свободен |
 | `mcp_status` | состояние MCP-серверов после сборки |
 
