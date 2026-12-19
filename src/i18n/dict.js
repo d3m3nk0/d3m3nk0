@@ -201,6 +201,10 @@
     ['Расширенно: все плагины в JSON', 'Advanced: all plugins as JSON', 'Avancé : tous les plugins en JSON'],
     ['Изменения применяются после «Сохранить».', 'Changes apply after “Save”.', 'Les modifications s’appliquent après « Enregistrer ».'],
     ['Отмена', 'Cancel', 'Annuler'],
+    ['Неизвестное значение настройки {field}', 'Unknown value of the setting {field}', 'Valeur inconnue du paramètre {field}'],
+    ['Температура: число от 0 до 2', 'Temperature: a number from 0 to 2', 'Température : un nombre de 0 à 2'],
+    ['Обрезка старых результатов: 0 или от 100 до 100000 токенов', 'Trimming of old results: 0 or 100 to 100000 tokens', 'Réduction des anciens résultats : 0 ou de 100 à 100000 jetons'],
+    ['Ожидание модели: от 10 до 600 секунд', 'Waiting for the model: 10 to 600 seconds', 'Attente du modèle : de 10 à 600 secondes'],
     ['Сохранить', 'Save', 'Enregistrer'],
 
     /* ------------------------------ окно: внешний вид ------------------------------ */

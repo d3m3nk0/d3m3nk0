@@ -26,6 +26,7 @@ const DEFAULTS = {
   azureKey: '',
   azureRegion: '', // например westeurope
   rate: 1,
+  pauseMs: 1800, // разговор без рук: столько тишины после речи — фраза закончена
 };
 const MAX_BYTES = 24 * 1048576; // у Groq предел 25 МБ на файл
 const MIME_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/wav': 'wav' };
@@ -62,6 +63,7 @@ function mergeVoice(config, patch = {}) {
   for (const k of ['autoSend', 'speak']) if (typeof patch[k] === 'boolean') next[k] = patch[k];
   if (typeof patch.voiceName === 'string') next.voiceName = patch.voiceName.slice(0, 200);
   if ('rate' in patch) next.rate = Math.min(2, Math.max(0.5, Number(patch.rate) || 1));
+  if ('pauseMs' in patch) next.pauseMs = Math.min(6000, Math.max(800, Math.round(Number(patch.pauseMs)) || DEFAULTS.pauseMs));
   return next;
 }
 

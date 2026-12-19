@@ -53,6 +53,8 @@ const DEFAULTS = {
   memory: true,
   // Голос (voice.js): ключ и модель распознавания, автоотправка, озвучка; {} — умолчания.
   voice: {},
+  // Уведомление системы «ответ готов», когда на окно не смотрят (main/notify.js).
+  notify: true,
   // Режим создателя (creator.js): агент правит копию d3m3nk0 по пути creatorRepo.
   creatorMode: false,
   creatorRepo: '',

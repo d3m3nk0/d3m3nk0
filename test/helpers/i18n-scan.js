@@ -51,6 +51,7 @@ const FILES = [
   'src/core/creator-guard.js',
   'src/core/summarizer.js',
   'src/core/rules.js',
+  'src/core/settings.js',
 ];
 
 // Русские литералы, которые намеренно не переводятся.

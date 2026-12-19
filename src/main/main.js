@@ -37,6 +37,7 @@ const { guardWindow } = require('./window-guard');
 const { applyGlass } = require('./glass');
 const { titleBarOptions, paintTitleBar } = require('./titlebar');
 const { createNotifier } = require('./notify');
+const { cleanSettings } = require('../core/settings');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'index.html');
 
@@ -356,20 +357,17 @@ ipcMain.handle('config:get', () => {
 });
 
 ipcMain.handle('config:set', async (_e, patch) => {
-  const clean = { ...patch };
+  let clean;
+  try {
+    clean = cleanSettings(patch, config); // границы значений
+  } catch (e) {
+    return { ok: false, error: e.message, field: e.field };
+  }
   if (!clean.apiKey || clean.apiKey.startsWith('••')) delete clean.apiKey;
   // Профили меняются только своими командами (profiles:*) — с проверкой и без ключей в окне.
   delete clean.profiles;
   delete clean.activeProfile;
   delete clean.voice; // голос — через voice:save
-  // Кот-суммаризатор: порог 30–95 и профиль фона — только существующий.
-  if ('summarizeThreshold' in clean) {
-    try {
-      clean.summarizeThreshold = profiles.parseThreshold(clean.summarizeThreshold) ?? 70;
-    } catch (e) {
-      return { ok: false, error: e.message };
-    }
-  }
   if ('backgroundProfile' in clean && clean.backgroundProfile != null && !profiles.findProfile(config, clean.backgroundProfile)) {
     return { ok: false, error: tr('Профиль для фоновых задач не найден') };
   }
@@ -969,6 +967,7 @@ ipcMain.handle('agent:compact', async () => {
 
 // Ход окончен и очередь пуста: уведомить, если на окно не смотрят.
 ipcMain.handle('turn:done', (_e, outcome) => {
+  if (config.notify === false) return false; // выключено в настройках
   const chat = Session.list().find((s) => s.id === session.id)?.name;
   return notifier.turnDone({ outcome, sessionId: session.id, chat });
 });

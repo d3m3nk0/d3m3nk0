@@ -127,6 +127,7 @@ flowchart TB
 | `src/core/session-search.js` | поиск подстроки по журналам всех чатов, без модели и индекса | `searchSessions()` |
 | `src/core/session-name.js` | авто-имя сессии из первых слов, без модели | `sessionName()` |
 | `src/core/config.js` | чтение и запись `config.json`, значения по умолчанию, пути | `loadConfig()`, `saveConfig()`, `HOME` |
+| `src/core/settings.js` | проверка настроек из окна: границы чисел, допустимые варианты | `cleanSettings()` |
 | `src/core/profiles.js` | профили провайдеров поверх обычных настроек, проверка сервера `GET /v1/models`, маскировка ключей для окна | `effectiveConfig()`, `probeProfile()`, `maskProfiles()` |
 | `src/core/autostart.js` | запуск локального сервера модели по `startCommand` профиля, если сервер не отвечает | `ensureServer()` |
 | `src/core/attachments.js` | вставленные и перетащенные файлы копируются в подпапку `Вложения` рабочей папки | `saveBytes()`, `attachFile()` |

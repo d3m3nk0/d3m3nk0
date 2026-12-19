@@ -1809,7 +1809,7 @@ async function talkListen() {
   setVoiceState('starting');
   try {
     recording = await window.Voice.record({
-      detector: window.Voice.pauseDetector(),
+      detector: window.Voice.pauseDetector({ pauseMs: voiceCfg().pauseMs || 1800 }),
       onLevel: (v) => micBtn.style.setProperty('--level', v.toFixed(2)),
     }).catch((e) => {
       throw new Error(micError(e));

@@ -1428,6 +1428,37 @@ async function testGlass() {
   });
 }
 
+async function testSettings() {
+  const { cleanSettings } = require('../src/core/settings');
+  const { mergeVoice } = require('../src/core/voice');
+  const saved = { contextBudget: 120000, maxTokens: 8192 };
+  const field = (patch, config = saved) => {
+    try {
+      cleanSettings(patch, config);
+      return null;
+    } catch (e) {
+      return e.field;
+    }
+  };
+
+  await check('настройки: границы проверяет главный процесс, ошибка называет поле', () => {
+    for (const [patch, name] of [
+      [{ temperature: 2.1 }, 'temperature'], [{ temperature: 'жарко' }, 'temperature'],
+      [{ toolResultTruncateTokens: 50 }, 'toolResultTruncateTokens'], [{ idleTimeoutMs: 1 }, 'idleTimeoutMs'],
+      [{ responseTimeoutMs: 9e9 }, 'responseTimeoutMs'], [{ summarizeThreshold: 99 }, 'summarizeThreshold'],
+      [{ contextBudget: 10 }, 'contextBudget'], [{ contextBudget: 10000 }, 'contextBudget'], [{ maxTokens: 90000 }, 'maxTokens'],
+      [{ permissionMode: 'all' }, 'permissionMode'], [{ provider: 'x' }, 'provider'], [{ language: 'de' }, 'language'],
+    ]) assert.strictEqual(field(patch), name, JSON.stringify(patch));
+  });
+
+  await check('настройки: верное сохраняется числом, пустое — по умолчанию, чужие поля не трогаются', () => {
+    assert.deepStrictEqual(cleanSettings({ temperature: '0,7', toolResultTruncateTokens: 0, contextBudget: '32 000', maxTokens: '4096', model: 'm' }, saved),
+      { temperature: 0.7, toolResultTruncateTokens: 0, contextBudget: 32000, maxTokens: 4096, model: 'm' });
+    assert.deepStrictEqual(cleanSettings({ temperature: '', contextBudget: '', idleTimeoutMs: null }, saved), { temperature: 0, contextBudget: 120000, idleTimeoutMs: 90000 });
+    assert.deepStrictEqual([100, 3000, 99999, 'x'].map((pauseMs) => mergeVoice({}, { pauseMs }).pauseMs), [800, 3000, 6000, 1800]);
+  });
+}
+
 async function testNotify() {
   const { createNotifier } = require('../src/main/notify');
   const setup = ({ visible = true, minimized = false, focused = false, supported = true } = {}) => {
@@ -1955,6 +1986,7 @@ async function main() {
   await testLook();
   await testGlass();
   await testTitleBar();
+  await testSettings();
   await testNotify();
   await testVoice();
   await testWindowGuard();

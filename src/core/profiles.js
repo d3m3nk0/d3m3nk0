@@ -243,4 +243,4 @@ async function probeWith(url, headers, signal, profile) {
   return { ok: true, models: ids.length };
 }
 
-module.exports = { parseThreshold, backgroundConfigOf, checkStartCommand, normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };
+module.exports = { parseLimits, parseThreshold, backgroundConfigOf, checkStartCommand, normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };
