@@ -14,6 +14,7 @@ const os = require('node:os');
 const HOME = process.env.D3M3NK0_HOME || path.join(os.homedir(), '.d3m3nk0');
 const CONFIG_FILE = path.join(HOME, 'config.json');
 const SESSIONS_DIR = path.join(HOME, 'sessions');
+const SECURITY_DIR = path.join(HOME, 'security'); // отчёты и снимки осмотра компьютера
 
 const DEFAULTS = {
   provider: 'anthropic', // 'anthropic' | 'openai' (любой OpenAI-совместимый endpoint)
@@ -127,4 +128,4 @@ function saveConfig(patch) {
   return next;
 }
 
-module.exports = { HOME, CONFIG_FILE, SESSIONS_DIR, DEFAULTS, loadConfig, saveConfig, ensureHome, configLoadError };
+module.exports = { HOME, CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR, DEFAULTS, loadConfig, saveConfig, ensureHome, configLoadError };

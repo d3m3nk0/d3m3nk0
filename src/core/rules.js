@@ -19,6 +19,7 @@
  *      вне рабочей папки, ask из файла, неразборчивая команда при запретах на пути;
  *   4. режим «Защитник»: команды, запись и MCP спрашивают всегда, п. 5 и 6 не действуют;
  *      осмотр (security_scan) — без вопроса, но с облачной моделью спрашивает;
+ *      список «это моё» (security_known) меняется только через вопрос;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
  *      write_file поверх чужого непустого файла спрашивает.
@@ -38,6 +39,7 @@ const { coveredByProgramRule, isAlwaysAllowed, isInterpreter, programOf } = requ
 const { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, WRITE_HINTS } = require('./dangerous');
 const { outsidePaths } = require('./outside-paths');
 const { creatorBlock } = require('./creator');
+const { knownQuestion } = require('./scan-compare');
 
 const RULES_FILE = 'agent.permissions.json';
 const RULES_KEY = RULES_FILE; // ключ пути файла правил после нормализации
@@ -581,9 +583,19 @@ function checkAction(action, ctx) {
   }
   if (snap.error) return deny(tr('Файл правил {file} с ошибкой: {error}. Инструменты не выполняются, пока файл не исправлен', { file: RULES_FILE, error: snap.error }), 'hard');
 
-  if (tool === 'security_scan') {
+  if (tool === 'security_scan' || tool === 'security_known') {
     if (!defenderActive) return deny(tr('Осмотр компьютера работает только в режиме «Защитник»'), 'hard');
-    if (ctx.cloud?.length) return ask(tr('Итог осмотра уйдёт в облако: {where}. В нём программы, сеть и имена файлов этого компьютера.', { where: ctx.cloud.join(', ') }), 'cloud');
+    const reasons = [];
+    if (tool === 'security_known' && input.action !== 'list') {
+      try {
+        reasons.push(knownQuestion(input)); // что скроется — из снимка, а не со слов модели
+      } catch (e) {
+        return deny(e.message, 'hard');
+      }
+    }
+    if (ctx.cloud?.length) reasons.push(tr('Итог осмотра уйдёт в облако: {where}. В нём программы, сеть и имена файлов этого компьютера.', { where: ctx.cloud.join(', ') }));
+    if (reasons.length) return ask(reasons.join('\n'), ctx.cloud?.length ? 'cloud' : 'mode');
+    return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
   }
 
   const rules = snap.rules || null;

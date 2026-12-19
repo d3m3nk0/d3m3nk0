@@ -384,6 +384,7 @@ const TOOL_ICONS = {
   skill_read: '🎓',
   skill_save: '🎓',
   security_scan: '🛡️',
+  security_known: '🛡️',
 };
 
 /** Главный аргумент вызова одной строкой: путь, команда или шаблон поиска. */
@@ -392,6 +393,7 @@ function toolArg(name, input = {}) {
   if (name === 'run_command') return String(input.command ?? '');
   if (name === 'glob_search' || name === 'grep_search') return [input.pattern, input.path].filter(Boolean).join('  ·  ');
   if (name === 'security_scan') return Array.isArray(input.sections) ? input.sections.join(', ') : '';
+  if (name === 'security_known') return [input.action, ...(Array.isArray(input.ids) ? input.ids : [])].join(' ');
   if (input.path != null) return String(input.path);
   const first = Object.values(input).find((v) => typeof v === 'string');
   return first ? first.slice(0, 120) : '';

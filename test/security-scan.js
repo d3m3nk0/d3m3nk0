@@ -203,7 +203,7 @@ async function main() {
     assert.match(res, /Процессы.*не собран.*сломалось/);
     assert.match(res, /Other AV/);
     const dir = path.join(process.env.D3M3NK0_HOME, 'security');
-    const files = fs.readdirSync(dir);
+    const files = fs.readdirSync(dir).filter((n) => n.endsWith('.md'));
     assert.strictEqual(files.length, 1);
     assert.match(fs.readFileSync(path.join(dir, files[0]), 'utf8'), /EventLog/);
   });

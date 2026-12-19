@@ -20,6 +20,7 @@ const { decodeOutput } = require('./console-encoding');
 const { tool: memoryTool } = require('./memory');
 const { tools: skillTools } = require('./skills');
 const { tool: scanTool } = require('./security-scan');
+const { tool: knownTool } = require('./scan-compare');
 const { imageSize, shrinkImage, renderPdfPage } = require('./vision');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
@@ -191,16 +192,16 @@ function realPath(abs) {
 }
 
 /**
- * Папки с ключами и журналами: .d3m3nk0 рабочей папки, config.json и sessions
- * в D3M3NK0_HOME. Встроенные инструменты в них не ходят ни в каком режиме —
+ * Папки с ключами и журналами: .d3m3nk0 рабочей папки, config.json, sessions и
+ * security (отчёты осмотра, список «это моё») в D3M3NK0_HOME. Встроенные инструменты в них не ходят ни в каком режиме —
  * агенту незачем читать собственные ключи, а прочитанное уходит модели.
  */
 function secretReason(abs, ctx) {
-  const { CONFIG_FILE, SESSIONS_DIR } = require('./config');
-  const secrets = [path.join(ctx.workdir, '.d3m3nk0'), CONFIG_FILE, SESSIONS_DIR];
+  const { CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR } = require('./config');
+  const secrets = [path.join(ctx.workdir, '.d3m3nk0'), CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR];
   const real = realPath(abs);
   const hit = secrets.some((s) => isWithin(s, abs) || isWithin(realPath(s), real));
-  return hit ? tr('Доступ закрыт: здесь настройки d3m3nk0 с ключами или журналы сессий ({path})', { path: abs }) : null;
+  return hit ? tr('Доступ закрыт: здесь настройки d3m3nk0 с ключами, журналы сессий или отчёты осмотра ({path})', { path: abs }) : null;
 }
 
 /**
@@ -847,7 +848,7 @@ const tools = [
 ];
 
 // Инструменты режима «Защитник»: их схемы уходят модели, только пока он включён.
-const defenderTools = [scanTool];
+const defenderTools = [scanTool, knownTool];
 
 const byName = new Map([...tools, ...defenderTools].map((t) => [t.name, t]));
 
