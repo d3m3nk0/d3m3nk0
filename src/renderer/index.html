@@ -15,7 +15,7 @@
          теме, чёрный на светлой (var(--strong)). Копии берутся из этого шаблона. -->
     <template id="cat-logo">
       <svg class="cat" viewBox="0 0 64 64" aria-hidden="true">
-        <!-- Аура режима создателя: видна только при body.creator (style.css). Лежит
+        <!-- Аура режимов «Создатель» и «Защитник»: видна при body.creator и body.defender (style.css). Лежит
              под силуэтом, поэтому сквозь прорези глаз светится cat-eyes. -->
         <g class="cat-aura">
           <ellipse class="cat-glow" cx="32" cy="31" rx="25" ry="31"/>
@@ -112,7 +112,11 @@
         </div>
         <button id="creator-toggle" class="badge creator-toggle" role="switch" aria-checked="false"
                 title="Режим создателя: агент правит копию d3m3nk0. Клик — включить или выключить">
-          <span class="ct-dot" aria-hidden="true"></span><span id="creator-toggle-text">Создатель</span>
+          <span class="ct-dot" aria-hidden="true"></span><span class="ct-icon" data-icon="pencil"></span><span class="ct-text">Создатель</span>
+        </button>
+        <button id="defender-toggle" class="badge creator-toggle" role="switch" aria-checked="false"
+                title="Режим «Защитник»: помощь с безопасностью компьютера и сети. Клик — включить или выключить">
+          <span class="ct-dot" aria-hidden="true"></span><span class="ct-icon" data-icon="shield"></span><span class="ct-text">Защитник</span>
         </button>
         <select id="lang-switch" class="badge lang-switch" title="Язык интерфейса" aria-label="Язык интерфейса">
           <option value="ru">RU</option>
@@ -389,6 +393,10 @@
                     <option value="allow-edits">allow-edits</option>
                     <option value="yolo">yolo</option>
                   </select>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-defender">Режим «Защитник»</label><div class="pane-note">Помощь с безопасностью компьютера и сети. Команды, запись и MCP спрашивают каждый раз, даже если разрешены всегда. «Создатель» при этом выключается.</div></div>
+                  <input id="s-defender" type="checkbox" class="switch" role="switch" />
                 </div>
                 <div class="look-row">
                   <div><label class="lr-title" for="s-language">Язык</label><div class="pane-note">Окна и ответов агента.</div></div>

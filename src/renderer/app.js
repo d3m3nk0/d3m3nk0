@@ -624,7 +624,7 @@ function updateStartChips() {
   if (!box) return;
   const cur = currentConfig?.live || currentConfig || {};
   const dir = cur.workdir || currentConfig?.workdir || '';
-  const mode = currentConfig?.permissionMode || 'ask';
+  const mode = shownMode();
   const chip = (icon, text, title, tab) => {
     const b = el('button', 'start-chip');
     b.type = 'button';
@@ -919,6 +919,11 @@ function renderAlways() {
 const modeBtn = $('mode-badge');
 const modeMenu = $('mode-menu');
 
+/** Действующий доступ: в «Защитнике» — ask, что бы ни было выбрано. */
+function shownMode() {
+  return currentConfig?.live?.defender ? 'ask' : currentConfig?.permissionMode || 'ask';
+}
+
 function renderMode(mode) {
   modeBtn.textContent = mode;
   modeBtn.dataset.mode = mode;
@@ -926,6 +931,7 @@ function renderMode(mode) {
 }
 
 function setModeMenu(open) {
+  if (open && currentConfig?.live?.defender) return addInfo(tr('В режиме «Защитник» доступ всегда ask. Выключите режим, чтобы выбрать другой.'));
   modeMenu.hidden = !open;
   modeBtn.setAttribute('aria-expanded', String(open));
   if (!open) return;
@@ -995,12 +1001,14 @@ async function refreshConfig() {
   $('workdir-badge').textContent = cur.creator ? `${tr('Создатель')} · ${workdir}` : workdir;
   $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
-  renderMode(cfg.permissionMode);
+  renderMode(shownMode());
   updateStartChips();
   // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
-  $('creator-toggle').classList.toggle('on', !!cur.creator);
-  $('creator-toggle').setAttribute('aria-checked', String(!!cur.creator));
-  document.body.classList.toggle('creator', !!cur.creator);
+  for (const mode of ['creator', 'defender']) {
+    $(`${mode}-toggle`).classList.toggle('on', !!cur[mode]);
+    $(`${mode}-toggle`).setAttribute('aria-checked', String(!!cur[mode]));
+    document.body.classList.toggle(mode, !!cur[mode]);
+  }
   // Пока MCP не прислал статус, показываем число серверов; потом — число
   // инструментов, и повторное открытие настроек его не затирает.
   if (!mcpToolsKnown) $('mcp-badge').textContent = `MCP: ${Object.keys(cfg.mcpServers || {}).length}`;
@@ -1043,7 +1051,7 @@ $('creator-toggle').onclick = async () => {
     addInfo(tr('Укажите папку копии d3m3nk0 и включите режим.'));
     await openSettings('creator');
     $('s-creator').checked = true;
-    renderDirty();
+    $('s-creator').dispatchEvent(new Event('change', { bubbles: true })); // снимет «Защитника» и отметит правку
     return;
   }
   const btn = $('creator-toggle');
@@ -1065,6 +1073,31 @@ $('creator-toggle').onclick = async () => {
     btn.disabled = false;
   }
 };
+
+// Режим «Защитник» одним кликом. «Создателя» при включении выключает главный процесс.
+$('defender-toggle').onclick = async () => {
+  if (busy) {
+    addInfo(tr('Режим «Защитник» переключается, когда агент не занят.'));
+    return;
+  }
+  const turnOn = !currentConfig?.live?.defender;
+  const btn = $('defender-toggle');
+  btn.disabled = true;
+  try {
+    const res = await window.d3.setConfig({ defenderMode: turnOn });
+    if (!res.ok) return addError(res.error || tr('Не удалось переключить режим «Защитник»'));
+    await refreshConfig();
+    addInfo(
+      turnOn
+        ? tr('Режим «Защитник» включён: помогаю с безопасностью компьютера и сети. Команды и правки спрашивают каждый раз.')
+        : tr('Режим «Защитник» выключен')
+    );
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+for (const icon of document.querySelectorAll('.ct-icon')) icon.append(window.StartScreen.icon(icon.dataset.icon));
 
 /**
  * Переименование прямо в списке: кнопка сессии меняется на поле ввода.

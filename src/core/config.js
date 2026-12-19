@@ -58,6 +58,8 @@ const DEFAULTS = {
   // Режим создателя (creator.js): агент правит копию d3m3nk0 по пути creatorRepo.
   creatorMode: false,
   creatorRepo: '',
+  // Режим «Защитник» (defender.js): помощь с безопасностью, доступ всегда ask.
+  defenderMode: false,
 };
 
 function ensureHome() {

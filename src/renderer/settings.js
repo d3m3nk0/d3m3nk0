@@ -43,6 +43,7 @@ const SETTING_FIELDS = [
   { id: 's-notify', key: 'notify', ...YES },
   { id: 's-creator', key: 'creatorMode', ...YES },
   { id: 's-creator-repo', key: 'creatorRepo' },
+  { id: 's-defender', key: 'defenderMode', ...YES },
   { id: 's-mcp', key: 'mcpServers', show: (v) => JSON.stringify(v || {}, null, 2), read: (v) => JSON.parse(v || '{}') },
 ];
 
@@ -159,6 +160,9 @@ for (const type of ['input', 'change']) {
   settingsDlg.addEventListener(type, (e) => {
     if (e.target.id === 'settings-search') return;
     setFieldError(e.target.id, '');
+    // Режимы вместе не работают: включили один — второй снимается.
+    const rival = { 's-creator': 's-defender', 's-defender': 's-creator' }[e.target.id];
+    if (rival && e.target.checked) $(rival).checked = false;
     if (type === 'change') syncSegments();
     closeAsked = false;
     renderDirty();

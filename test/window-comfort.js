@@ -591,6 +591,85 @@ async function main() {
       assert.deepStrictEqual(await evaluate(auras), [false, false], 'аура осталась после выключения');
     });
 
+    await check('«Защитник» и «Создатель»: переключаются в шапке по очереди, рамка и кот зелёные, доступ ask', async () => {
+      const state = `['creator', 'defender'].map((m) => [document.body.classList.contains(m), document.getElementById(m + '-toggle').getAttribute('aria-checked')].join())`;
+      const click = async (id, cls, on) => {
+        await evaluate(`document.getElementById('${id}').click()`);
+        await until(`document.body.classList.contains('${cls}') === ${on} && !document.getElementById('${id}').disabled`);
+      };
+      const saved = () => {
+        const c = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
+        return [c.creatorMode, c.defenderMode];
+      };
+      const color = (expr) => evaluate(`getComputedStyle(${expr}`);
+      const before = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).permissionMode;
+      try {
+        await evaluate(`window.d3.setMode('allow-edits').then(refreshConfig)`);
+        await click('creator-toggle', 'creator', true); // папка копии осталась от проверки ауры
+        assert.deepStrictEqual(await evaluate(state), ['true,true', 'false,false']);
+        const blue = await color(`document.querySelector('.companion .cat-eyes')).fill`);
+        const frame = await color(`document.querySelector('main')).boxShadow`);
+
+        await click('defender-toggle', 'defender', true);
+        assert.deepStrictEqual(await evaluate(state), ['false,false', 'true,true']);
+        assert.deepStrictEqual(saved(), [false, true]);
+        assert.strictEqual(await evaluate(`[...document.querySelectorAll('#brand-cat .cat-aura, .companion .cat-aura')].every((g) => g.checkVisibility())`), true, 'кот не светится');
+        assert.notStrictEqual(await color(`document.querySelector('.companion .cat-eyes')).fill`), blue, 'цвет кота как у «Создателя»');
+        assert.notStrictEqual(await color(`document.querySelector('main')).boxShadow`), frame, 'цвет рамки как у «Создателя»');
+        assert.strictEqual(await evaluate(`document.getElementById('mode-badge').textContent`), 'ask');
+        await evaluate(`document.getElementById('mode-badge').click()`);
+        assert.strictEqual(await evaluate(`document.getElementById('mode-menu').hidden`), true, 'выбор доступа в режиме ничего бы не изменил');
+        await snap('defender');
+
+        await click('creator-toggle', 'creator', true);
+        assert.deepStrictEqual(await evaluate(state), ['true,true', 'false,false']);
+        assert.deepStrictEqual(saved(), [true, false]);
+
+        // В настройках включение одного сразу снимает второй.
+        await evaluate(`openSettings('work')`);
+        await evaluate(`document.getElementById('s-defender').click()`);
+        assert.deepStrictEqual(await evaluate(`['s-creator', 's-defender'].map((id) => document.getElementById(id).checked)`), [false, true]);
+        await snap('defender-settings');
+        await evaluate(`document.getElementById('save-settings').click()`);
+        await until(`!document.getElementById('settings').open && document.body.classList.contains('defender')`);
+        await click('defender-toggle', 'defender', false);
+        assert.deepStrictEqual(await evaluate(state), ['false,false', 'false,false']);
+        assert.strictEqual(await evaluate(`document.getElementById('mode-badge').textContent`), 'allow-edits', 'прежний доступ вернулся');
+      } finally {
+        await evaluate(`document.getElementById('settings').close(); window.d3.setConfig({ creatorMode: false, defenderMode: false, permissionMode: '${before}' }).then(refreshConfig)`);
+      }
+    });
+
+    await check('шапка: оба переключателя помещаются при любой ширине чата на трёх языках', async () => {
+      const win = `const win = electron.BrowserWindow.getAllWindows()[0];`;
+      const before = await inMain(`${win} return win.getBounds();`);
+      const side = await evaluate(`document.getElementById('sidebar').getBoundingClientRect().width`);
+      try {
+        for (const width of [1400, 1150, 1000, 900]) {
+          const inner = await inMain(`${win} win.setSize(${width}, 600); return win.getContentBounds().width;`);
+          await until(`innerWidth === ${inner}`);
+          for (const lang of ['ru', 'en', 'fr']) {
+            await evaluate(`window.d3.setConfig({ language: '${lang}' }).then(refreshConfig)`);
+            for (const panel of [240, 320, 9999]) {
+              const bad = await evaluate(`(() => {
+                setSidebarWidth(${panel});
+                const h = document.querySelector('header');
+                const right = h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingRight);
+                const items = [...h.querySelectorAll('.badge')].map((n) => n.getBoundingClientRect());
+                return items.filter((r, i) => r.right > right + 1 || (i && r.left < items[i - 1].right - 1)).map((r) => [r.left, r.right, right]);
+              })()`);
+              assert.deepStrictEqual(bad, [], `окно ${width}, панель ${panel}, ${lang}`);
+            }
+          }
+          await evaluate(`setSidebarWidth(240)`);
+          await snap(`header-${width}`);
+        }
+      } finally {
+        await inMain(`${win} win.setBounds(${JSON.stringify(before)}); return true;`);
+        await evaluate(`setSidebarWidth(${side}); window.d3.setConfig({ language: 'ru' }).then(refreshConfig)`);
+      }
+    });
+
     await check('/compact: команда и кнопка сжимают, чат цел, сообщение ждёт в очереди, «Стоп» отменяет', async () => {
       const infos = `[...document.querySelectorAll('#transcript > .msg.info')].map((n) => n.textContent)`;
       const covered = `window.d3.memory().then((m) => m.covered)`;

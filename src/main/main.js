@@ -19,6 +19,7 @@ const tr = I18N.tr;
 const profiles = require('../core/profiles');
 const autostart = require('../core/autostart');
 const creator = require('../core/creator');
+const { defenderConfig } = require('../core/defender');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
 const { collectLibrary } = require('../core/library');
@@ -49,8 +50,8 @@ let win = null;
 let config = loadConfig();
 I18N.setLang(config.language); // язык меню, диалогов и сообщений ядра
 // Настройки, по которым идут запросы: активный профиль провайдера поверх обычных полей.
-// Профиль поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0).
-const live = () => creator.creatorConfig(profiles.effectiveConfig(config));
+// Профиль поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0) или «Защитник» (доступ ask).
+const live = () => defenderConfig(creator.creatorConfig(profiles.effectiveConfig(config)));
 // Новая сессия запоминает папку, в которой начата: по ней чаты группируются слева.
 const freshSession = () => new Session(undefined, { workdir: config.workdir });
 let session = freshSession();
@@ -369,7 +370,7 @@ ipcMain.handle('config:get', () => {
     hasKey: !!config.apiKey,
     voice: voiceView(),
     profiles: profiles.maskProfiles(config.profiles), // ключи профилей в окно не уходят
-    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive },
+    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive, defender: cur.defenderActive },
     creatorSuggest: creator.suggestRepo(),
   };
 });

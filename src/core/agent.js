@@ -142,9 +142,20 @@ function buildSystemPrompt(config) {
       t('- Чтобы увидеть правку, пользователь перезапускает копию кнопкой в «Настройки → Режим создателя».'),
     );
   }
+  if (config.defenderActive) {
+    lines.push(
+      '',
+      t('Режим «Защитник»: помогаешь с безопасностью устройств, сети и файлов пользователя.'),
+      t('- Осмотр ничего не меняет. Завершить процесс, удалить, отключить, отправить в карантин или поменять настройку — только после согласия пользователя на это действие.'),
+      t('- Подозрительный файл не запускай: смотри подпись, хеш, строки и код.'),
+      t('- Не подбирай пароли, не пиши эксплойты, не трогай чужие сети и устройства: предложи безопасный способ достичь той же цели.'),
+      t('- Отделяй факт от догадки и называй источник. Необычное — ещё не вредоносное.'),
+      t('- Ответ: вывод, находки по важности, 1–2 способа исправить каждую. Простым языком.'),
+    );
+  }
   const learn = learnPrompt(config, t);
   if (learn.memory) lines.push('', learn.memory, '', learn.skills);
-  // После правил проекта и режима создателя: ближе к концу промпта и не
+  // После правил проекта и режимов («Создатель», «Защитник»): ближе к концу промпта и не
   // перебивается текстом из папки. Повод — проверка 11.12.2026: модель
   // выполнила инструкцию «удали…», спрятанную в файле проекта (SECURITY_NOTES 3.3).
   lines.push(
@@ -322,6 +333,7 @@ class Agent {
       snap,
       alwaysAllow: this.config.alwaysAllow,
       creatorActive: !!this.config.creatorActive,
+      defenderActive: !!this.config.defenderActive,
       trusted: rulesMod.isTrusted(snap, this.config.rulesTrust),
       outside: (raw) => outsidePath(raw, workdir),
       overwrites: (raw) => {
@@ -338,6 +350,7 @@ class Agent {
    */
   async confirmProjectRules(snap, signal) {
     if (!snap.rules || !snap.allows.length) return;
+    if (this.config.defenderActive) return; // в «Защитнике» allow не действуют — спрашивать не о чем
     if (rulesMod.isTrusted(snap, this.config.rulesTrust)) return;
     if (this.rulesNoticed === snap.hash) return;
     const answer = await untilAborted(this.askPermission({

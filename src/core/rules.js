@@ -17,8 +17,9 @@
  *   2. deny из файла — побеждает всегда, никакой allow его не снимает;
  *   3. вопрос: выход за рабочую папку в yolo, опасный список, команда с путём
  *      вне рабочей папки, ask из файла, неразборчивая команда при запретах на пути;
- *   4. allow из файла — только если файл принят пользователем;
- *   5. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
+ *   4. режим «Защитник»: команды, запись и MCP спрашивают всегда, п. 5 и 6 не действуют;
+ *   5. allow из файла — только если файл принят пользователем;
+ *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
  *      write_file поверх чужого непустого файла спрашивает.
  *
  * Нет файла — поведение в точности как без этого модуля (кроме жёсткого
@@ -553,7 +554,7 @@ function modeAsks(mode, toolName, input, alwaysAllow) {
 /**
  * Решение по действию — одна точка для всех инструментов и внутренних операций.
  *   action: { tool, input } | { kind: 'internal', op }
- *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, trusted, outside(raw) → abs|null,
+ *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, defenderActive, trusted, outside(raw) → abs|null,
  *         overwrites(raw) → abs|null — чужой файл, который заменит write_file }
  * → { verdict: 'allow'|'ask'|'deny', reason, source, outside?, offerAlways }
  *   source: hard | rules | outside | danger | opaque | overwrite | always | mode | internal.
@@ -564,7 +565,8 @@ function checkAction(action, ctx) {
   if (action.kind === 'internal') return { verdict: 'allow', source: 'internal', reason: null };
 
   const { tool, input = {} } = action;
-  const { mode = 'ask', workdir, snap = { exists: false }, alwaysAllow = [], creatorActive = false, trusted = false } = ctx;
+  const { workdir, snap = { exists: false }, alwaysAllow = [], creatorActive = false, defenderActive = false, trusted = false } = ctx;
+  const mode = defenderActive ? 'ask' : ctx.mode || 'ask';
   const deny = (reason, source) => ({ verdict: 'deny', reason, source, offerAlways: false });
   const ask = (reason, source, extra = {}) => ({ verdict: 'ask', reason, source, offerAlways: false, ...extra });
 
@@ -638,7 +640,13 @@ function checkAction(action, ctx) {
   if (asked) return ask(ruleReason(asked), 'rules');
   if (opaque) return ask(tr('Команду не удалось разобрать (переменные, экранирование), а в проекте есть запреты на пути — нужно подтверждение'), 'opaque');
 
-  // 4. allow из файла — только принятый пользователем.
+  // 4. Режим «Защитник»: каждое изменение — отдельный вопрос, его не снимают ни
+  // allow из файла, ни «Разрешать всегда» (поэтому и не предлагаем).
+  if (defenderActive) {
+    return modeAsks('ask', tool, input, []) ? ask(null, 'mode') : { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
+  }
+
+  // 5. allow из файла — только принятый пользователем.
   if (rules && trusted) {
     let allowed = false;
     if (PATH_TOOLS.has(tool) || tool.startsWith('mcp__')) allowed = hits.length > 0 && hits.every((h) => h.policy === 'allow');
@@ -646,7 +654,7 @@ function checkAction(action, ctx) {
     if (allowed) return { verdict: 'allow', source: 'rules', reason: null, offerAlways: false };
   }
 
-  // 5. «Разрешать всегда» и режим. Замена файла целиком в allow-edits: указание
+  // 6. «Разрешать всегда» и режим. Замена файла целиком в allow-edits: указание
   // могло прийти из прочитанного документа, а прежнее содержимое не вернуть.
   // Путь наружу не спрашиваем: инструмент всё равно откажет.
   if (mode === 'allow-edits' && tool === 'write_file' && !outside && !isAlwaysAllowed(tool, input, alwaysAllow)) {

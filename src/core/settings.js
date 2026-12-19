@@ -59,6 +59,9 @@ function cleanSettings(raw, config = {}) {
     if ('contextBudget' in patch) patch.contextBudget = limits.contextBudget;
     if ('maxTokens' in patch) patch.maxTokens = limits.maxResponseTokens;
   }
+  // «Создатель» и «Защитник» вместе не работают: включили один — второй выключается.
+  if (patch.creatorMode) patch.defenderMode = false;
+  else if (patch.defenderMode) patch.creatorMode = false;
   if ('notify' in patch) patch.notify = patch.notify !== false;
   return patch;
 }
