@@ -621,6 +621,17 @@
     ['Пиши на языке пользователя. Не выдумывай того, чего нет в сообщениях.', 'Write in the user’s language. Do not invent anything that is not in the messages.', 'Écris dans la langue de l’utilisateur. N’invente rien qui ne soit pas dans les messages.'],
     ['Резюме ещё нет: сессия пока помещается в контекст целиком', 'No summary yet: the session still fits in the context', 'Pas encore de résumé : la session tient encore entière dans le contexte'],
     ['В резюме должны остаться все пять разделов: задача, что сделано, файлы, решения, что осталось', 'The summary must keep all five sections: task, done, files, decisions, what is left', 'Le résumé doit garder les cinq sections : tâche, fait, fichiers, décisions, reste'],
+    /* --------------------------- команда /compact --------------------------- */
+    ['Разговор сжат: запрос к модели был ~{before} токенов, стал ~{after}. Последний ход остался дословно.', 'Conversation compressed: the request to the model was ~{before} tokens, now ~{after}. The last turn was kept word for word.', 'Conversation compressée : la requête au modèle faisait ~{before} jetons, maintenant ~{after}. Le dernier tour est conservé mot pour mot.'],
+    ['Сжимать пока нечего: до последнего хода почти ничего не было', 'Nothing to compress yet: there was almost nothing before the last turn', 'Rien à compresser pour l’instant : presque rien avant le dernier tour'],
+    ['модель ответила не по формату', 'the model’s answer had the wrong format', 'la réponse du modèle n’a pas le bon format'],
+    ['модель не ответила за {n} с', 'the model did not answer within {n} s', 'le modèle n’a pas répondu en {n} s'],
+    ['Не удалось сжать разговор: {reason}. Разговор не изменился.', 'Could not compress the conversation: {reason}. The conversation is unchanged.', 'Impossible de compresser la conversation : {reason}. La conversation n’a pas changé.'],
+    ['Резюме изменили, пока шло сжатие: оставлена ваша правка. Повторите /compact.', 'The summary was edited during compression: your edit was kept. Run /compact again.', 'Le résumé a été modifié pendant la compression : votre modification est conservée. Relancez /compact.'],
+    ['Сжимаю разговор…', 'Compressing the conversation…', 'Compression de la conversation…'],
+    ['сжимаю разговор…', 'compressing the conversation…', 'compression de la conversation…'],
+    ['Сжать разговор сейчас', 'Compress the conversation now', 'Compresser la conversation maintenant'],
+    ['То же, что команда /compact: старая часть чата — в резюме, последний ход — дословно', 'Same as the /compact command: the older part of the chat becomes a summary, the last turn stays word for word', 'Comme la commande /compact : la partie ancienne devient un résumé, le dernier tour reste mot pour mot'],
     /* --------------------------- кот-суммаризатор: окно --------------------------- */
     ['Что я помню о сессии', 'What I remember about this session', 'Ce dont je me souviens de la session'],
     ['Резюме сессии', 'Session summary', 'Résumé de la session'],

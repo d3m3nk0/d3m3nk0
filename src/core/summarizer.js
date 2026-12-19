@@ -28,10 +28,14 @@ const THRESHOLD_MAX = 95;
 const KEEP_SHARE = 0.25;
 // Меньше этой доли бюджета в старой части — сжимать не стоит.
 const MIN_OLD_SHARE = 0.05;
+// То же для /compact: человек попросил сам, но пересказ пары реплик длиннее их самих.
+const MIN_OLD_MANUAL = 500; // токенов
 // Вывод одного инструмента во входе суммаризатора: длиннее — режется по
 // строкам, с закрытием блока кода (clipPreservingFormat).
 const RESULT_MAX_CHARS = 12000;
 const TIMEOUT_MS = 90000;
+// /compact: человек ждёт и может нажать «Стоп», а локальная модель читает длинную историю минутами.
+const MANUAL_TIMEOUT_MS = 300000;
 const FENCE = String.fromCharCode(96).repeat(3); // ограда блока кода Markdown
 const isFence = (line) => (line.trimStart().startsWith(FENCE) || line.trimStart().startsWith('~~~'));
 
@@ -256,7 +260,7 @@ async function summarize({ runTurn, config, messages, plan, lang, timeoutMs = TI
 }
 
 module.exports = {
-  DEFAULT_THRESHOLD, KEEP_SHARE, MIN_OLD_SHARE, SECTIONS, RESULT_MAX_CHARS,
+  DEFAULT_THRESHOLD, KEEP_SHARE, MIN_OLD_SHARE, MIN_OLD_MANUAL, TIMEOUT_MS, MANUAL_TIMEOUT_MS, SECTIONS, RESULT_MAX_CHARS,
   thresholdOf, shouldSummarize, pickCut, clipPreservingFormat, transcript, buildRequest,
   parseSummary, renderSummary, summaryMessage, applyToHistory, isFreeRoute, summarize, estimateTokens,
 };

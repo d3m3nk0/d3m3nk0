@@ -815,11 +815,21 @@ async function setContextMenu(open) {
   }
   row('reserve', tr('Место под ответ'), u.reserve);
   row('free', tr('Свободно'), Math.max(0, u.budget - u.contextTokens - u.reserve));
+  const compact = el('button', 'ghost', tr('Сжать разговор сейчас'));
+  compact.type = 'button';
+  compact.id = 'ctx-compact';
+  compact.title = tr('То же, что команда /compact: старая часть чата — в резюме, последний ход — дословно');
+  compact.disabled = busy;
+  compact.onclick = () => {
+    setContextMenu(false);
+    compactChat();
+  };
   ctxMenu.replaceChildren(
     el('div', 'pop-head', tr('~{used} из {budget} токенов ({share}%)', { used: fmt(u.contextTokens), budget: fmt(u.budget), share: Math.round((u.contextTokens / u.budget) * 100) })),
     bar,
     list,
     el('div', 'pane-note', tr('Когда занято {n}%, старая часть чата сжимается в резюме. Числа — оценка.', { n: u.threshold })),
+    compact,
   );
   ctxMenu.hidden = false;
 }
@@ -1564,6 +1574,7 @@ function continueQueue(outcome) {
 }
 
 function dispatch({ typed, items }) {
+  if (typed === '/compact' && !items.length) return compactChat();
   // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
   // поэтому текст для модели собирается здесь из готовых строк, без своей таблицы.
   const text = (typed || tr('Посмотри вложения.')) + (items.length ? `\n\n${tr('Вложения:')}\n${items.map((a) => `- ${a.rel} (${a.note || tr('файл — read_file')})`).join('\n')}` : '');
@@ -1584,6 +1595,30 @@ async function submit(text) {
     addError(String(e.message || e));
     setBusy(false);
   }
+}
+
+/**
+ * Команда /compact: сжать старую часть разговора в резюме сейчас. Чат на экране
+ * остаётся целым, меняется то, что видит модель. Очередь потом идёт дальше.
+ */
+async function compactChat() {
+  if (busy) return;
+  const epoch = chatEpoch;
+  let res;
+  leaveStart();
+  setBusy(true);
+  setPhase(tr('сжимаю разговор…'));
+  try {
+    res = await window.d3.compact();
+  } catch (e) {
+    res = { outcome: 'error', message: String(e.message || e) };
+  }
+  stopped = false; // «Стоп» относился к сжатию, а не к следующему ответу
+  setPhase(null);
+  if (epoch === chatEpoch) (res.outcome === 'error' ? addError : addInfo)(res.message);
+  setBusy(false);
+  refreshContext();
+  continueQueue(res.outcome);
 }
 
 sendBtn.onclick = send;

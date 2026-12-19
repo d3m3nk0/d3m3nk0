@@ -153,6 +153,101 @@ async function main() {
     assert.ok(!agent.memoryInfo().running);
   });
 
+  /* ------------------------------ /compact ------------------------------ */
+  await check('/compact: ниже порога сжимает всё до последнего хода, журнал цел, после открытия то же', async () => {
+    const { agent, session } = longAgent({ turns: 4, extra: { contextBudget: 120000 } });
+    const journal = journalMessages(session.file);
+    const lastTurn = agent.messages.slice(-4);
+    agent.summaryRunner = okRunner();
+    assert.strictEqual(agent.maybeSummarize(), null, 'до порога кот сам не сжимает');
+    const before = agent.requestTokens();
+    const run = agent.compact();
+    assert.ok(agent.busy, 'агент не занят: сообщение ушло бы посреди сжатия');
+    const res = await run;
+    assert.strictEqual(res.outcome, 'done', res.message);
+    const after = agent.requestTokens();
+    assert.ok(after < before);
+    assert.ok(res.message.includes(`~${before} `) && res.message.includes(`~${after}.`), res.message);
+    assert.ok(agent.messages[0].summary);
+    assert.deepStrictEqual(agent.messages.slice(1), lastTurn);
+    assert.strictEqual(agent.busy, false);
+    assert.deepStrictEqual(journalMessages(session.file), journal);
+    const loaded = Session.load(session.id);
+    const again = new Agent({ config: cfg() });
+    again.loadHistory(loaded.messages, loaded);
+    assert.deepStrictEqual(again.messages.map((m) => JSON.stringify(m.blocks)), agent.messages.map((m) => JSON.stringify(m.blocks)));
+  });
+
+  await check('/compact: запрос тот же, что у кота; повтор и короткий чат — «нечего», без запроса', async () => {
+    const { agent } = longAgent();
+    agent.summaryRunner = okRunner();
+    await agent.compact();
+    const [req] = agent.summaryRunner.calls;
+    assert.strictEqual(req.system, S.buildRequest({ messages: [], lang: 'ru' }).system);
+    assert.deepStrictEqual(req.tools, []);
+    const again = await agent.compact();
+    assert.match(again.message, /нечего/);
+    const empty = new Agent({ config: cfg() });
+    empty.summaryRunner = agent.summaryRunner;
+    assert.match((await empty.compact()).message, /нечего/);
+    assert.strictEqual(agent.summaryRunner.calls.length, 1);
+  });
+
+  await check('/compact: сбой — причина в ответе, история не тронута, агент свободен', async () => {
+    const { agent } = longAgent();
+    const history = agent.messages.slice();
+    agent.summaryRunner = okRunner('без разделов');
+    const bad = await agent.compact();
+    assert.strictEqual(bad.outcome, 'error');
+    assert.match(bad.message, /не по формату/);
+    agent.config = { ...agent.config, summaryTimeoutMs: 1000 };
+    agent.summaryRunner = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    assert.match((await agent.compact()).message, /не ответила за 1 с/);
+    assert.deepStrictEqual(agent.messages, history);
+    assert.strictEqual(agent.busy, false);
+  });
+
+  await check('/compact: «Стоп» обрывает запрос, история не тронута', async () => {
+    const { agent } = longAgent();
+    const history = agent.messages.slice();
+    agent.summaryRunner = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    const run = agent.compact();
+    agent.abort();
+    assert.strictEqual((await run).outcome, 'stopped');
+    assert.deepStrictEqual(agent.messages, history);
+    assert.strictEqual(agent.busy, false);
+  });
+
+  await check('/compact: кот уже сжимает в фоне — ждём его итог, второго запроса нет; во время ответа — отказ', async () => {
+    const { agent } = longAgent();
+    let release;
+    let calls = 0;
+    agent.summaryRunner = () => new Promise((r) => { calls++; release = () => r({ blocks: [{ type: 'text', text: REPLY }], usage: null }); });
+    agent.maybeSummarize();
+    const run = agent.compact();
+    release();
+    assert.strictEqual((await run).outcome, 'done');
+    assert.strictEqual(calls, 1);
+    assert.ok(agent.messages[0].summary);
+    agent.busy = true;
+    await assert.rejects(agent.compact(), /уже работает/);
+  });
+
+  await check('/compact: резюме поправили во время сжатия — правка остаётся, об этом сказано', async () => {
+    const { agent } = longAgent();
+    agent.summaryRunner = okRunner();
+    await agent.maybeSummarize();
+    let release;
+    agent.summaryRunner = () => new Promise((r) => (release = () => r({ blocks: [{ type: 'text', text: REPLY }], usage: null })));
+    const run = agent.compact();
+    agent.editSummary(agent.memoryInfo().text.replace('тесты на сброс кэша', 'ПРАВКА'));
+    release();
+    const res = await run;
+    assert.strictEqual(res.outcome, 'error');
+    assert.match(res.message, /оставлена ваша правка/);
+    assert.ok(agent.messages[0].blocks[0].text.includes('ПРАВКА'));
+  });
+
   /* ---------------------------- формат резюме ---------------------------- */
   await check('формат: пять разделов разбираются, код внутри остаётся дословно', () => {
     const s = S.parseSummary(REPLY);

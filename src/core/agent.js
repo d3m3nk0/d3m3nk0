@@ -736,20 +736,31 @@ class Agent {
    * фоновой работы (для тестов) или null, если сжимать не нужно или нельзя.
    * Сбой не трогает ни историю, ни сессию: повтор — после следующего хода.
    */
-  maybeSummarize({ force = false } = {}) {
+  maybeSummarize() {
     if (this.summarizing) return null;
     const budget = this.config.contextBudget || 120000;
     const threshold = summarizer.thresholdOf(this.config);
-    const check = summarizer.shouldSummarize({ messages: this.messages, busy: this.busy, usedTokens: force ? Infinity : this.requestTokens(), budget, threshold });
+    const check = summarizer.shouldSummarize({ messages: this.messages, busy: this.busy, usedTokens: this.requestTokens(), budget, threshold });
     if (!check.ok) return null;
-    const cut = summarizer.pickCut(this.messages, { keepTokens: budget * summarizer.KEEP_SHARE });
+    const plan = this.planSummary({ keepTokens: budget * summarizer.KEEP_SHARE, minOld: budget * summarizer.MIN_OLD_SHARE });
+    return plan && this.runSummary(plan, { timeoutMs: this.config.summaryTimeoutMs });
+  }
+
+  /** Что уйдёт в резюме: { old, first, covered } или null, если сжимать нечего или нельзя. */
+  planSummary({ keepTokens, minOld }) {
+    const cut = summarizer.pickCut(this.messages, { keepTokens });
     if (cut < 0) return null;
     const first = this.messages[cut];
     const covered = this.journalIndex.get(first);
     if (!Number.isInteger(covered)) return null; // точка не из журнала — не сможем восстановить при открытии
     const old = this.messages.slice(0, cut);
     // Сжимать почти нечего (бюджет съели промпт и инструменты): запрос не окупится.
-    if (estimateMessagesTokens(old.filter((m) => !m.summary)) < budget * summarizer.MIN_OLD_SHARE) return null;
+    if (estimateMessagesTokens(old.filter((m) => !m.summary)) < minOld) return null;
+    return { old, first, covered };
+  }
+
+  /** Запрос резюме по плану. Промис не падает: { ok: true } или { ok: false, error }. */
+  runSummary({ old, first, covered }, { timeoutMs, signal } = {}) {
     const prevSummary = this.summaryMsg;
     const cfg = this.backgroundConfig;
     const lang = languageOf(this.config);
@@ -759,7 +770,7 @@ class Agent {
       let ok = false;
       let usage = null;
       try {
-        const res = await summarizer.summarize({ runTurn: this.summaryRunner || runTurn, config: cfg, messages: old, plan: this.plan || null, lang, timeoutMs: this.config.summaryTimeoutMs });
+        const res = await summarizer.summarize({ runTurn: this.summaryRunner || runTurn, config: cfg, messages: old, plan: this.plan || null, lang, timeoutMs, signal });
         usage = res.usage;
         ok = true;
         const summary = { sections: res.sections, covered, at: Date.now(), edited: false, model: res.model };
@@ -767,16 +778,60 @@ class Agent {
         if (this.busy) this.pendingSummary = job; // идёт ход — применим на паузе
         else this.applySummary(job);
         this.memoryError = null;
+        return { ok: true };
       } catch (e) {
         // 429, таймаут, ответ не по формату — не ошибка сессии: в чат не пишем.
         this.memoryError = e.code === 'FORMAT' ? 'format' : String(e.status || e.name || e.message);
         this.emit({ type: 'memory_status', state: 'failed', error: this.memoryError });
+        return { ok: false, error: e };
       } finally {
         this.noteBackground({ model: cfg.model, free, usage, ok });
         this.summarizing = null;
       }
     })();
     return this.summarizing;
+  }
+
+  /**
+   * Команда /compact: сжать разговор сейчас, не дожидаясь порога. Резюме то же,
+   * что делает кот сам, но дословно остаётся только последний ход. Пока идёт
+   * сжатие, агент занят; abort() его отменяет. В чат ничего не шлёт — итог
+   * показывает вызывающий: { outcome: 'done' | 'stopped' | 'error', message }.
+   */
+  async compact() {
+    if (this.busy) throw new Error(tr('Агент уже работает над предыдущим запросом'));
+    this.busy = true;
+    this.controller = new AbortController();
+    const { signal } = this.controller;
+    const stopped = () => ({ outcome: 'stopped', message: tr('Остановлено пользователем') });
+    const before = this.requestTokens();
+    const done = () => ({ outcome: 'done', message: tr('Разговор сжат: запрос к модели был ~{before} токенов, стал ~{after}. Последний ход остался дословно.', { before, after: this.requestTokens() }) });
+    const applyPending = () => !!this.pendingSummary && this.applySummary(this.pendingSummary);
+    try {
+      // Кот уже сжимает в фоне: второй такой же запрос не нужен, ждём его итог.
+      if (this.summarizing) {
+        await untilAborted(this.summarizing, signal);
+        if (signal.aborted) return stopped();
+        if (applyPending()) return done();
+      }
+      const plan = this.planSummary({ keepTokens: 0, minOld: summarizer.MIN_OLD_MANUAL });
+      if (!plan) return { outcome: 'done', message: tr('Сжимать пока нечего: до последнего хода почти ничего не было') };
+      const timeoutMs = this.config.summaryTimeoutMs || summarizer.MANUAL_TIMEOUT_MS;
+      const { ok, error } = await this.runSummary(plan, { timeoutMs, signal });
+      if (signal.aborted) return stopped();
+      if (!ok) {
+        const reason = error.code === 'FORMAT' ? tr('модель ответила не по формату')
+          : error.name === 'TimeoutError' ? tr('модель не ответила за {n} с', { n: Math.round(timeoutMs / 1000) })
+            : String(error.message || error);
+        return { outcome: 'error', message: tr('Не удалось сжать разговор: {reason}. Разговор не изменился.', { reason }) };
+      }
+      if (!applyPending()) return { outcome: 'error', message: tr('Резюме изменили, пока шло сжатие: оставлена ваша правка. Повторите /compact.') };
+      return done();
+    } finally {
+      this.pendingSummary = null; // «Стоп» в последний момент: готовое резюме не применяем
+      this.busy = false;
+      this.controller = null;
+    }
   }
 
   /** Учёт фонового запроса: отдельно от ответов чата, по маршруту free/paid. */

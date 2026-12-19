@@ -1297,6 +1297,7 @@ button.ctx-status:hover, button.ctx-status[aria-expanded="true"] { border-color:
 .ctx-name { flex: 1; min-width: 0; }
 .ctx-name .pane-note { display: block; }
 .ctx-num { font-variant-numeric: tabular-nums; color: var(--muted); }
+#ctx-compact { width: 100%; margin-top: 10px; }
 .p-system { background: var(--accent); }
 .p-rules { background: var(--warn); }
 .p-tools { background: var(--ok); }

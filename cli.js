@@ -6,6 +6,8 @@
  *
  *   node cli.js                 интерактивно
  *   node cli.js "задача"        один запрос и выход
+ *
+ * Команды: /compact — сжать разговор в резюме, /new — забыть разговор, /exit — выход.
  */
 
 const readline = require('node:readline/promises');
@@ -170,6 +172,11 @@ async function main() {
     if (text === '/new') {
       agent.loadHistory([]);
       console.log(tr('История очищена'));
+      continue;
+    }
+    if (text === '/compact') {
+      console.log(tr('Сжимаю разговор…'));
+      console.log(`${(await agent.compact()).message}\n`);
       continue;
     }
     await agent.send(text);

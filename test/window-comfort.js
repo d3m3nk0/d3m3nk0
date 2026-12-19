@@ -545,6 +545,52 @@ async function main() {
       await inMain(`delete electron.BrowserWindow.getAllWindows()[0].isFocused;`);
     });
 
+    await check('/compact: команда и кнопка сжимают, чат цел, сообщение ждёт в очереди, «Стоп» отменяет', async () => {
+      const infos = `[...document.querySelectorAll('#transcript > .msg.info')].map((n) => n.textContent)`;
+      const covered = `window.d3.memory().then((m) => m.covered)`;
+      const long = 'подробности '.repeat(120);
+      await evaluate(`newChatIn()`);
+      await until(`!document.querySelector('.msg.user')`);
+      await evaluate(say('/compact'));
+      await until(`(${infos}).some((t) => t.includes('нечего')) && ${IDLE}`);
+      for (const text of [`ответь раз ${long}`, 'ответь два']) {
+        await evaluate(say(text));
+        await until(IDLE);
+      }
+      const sent = fake.requests.length;
+      // Одним вызовом: поддельная модель сжимает быстрее, чем тест успевает спросить окно.
+      const queued = await evaluate(`${say('/compact')} ${say('ответь три')} document.querySelectorAll('.queue-row').length`);
+      assert.strictEqual(queued, 1, 'сообщение не дождалось конца сжатия');
+      await until(`[...document.querySelectorAll('.msg.user')].length === 3 && ${IDLE}`);
+      assert.ok((await evaluate(infos)).some((t) => t.startsWith('Разговор сжат')));
+      assert.strictEqual(await evaluate(covered), 2);
+      assert.strictEqual(fake.requests.length - sent, 2);
+      assert.strictEqual(fake.requests.at(-1).roles.join(), 'system,user,user,assistant,user', 'модель видит не резюме с последним ходом');
+      assert.strictEqual((await evaluate(`window.d3.history()`)).length, 6, 'журнал изменился или в нём команда');
+      await snap('compact');
+
+      // «Стоп» и кнопка в окошке «контекст».
+      await evaluate(say(`сожми медленно ${long}`));
+      await until(IDLE);
+      await evaluate(say('ответь пять'));
+      await until(IDLE);
+      const press = async () => {
+        await evaluate(`document.getElementById('ctx-status').click()`);
+        await until(`!document.getElementById('ctx-menu').hidden`);
+        await snap('compact-button');
+        await evaluate(`document.getElementById('ctx-compact').click()`);
+      };
+      await press();
+      assert.ok(!(await evaluate(IDLE)), 'окно не занято, пока идёт сжатие');
+      await evaluate(`document.getElementById('stop').click()`);
+      await until(IDLE);
+      assert.ok((await evaluate(infos)).some((t) => t.startsWith('Остановлено')));
+      assert.strictEqual(await evaluate(covered), 2, 'после «Стопа» резюме применилось');
+      await press();
+      await until(`${IDLE} && (${infos}).filter((t) => t.startsWith('Разговор сжат')).length === 2`);
+      assert.strictEqual(await evaluate(covered), 8);
+    });
+
     await check('«Повторить ответ»: то же сообщение и вложения, история цела; после ошибки, «Стоп» и в старом чате', async () => {
       const buttons = `[...document.querySelectorAll('.msg-retry')].map((b) => !!b.closest('.retry-row'))`;
       const retry = `document.querySelector('.msg-retry').click()`;

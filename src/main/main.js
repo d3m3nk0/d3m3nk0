@@ -951,6 +951,12 @@ ipcMain.handle('agent:send', async (_e, text) => {
   return { ok: true };
 });
 
+// Команда /compact. Итог показывает страница: { outcome, message }.
+ipcMain.handle('agent:compact', async () => {
+  if (!agent) await buildAgent();
+  return agent.compact();
+});
+
 // Ход окончен и очередь пуста: уведомить, если на окно не смотрят.
 ipcMain.handle('turn:done', (_e, outcome) => {
   const chat = Session.list().find((s) => s.id === session.id)?.name;

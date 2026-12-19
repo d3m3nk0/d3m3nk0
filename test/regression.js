@@ -242,6 +242,25 @@ async function cliScenarios() {
     });
   }
 
+  {
+    const home = makeHome('compact', llm.url('stream'));
+    const r = await runCli(home, [
+      { after: PROMPT, delay: 100, send: `сожми медленно ${'подробности '.repeat(120)}\r` },
+      { after: promptAfter('третий кусок\\.'), delay: 100, send: 'привет\r' },
+      { after: promptAfter('третий кусок\\.'), delay: 100, send: '/compact\r' },
+      { after: 'Сжимаю разговор', delay: 300, send: CTRL_C },
+      { after: promptAfter('Остановлено'), delay: 100, send: '/compact\r' },
+      { after: promptAfter('Разговор сжат'), delay: 100, send: CTRL_C },
+    ], 20000);
+    await check('CLI: /compact сжимает разговор, Ctrl+C его останавливает, модели команда не уходит', () => {
+      assert.ok(!r.timedOut, `CLI завис: ${r.out.slice(-300)}`);
+      assert.match(r.out, /Разговор сжат: запрос к модели был ~\d+ токенов, стал ~\d+/);
+      assert.strictEqual(r.exit, 0);
+      const users = journal(home).filter((m) => m.role === 'user').map((m) => m.blocks[0].text);
+      assert.strictEqual(users.length, 2, 'команда попала в журнал');
+    });
+  }
+
   await llm.close();
 }
 

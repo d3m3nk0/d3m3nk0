@@ -13,6 +13,8 @@
  *       /nousage/v1   — SSE без usage: провайдер «не умеет» считать токены
  *       /nooptions/v1 — 400 на stream_options: старый сервер, стриминг работает
  *   - для SSE:
+ *       системный промпт кота-суммаризатора («### TASK») — резюме SUMMARY_TEXT;
+ *                           «сожми медленно» в истории — сначала пауза headerDelayMs
  *       последнее сообщение — результат инструмента (role: tool) — AFTER_TOOL_TEXT
  *     иначе по тексту последнего сообщения пользователя:
  *       содержит «запиши» — вызов write_file (требует подтверждения в режиме ask)
@@ -43,6 +45,7 @@ const USAGE = {
   total_tokens: 1234,
   prompt_tokens_details: { cached_tokens: 900 },
 };
+const SUMMARY_TEXT = ['### TASK', 'Проверка сжатия', '### DONE', '—', '### FILES', '—', '### DECISIONS', '—', '### TODO', '—'].join('\n');
 const VIEW_CALL = { name: 'view_image', arguments: JSON.stringify({ path: 'pic.png' }) };
 const WRITE_CALL = { name: 'write_file', arguments: JSON.stringify({ path: 'denied.txt', content: 'не должно появиться' }) };
 
@@ -169,6 +172,14 @@ function startFakeLlm(opts = {}) {
     if (mode === 'json') return whole();
 
     const text = lastUserText(payload);
+    if (String(msgsIn[0]?.content).includes('### TASK')) {
+      if (/сожми медленно/.test(text)) await sleep(headerDelayMs);
+      if (res.destroyed) return;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(delta(SUMMARY_TEXT));
+      res.write(sse({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }));
+      return res.end('data: [DONE]\n\n');
+    }
     // «жди» — сервер молчит до заголовков: «Стоп» попадает в ожидание fetch().
     if (/жди/.test(text)) await sleep(headerDelayMs);
     if (res.destroyed) return;
