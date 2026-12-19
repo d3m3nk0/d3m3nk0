@@ -143,7 +143,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
   const body = {
     model: config.model,
     max_tokens: config.maxTokens,
-    temperature: config.temperature,
+    temperature: config.temperature > 1 ? 1 : config.temperature, // у Anthropic предел — 1
     system,
     messages: toAnthropicMessages(messages),
     stream: true,

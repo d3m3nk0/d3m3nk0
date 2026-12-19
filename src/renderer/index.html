@@ -188,162 +188,226 @@
       <form method="dialog" class="sv2">
         <div class="sv2-head">
           <h2>Настройки</h2>
-          <button value="cancel" class="icon-btn" aria-label="Закрыть">✕</button>
+          <button type="button" id="settings-close" class="icon-btn" aria-label="Закрыть">✕</button>
         </div>
         <div class="sv2-body">
           <nav class="sv2-nav" aria-label="Разделы настроек">
-            <button type="button" data-tab="profile">Профиль</button>
-            <button type="button" data-tab="model">Модель и ключ</button>
-            <button type="button" data-tab="profiles">Профили провайдеров</button>
-            <button type="button" data-tab="work">Работа и доступ</button>
-            <button type="button" data-tab="creator">Режим создателя</button>
-            <button type="button" data-tab="appearance">Внешний вид</button>
-            <button type="button" data-tab="voice">Голос</button>
-            <button type="button" data-tab="learn">Память и скиллы</button>
-            <div class="sv2-sep"></div>
-            <button type="button" data-tab="plugins">Плагины</button>
+            <input id="settings-search" type="search" placeholder="Найти настройку" aria-label="Найти настройку" />
+            <div class="sv2-group">Окно</div>
+            <button type="button" data-tab="profile" data-icon="user">Профиль</button>
+            <button type="button" data-tab="appearance" data-icon="palette">Внешний вид</button>
+            <button type="button" data-tab="voice" data-icon="mic">Голос</button>
+            <div class="sv2-group">Модель</div>
+            <button type="button" data-tab="model" data-icon="chip">Модель и ключ</button>
+            <button type="button" data-tab="profiles" data-icon="link">Профили провайдеров</button>
+            <div class="sv2-group">Агент</div>
+            <button type="button" data-tab="work" data-icon="shield">Работа и доступ</button>
+            <button type="button" data-tab="learn" data-icon="book">Память и скиллы</button>
+            <button type="button" data-tab="plugins" data-icon="plug">Плагины</button>
+            <button type="button" data-tab="creator" data-icon="pencil">Режим создателя</button>
           </nav>
 
           <div class="sv2-pane settings-form">
+            <p id="settings-nothing" class="pane-note" role="status" hidden>Ничего не найдено.</p>
             <section data-pane="profile">
-              <h3>Профиль</h3>
-              <div class="avatar-row">
-                <span id="s-avatar" class="avatar avatar-big" aria-hidden="true">?</span>
-                <div>
-                  <div class="lr-title">Фото профиля</div>
-                  <div class="pane-note">Видно только в этом окне, внизу слева. Хранится на этом компьютере.</div>
+              <div class="sv2-title"><h3>Профиль</h3><span class="apply">По кнопке «Сохранить»</span></div>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div class="avatar-row">
+                    <span id="s-avatar" class="avatar avatar-big" aria-hidden="true">?</span>
+                    <div>
+                      <div class="lr-title">Фото профиля</div>
+                      <div class="pane-note">Видно только в этом окне, внизу слева. Хранится на этом компьютере. Меняется сразу.</div>
+                      <div id="avatar-error" class="field-error" role="status" hidden></div>
+                    </div>
+                  </div>
                   <div class="avatar-actions">
                     <button type="button" id="avatar-pick">Выбрать фото</button>
                     <button type="button" id="avatar-clear" class="ghost" hidden>Убрать фото</button>
                   </div>
-                  <div id="avatar-error" class="field-error" role="status" hidden></div>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-name">Ваше имя</label><div class="pane-note">Для меню внизу слева. Пусто — имя пользователя компьютера.</div></div>
+                  <input id="s-name" />
                 </div>
               </div>
-              <label>Ваше имя (для меню внизу слева)
-                <input id="s-name" placeholder="по умолчанию — имя пользователя Windows" />
-              </label>
               <p class="pane-note">Аккаунта у d3m3nk0 нет: модель подключается по API-ключу из раздела «Модель и ключ».</p>
             </section>
 
             <section data-pane="model" hidden>
-              <h3>Модель и ключ</h3>
+              <div class="sv2-title"><h3>Модель и ключ</h3><span class="apply">По кнопке «Сохранить»</span></div>
               <p id="model-profile-note" class="pane-note warn-note" hidden></p>
-              <label>Провайдер
-                <select id="s-provider">
-                  <option value="anthropic">Anthropic</option>
-                  <option value="openai">OpenAI-совместимый</option>
-                </select>
-              </label>
-              <label>Модель
-                <input id="s-model" placeholder="claude-sonnet-4-5" />
-              </label>
-              <label>Base URL
-                <input id="s-baseurl" placeholder="https://api.anthropic.com" />
-              </label>
-              <label>API-ключ
-                <input id="s-apikey" type="password" placeholder="ключ хранится в ~/.d3m3nk0/config.json" />
-              </label>
-              <label>Ждать первого ответа модели, секунд
-                <input id="s-timeout" type="number" min="10" max="600" step="5" />
-              </label>
-              <label>Запасные модели (по одной в строке; пусто — для NVIDIA быстрые по умолчанию)
-                <textarea id="s-fallback" rows="3" spellcheck="false" placeholder="nvidia/nemotron-3.5-lightning-30b-a3b"></textarea>
-              </label>
-              <p class="pane-note">Если модель молчит дольше заданного или отвечает «перегружено», агент повторит запрос, а потом попробует запасную модель.</p>
-              <label>Сжимать историю, когда запрос занимает, % бюджета контекста (30–95)
-                <input id="s-threshold" type="number" min="30" max="95" step="5" />
-              </label>
-              <p class="pane-note">Кот-спутник пересказывает старую часть разговора в резюме и держит его вместо выброшенных сообщений. Журнал сессии остаётся полным. Клик по коту показывает, что он помнит.</p>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-provider">Провайдер</label><div class="pane-note">Какой API понимает сервер модели.</div></div>
+                  <select id="s-provider" class="as-seg">
+                    <option value="anthropic">Anthropic</option>
+                    <option value="openai">OpenAI-совместимый</option>
+                  </select>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-model">Модель</label><div class="pane-note">Имя, под которым её знает сервер.</div></div>
+                  <input id="s-model" placeholder="claude-sonnet-4-5" spellcheck="false" />
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-baseurl">Base URL</label><div class="pane-note">Адрес сервера модели.</div></div>
+                  <input id="s-baseurl" placeholder="https://api.anthropic.com" spellcheck="false" />
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-apikey">API-ключ</label><div class="pane-note">Лежит только на этом компьютере, в ~/.d3m3nk0/config.json.</div></div>
+                  <input id="s-apikey" type="password" autocomplete="off" />
+                </div>
+              </div>
+
+              <h3 class="look-sub">Длина и контекст</h3>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-maxtokens">Длина ответа</label><div class="pane-note">Предел на один ответ. Входит в бюджет контекста и занимает не больше его половины.</div></div>
+                  <span class="num"><input id="s-maxtokens" type="number" min="256" step="any" placeholder="8192" /><span>токенов</span></span>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-budget">Бюджет контекста</label><div class="pane-note">Сколько помещается в один запрос: история, инструкции, инструменты и ответ. Не больше окна модели.</div></div>
+                  <span class="num"><input id="s-budget" type="number" min="2000" max="2000000" step="any" placeholder="120000" /><span>токенов</span></span>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-threshold">Когда сжимать историю</label><div class="pane-note">Запрос занял столько бюджета — кот пересказывает старую часть разговора. Журнал сессии остаётся полным. От 30 до 95.</div></div>
+                  <span class="num"><input id="s-threshold" type="number" min="30" max="95" step="5" placeholder="70" /><span>%</span></span>
+                </div>
+              </div>
+
+              <details class="more">
+                <summary>Дополнительно</summary>
+                <div class="look-rows">
+                  <div class="look-row">
+                    <div><label class="lr-title" for="s-temperature">Температура</label><div class="pane-note">0 — ровные, повторяемые ответы; выше — разнообразнее. От 0 до 2, у Anthropic не выше 1.</div></div>
+                    <span class="num"><input id="s-temperature" type="number" min="0" max="2" step="0.1" placeholder="0" /><span></span></span>
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="s-timeout">Ждать первого ответа</label><div class="pane-note">Модель молчит дольше — агент повторит запрос, потом попробует запасную. От 10 до 600.</div></div>
+                    <span class="num"><input id="s-timeout" type="number" min="10" max="600" step="5" placeholder="60" /><span>секунд</span></span>
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="s-idle">Ждать продолжения</label><div class="pane-note">Сколько модель может молчать посреди ответа. От 10 до 600.</div></div>
+                    <span class="num"><input id="s-idle" type="number" min="10" max="600" step="5" placeholder="90" /><span>секунд</span></span>
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="s-truncate">Обрезать старые результаты</label><div class="pane-note">Длинные результаты инструментов из прошлых ходов модель видит сокращёнными: так дешевле. 0 — не обрезать.</div></div>
+                    <span class="num"><input id="s-truncate" type="number" min="0" step="any" placeholder="400" /><span>токенов</span></span>
+                  </div>
+                  <div class="look-row look-row-tall">
+                    <div><label class="lr-title" for="s-fallback">Запасные модели</label><div class="pane-note">По одной в строке. Пробуются, когда основная молчит или перегружена. Пусто — для NVIDIA быстрые по умолчанию.</div></div>
+                    <textarea id="s-fallback" rows="3" spellcheck="false" placeholder="nvidia/nemotron-3.5-lightning-30b-a3b"></textarea>
+                  </div>
+                </div>
+              </details>
+              <p class="pane-note">Пустое числовое поле — значение по умолчанию.</p>
             </section>
 
             <section data-pane="profiles" hidden>
-              <h3>Профили провайдеров</h3>
+              <div class="sv2-title"><h3>Профили провайдеров</h3><span class="apply now">Применяется сразу</span></div>
               <p class="pane-note">Готовые подключения: локальная модель (например, на http://localhost:11434/v1) или API с ключом. Выбор применяется к следующему запросу, без перезапуска. Ключи хранятся только в ~/.d3m3nk0/config.json.</p>
-              <label>Активный профиль
-                <select id="prov-active"></select>
-              </label>
-              <div id="prov-status" class="pane-note" role="status"></div>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="prov-active">Активный профиль</label><div id="prov-status" class="pane-note" role="status"></div></div>
+                  <select id="prov-active"></select>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="prov-background">Модель для фоновых задач</label><div class="pane-note">Пишет резюме сессии.</div></div>
+                  <select id="prov-background"></select>
+                </div>
+              </div>
               <div id="prov-list" class="plugin-list"></div>
-              <label>Модель для фоновых задач (резюме сессии)
-                <select id="prov-background"></select>
-              </label>
 
               <details class="plugin-add" id="prov-add">
                 <summary>+ Добавить профиль</summary>
-                <label>Имя профиля
-                  <input id="prov-name" placeholder="например, Локальная модель" />
-                </label>
-                <label>Тип API
-                  <select id="prov-provider">
-                    <option value="openai">OpenAI-совместимый</option>
-                    <option value="anthropic">Anthropic</option>
-                  </select>
-                </label>
-                <label>Base URL
-                  <input id="prov-baseurl" placeholder="http://localhost:11434/v1" spellcheck="false" />
-                </label>
-                <label>Модель (как её называет сервер)
-                  <input id="prov-model" placeholder="например, deepseek-r1:14b" spellcheck="false" />
-                </label>
-                <label>API-ключ (для локальной модели — пусто)
-                  <input id="prov-key" type="password" autocomplete="off" />
-                </label>
-                <label>Бюджет контекста, токенов (необязательно; для локальной модели — меньше окна сервера)
-                  <input id="prov-budget" type="number" min="2000" step="1000" placeholder="как в «Модель и ключ»" />
-                </label>
-                <label>Длина ответа, токенов (необязательно; входит в бюджет)
-                  <input id="prov-response" type="number" min="256" step="256" placeholder="как в «Модель и ключ»" />
-                </label>
-                <label>Порог сжатия истории, % бюджета (необязательно; по умолчанию 70)
-                  <input id="prov-threshold" type="number" min="30" max="95" step="5" placeholder="как в «Модель и ключ»" />
-                </label>
-                <label>Запуск сервера (необязательно): файл .bat, .cmd или .exe — запускается, если сервер не отвечает
-                  <input id="prov-start" placeholder="C:\…\run-model.bat" spellcheck="false" />
-                </label>
-                <div id="prov-error" class="field-error" hidden></div>
+                <div class="look-rows">
+                  <div class="look-row"><label class="lr-title" for="prov-name">Имя профиля</label><input id="prov-name" placeholder="например, Локальная модель" /></div>
+                  <div class="look-row">
+                    <label class="lr-title" for="prov-provider">Тип API</label>
+                    <select id="prov-provider" class="as-seg">
+                      <option value="openai">OpenAI-совместимый</option>
+                      <option value="anthropic">Anthropic</option>
+                    </select>
+                  </div>
+                  <div class="look-row"><label class="lr-title" for="prov-baseurl">Base URL</label><input id="prov-baseurl" placeholder="http://localhost:11434/v1" spellcheck="false" /></div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="prov-model">Модель</label><div class="pane-note">Имя, под которым её знает сервер.</div></div>
+                    <input id="prov-model" placeholder="например, deepseek-r1:14b" spellcheck="false" />
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="prov-key">API-ключ</label><div class="pane-note">Для локальной модели — пусто.</div></div>
+                    <input id="prov-key" type="password" autocomplete="off" />
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="prov-budget">Бюджет контекста</label><div class="pane-note">Токены, необязательно. Для локальной модели — меньше окна сервера.</div></div>
+                    <input id="prov-budget" type="number" min="2000" step="1000" placeholder="как в «Модель и ключ»" />
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="prov-response">Длина ответа</label><div class="pane-note">Токены, необязательно. Входит в бюджет.</div></div>
+                    <input id="prov-response" type="number" min="256" step="256" placeholder="как в «Модель и ключ»" />
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="prov-threshold">Когда сжимать историю</label><div class="pane-note">% бюджета, необязательно. По умолчанию 70.</div></div>
+                    <input id="prov-threshold" type="number" min="30" max="95" step="5" placeholder="как в «Модель и ключ»" />
+                  </div>
+                  <div class="look-row">
+                    <div><label class="lr-title" for="prov-start">Запуск сервера</label><div class="pane-note">Необязательно: файл .bat, .cmd или .exe. Запускается, если сервер не отвечает.</div></div>
+                    <input id="prov-start" placeholder="C:\…\run-model.bat" spellcheck="false" />
+                  </div>
+                </div>
+                <div id="prov-error" class="field-error" role="status" hidden></div>
                 <div class="dialog-actions"><button type="button" id="prov-add-btn">Добавить профиль</button></div>
               </details>
             </section>
 
             <section data-pane="work" hidden>
-              <h3>Работа и доступ</h3>
-              <label>Рабочая папка
-                <input id="s-workdir" placeholder="C:\путь\к\проекту" />
-              </label>
-              <label>Политика доступа
-                <select id="s-permission">
-                  <option value="ask">ask — спрашивать про правки и команды</option>
-                  <option value="allow-edits">allow-edits — правки без спроса, замена файла целиком и команды с подтверждением</option>
-                  <option value="yolo">yolo — ничего не спрашивать</option>
-                </select>
-              </label>
-              <label>Язык интерфейса и ответов агента
-                <select id="s-language">
-                  <option value="ru">Русский</option>
-                  <option value="en">English</option>
-                  <option value="fr">Français</option>
-                </select>
-              </label>
-              <div>
-                <div class="lr-title">Разрешено всегда</div>
-                <p class="pane-note">Добавляется кнопкой «Разрешать всегда» в запросе доступа. Команды со склейкой (&amp;, |, &gt;…) всё равно спрашивают.</p>
-                <div id="always-list" class="plugin-list"></div>
+              <div class="sv2-title"><h3>Работа и доступ</h3><span class="apply">По кнопке «Сохранить»</span></div>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-workdir">Рабочая папка</label><div class="pane-note">Здесь агент читает и пишет файлы.</div></div>
+                  <input id="s-workdir" placeholder="C:\путь\к\проекту" spellcheck="false" />
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-permission">Политика доступа</label><div id="permission-note" class="pane-note" role="status"></div></div>
+                  <select id="s-permission" class="as-seg">
+                    <option value="ask">ask</option>
+                    <option value="allow-edits">allow-edits</option>
+                    <option value="yolo">yolo</option>
+                  </select>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-language">Язык</label><div class="pane-note">Окна и ответов агента.</div></div>
+                  <select id="s-language" class="as-seg">
+                    <option value="ru">Русский</option>
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                  </select>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-notify">Уведомление «ответ готов»</label><div class="pane-note">Приходит, когда агент закончил, а вы смотрите в другое окно.</div></div>
+                  <input id="s-notify" type="checkbox" class="switch" role="switch" />
+                </div>
               </div>
+              <h3 class="look-sub">Разрешено всегда</h3>
+              <p class="pane-note">Добавляется кнопкой «Разрешать всегда» в запросе доступа. Команды со склейкой (&amp;, |, &gt;…) всё равно спрашивают.</p>
+              <div id="always-list" class="plugin-list"></div>
             </section>
 
             <section data-pane="creator" hidden>
-              <h3>Режим создателя</h3>
+              <div class="sv2-title"><h3>Режим создателя</h3><span class="apply">По кнопке «Сохранить»</span></div>
               <p class="pane-note">Агент дорабатывает собственный код: правит отдельную копию d3m3nk0 (например, песочницу), а не запущенную программу. Перед «готово» он запускает тесты; папка настроек с ключами и git push ему закрыты, команды — только с подтверждением.</p>
-              <label>Режим
-                <select id="s-creator">
-                  <option value="off">Выключен — обычная работа</option>
-                  <option value="on">Включён — агент правит копию d3m3nk0</option>
-                </select>
-              </label>
-              <label>Папка копии d3m3nk0
-                <input id="s-creator-repo" placeholder="C:\…\d3m3nk0_sandbox" spellcheck="false" />
-              </label>
-              <p class="pane-note">Режим и папка применяются кнопкой «Сохранить». Кнопки ниже работают, когда режим уже включён.</p>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-creator">Править копию d3m3nk0</label><div class="pane-note">Выключено — обычная работа в рабочей папке.</div></div>
+                  <input id="s-creator" type="checkbox" class="switch" role="switch" />
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-creator-repo">Папка копии d3m3nk0</label><div class="pane-note">Не та, из которой запущена программа.</div></div>
+                  <input id="s-creator-repo" placeholder="C:\…\d3m3nk0_sandbox" spellcheck="false" />
+                </div>
+              </div>
+              <h3 class="look-sub">Копия</h3>
+              <p class="pane-note">Кнопки работают, когда режим включён и сохранён.</p>
               <div class="dialog-actions creator-actions">
                 <button type="button" id="creator-start">Запустить или перезапустить копию</button>
                 <button type="button" id="creator-stop" class="ghost">Остановить копию</button>
@@ -353,7 +417,7 @@
             </section>
 
             <section data-pane="appearance" hidden>
-              <h3>Внешний вид</h3>
+              <div class="sv2-title"><h3>Внешний вид</h3><span class="apply now">Применяется сразу</span></div>
               <div class="look-rows">
                 <div class="look-row">
                   <div><div class="lr-title">Тема</div><div class="pane-note">«Как в Windows» переключается вместе с системой.</div></div>
@@ -367,40 +431,40 @@
                   <div><div class="lr-title">Цвет акцента</div><div class="pane-note">Кнопки, ссылки, переключатели, пузыри сообщений.</div></div>
                   <div id="look-accent" class="swatches" role="radiogroup" aria-label="Цвет акцента"></div>
                 </div>
-                <div class="look-row"><div class="lr-title">Шрифт интерфейса</div><select id="look-fontUi"></select></div>
-                <div class="look-row"><div class="lr-title">Шрифт ответов</div><select id="look-fontAnswer"></select></div>
-                <div class="look-row"><div class="lr-title">Размер текста</div><select id="look-fontSize"></select></div>
-                <div class="look-row"><div class="lr-title">Ширина чата</div><select id="look-col"></select></div>
-                <div class="look-row"><div class="lr-title">Звёздный фон</div><select id="look-bg"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-fontUi">Шрифт интерфейса</label><select id="look-fontUi"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-fontAnswer">Шрифт ответов</label><select id="look-fontAnswer"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-fontSize">Размер текста</label><select id="look-fontSize"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-col">Ширина чата</label><select id="look-col"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-bg">Звёздный фон</label><select id="look-bg"></select></div>
                 <div class="look-row"><div><div class="lr-title">Прозрачность окна</div><div class="pane-note">За окном виден размытый рабочий стол. Нужна Windows 11; окно не в фокусе становится сплошным.</div></div><select id="look-glass" aria-label="Прозрачность окна"></select></div>
               </div>
 
               <h3 class="look-sub">Код</h3>
               <div class="look-rows">
-                <div class="look-row"><div class="lr-title">Шрифт кода</div><select id="look-fontCode"></select></div>
-                <div class="look-row"><div class="lr-title">Цветовая схема</div><select id="look-code"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-fontCode">Шрифт кода</label><select id="look-fontCode"></select></div>
+                <div class="look-row"><label class="lr-title" for="look-code">Цветовая схема</label><select id="look-code"></select></div>
               </div>
               <div id="look-preview" class="msg assistant md look-preview"></div>
 
               <div class="look-foot">
-                <span class="pane-note">Применяется сразу и запоминается на этом компьютере.</span>
+                <span class="pane-note">Запоминается на этом компьютере.</span>
                 <button type="button" id="look-reset" class="ghost">Сбросить</button>
               </div>
             </section>
 
             <section data-pane="voice" hidden>
-              <h3>Голосовой ввод</h3>
+              <div class="sv2-title"><h3>Голосовой ввод</h3><span class="apply now">Применяется сразу</span></div>
               <p class="pane-note">Кнопка с микрофоном у поля ввода или Ctrl+M: начать и закончить запись, Esc — отменить. Запись уходит на серверы Groq, где её распознаёт Whisper; на диск она не пишется.</p>
-              <div id="voice-key-state" class="pane-note" role="status"></div>
-              <label>Ключ Groq
-                <input id="voice-key" type="password" autocomplete="off" placeholder="ключ хранится в ~/.d3m3nk0/config.json" />
-              </label>
-              <div class="dialog-actions">
-                <button type="button" id="voice-key-clear" class="ghost">Удалить ключ</button>
-                <button type="button" id="voice-key-hermes" class="ghost">Взять ключ из Hermes</button>
-                <button type="button" id="voice-key-save">Сохранить ключ</button>
-              </div>
               <div class="look-rows">
+                <div class="look-row look-row-wrap">
+                  <div><label class="lr-title" for="voice-key">Ключ Groq</label><div id="voice-key-state" class="pane-note" role="status"></div></div>
+                  <input id="voice-key" type="password" autocomplete="off" placeholder="ключ хранится в ~/.d3m3nk0/config.json" />
+                  <div class="dialog-actions">
+                    <button type="button" id="voice-key-clear" class="ghost">Удалить ключ</button>
+                    <button type="button" id="voice-key-hermes" class="ghost">Взять ключ из Hermes</button>
+                    <button type="button" id="voice-key-save">Сохранить ключ</button>
+                  </div>
+                </div>
                 <div class="look-row">
                   <div><div class="lr-title">Отправлять сразу</div><div class="pane-note">Распознанный текст уходит агенту без проверки. Выключено — текст появляется в поле ввода.</div></div>
                   <input id="voice-autosend" type="checkbox" class="switch" role="switch" aria-label="Отправлять сразу" />
@@ -409,6 +473,16 @@
 
               <h3 class="look-sub">Разговор без рук</h3>
               <p class="pane-note">Кнопка рядом с микрофоном или Ctrl+Shift+M. Пауза в речи отправляет сказанное без проверки, ответ читается вслух, потом микрофон снова слушает. Опасные действия подтверждаются только на экране. Esc — закончить.</p>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="voice-pause">Пауза в конце фразы</label><div class="pane-note">Сколько тишины ждать, прежде чем отправить: 1,2, 1,8 или 3 секунды.</div></div>
+                  <select id="voice-pause" class="as-seg">
+                    <option value="1200">Короткая</option>
+                    <option value="1800">Обычная</option>
+                    <option value="3000">Длинная</option>
+                  </select>
+                </div>
+              </div>
 
               <h3 class="look-sub">Озвучка ответов</h3>
               <p class="pane-note">Нейронные голоса и голоса Windows работают на этом компьютере: текст ответа его не покидает. Онлайн-голоса отправляют текст ответа в Microsoft. Любой ответ можно прослушать кнопкой под ним.</p>
@@ -430,39 +504,42 @@
               </div>
               <div id="voice-azure" hidden>
                 <p class="pane-note">Текст каждого озвученного ответа уходит на серверы Microsoft. Нужен ресурс Speech в Azure: ключ и регион — на его странице «Keys and Endpoint». Сервер не ответил — дочитает локальный голос.</p>
-                <label>Ключ Azure Speech
-                  <input id="voice-azure-key" type="password" autocomplete="off" placeholder="ключ хранится в ~/.d3m3nk0/config.json" />
-                </label>
-                <label>Регион Azure
-                  <input id="voice-azure-region" type="text" autocomplete="off" spellcheck="false" placeholder="westeurope" />
-                </label>
-                <div class="dialog-actions">
-                  <button type="button" id="voice-azure-clear" class="ghost" hidden>Удалить ключ</button>
-                  <button type="button" id="voice-azure-save">Сохранить ключ</button>
+                <div class="look-rows">
+                  <div class="look-row"><label class="lr-title" for="voice-azure-key">Ключ Azure Speech</label><input id="voice-azure-key" type="password" autocomplete="off" placeholder="ключ хранится в ~/.d3m3nk0/config.json" /></div>
+                  <div class="look-row look-row-wrap">
+                    <label class="lr-title" for="voice-azure-region">Регион Azure</label>
+                    <input id="voice-azure-region" type="text" autocomplete="off" spellcheck="false" placeholder="westeurope" />
+                    <div class="dialog-actions">
+                      <button type="button" id="voice-azure-clear" class="ghost" hidden>Удалить ключ</button>
+                      <button type="button" id="voice-azure-save">Сохранить ключ</button>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="look-foot">
-                <span class="pane-note">Настройки голоса применяются сразу.</span>
+                <span></span>
                 <button type="button" id="voice-test" class="ghost">Прослушать</button>
               </div>
             </section>
 
             <section data-pane="learn" hidden>
-              <h3>Память</h3>
+              <div class="sv2-title"><h3>Память</h3><span class="apply">Тексты — по кнопке «Сохранить»</span></div>
               <p class="pane-note">Агент помнит это в каждом новом чате и дописывает сам, спросив разрешение. Файлы лежат только на этом компьютере, но их текст уходит модели вместе с запросом: в облачной модели его увидит провайдер.</p>
               <div class="look-rows">
                 <div class="look-row">
-                  <div><div class="lr-title">Память и скиллы включены</div><div class="pane-note">Выключено — агент их не видит и не пишет, файлы остаются.</div></div>
+                  <div><div class="lr-title">Память и скиллы включены</div><div class="pane-note">Выключено — агент их не видит и не пишет, файлы остаются. Переключается сразу.</div></div>
                   <input id="learn-on" type="checkbox" class="switch" role="switch" aria-label="Память и скиллы включены" />
                 </div>
+                <div class="look-row look-row-tall">
+                  <div class="learn-head"><label class="lr-title" for="learn-user">О вас (USER.md)</label><span id="learn-user-n" class="pane-note"></span></div>
+                  <textarea id="learn-user" rows="6" spellcheck="false"></textarea>
+                </div>
+                <div class="look-row look-row-tall">
+                  <div class="learn-head"><label class="lr-title" for="learn-notes">Заметки агента (MEMORY.md)</label><span id="learn-notes-n" class="pane-note"></span></div>
+                  <textarea id="learn-notes" rows="6" spellcheck="false"></textarea>
+                  <div class="pane-note">Записи разделяет строка со знаком §.</div>
+                </div>
               </div>
-              <label><span class="learn-head"><span>О вас (USER.md)</span><span id="learn-user-n"></span></span>
-                <textarea id="learn-user" rows="6" spellcheck="false"></textarea>
-              </label>
-              <label><span class="learn-head"><span>Заметки агента (MEMORY.md)</span><span id="learn-notes-n"></span></span>
-                <textarea id="learn-notes" rows="6" spellcheck="false"></textarea>
-              </label>
-              <p class="pane-note">Записи разделяет строка со знаком §.</p>
               <div id="learn-state" class="pane-note" role="status"></div>
               <div class="dialog-actions">
                 <button type="button" id="learn-folder" class="ghost">Открыть папку</button>
@@ -479,7 +556,7 @@
             </section>
 
             <section data-pane="plugins" hidden>
-              <h3>Плагины</h3>
+              <div class="sv2-title"><h3>Плагины</h3><span class="apply">По кнопке «Сохранить»</span></div>
               <p class="pane-note">Плагины — это MCP-серверы: они дают агенту новые инструменты. Выключенный плагин не запускается и не тратит токены.</p>
               <input id="plugin-filter" type="search" placeholder="Отфильтровать плагины" />
               <div id="plugin-list" class="plugin-list"></div>
@@ -496,30 +573,33 @@
 
               <details class="plugin-add">
                 <summary>+ Добавить плагин</summary>
-                <label>Имя (латиница, цифры, - и _)
-                  <input id="pa-name" placeholder="например, files" />
-                </label>
-                <label>Команда запуска
-                  <input id="pa-command" placeholder="например, C:\Program Files\nodejs\node.exe" />
-                </label>
-                <label>Аргументы (по одному в строке)
-                  <textarea id="pa-args" rows="3" spellcheck="false"></textarea>
-                </label>
-                <div id="pa-error" class="field-error" hidden></div>
+                <div class="look-rows">
+                  <div class="look-row">
+                    <div><label class="lr-title" for="pa-name">Имя</label><div class="pane-note">Латиница, цифры, - и _.</div></div>
+                    <input id="pa-name" placeholder="например, files" spellcheck="false" />
+                  </div>
+                  <div class="look-row"><label class="lr-title" for="pa-command">Команда запуска</label><input id="pa-command" placeholder="например, C:\Program Files\nodejs\node.exe" spellcheck="false" /></div>
+                  <div class="look-row look-row-tall">
+                    <div><label class="lr-title" for="pa-args">Аргументы</label><div class="pane-note">По одному в строке.</div></div>
+                    <textarea id="pa-args" rows="3" spellcheck="false"></textarea>
+                  </div>
+                </div>
+                <div id="pa-error" class="field-error" role="status" hidden></div>
                 <div class="dialog-actions"><button type="button" id="pa-add">Добавить</button></div>
               </details>
 
               <details class="plugin-json">
                 <summary>Расширенно: все плагины в JSON</summary>
-                <textarea id="s-mcp" rows="14" spellcheck="false" wrap="off"></textarea>
-                <div id="mcp-json-error" class="field-error" hidden></div>
+                <textarea id="s-mcp" rows="14" spellcheck="false" wrap="off" aria-label="Расширенно: все плагины в JSON"></textarea>
+                <div id="mcp-json-error" class="field-error" role="status" hidden></div>
               </details>
             </section>
           </div>
         </div>
         <div class="dialog-actions sv2-foot">
-          <span class="pane-note">Изменения применяются после «Сохранить».</span>
-          <button value="cancel" class="ghost">Отмена</button>
+          <span id="settings-state" class="pane-note" role="status"></span>
+          <button type="button" id="settings-discard" class="ghost" hidden>Не сохранять</button>
+          <button type="button" id="settings-cancel" class="ghost"></button>
           <button id="save-settings" value="default">Сохранить</button>
         </div>
       </form>
@@ -564,6 +644,7 @@
     <script src="voice.js"></script>
     <script src="attach-view.js"></script>
     <script src="work-fold.js"></script>
+    <script src="settings.js"></script>
     <script src="app.js"></script>
     <script src="search.js"></script>
     <script src="learn.js"></script>

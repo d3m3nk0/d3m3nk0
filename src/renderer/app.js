@@ -905,6 +905,7 @@ function renderAlways() {
     del.onclick = () => {
       alwaysDraft.splice(i, 1);
       renderAlways();
+      renderDirty();
     };
     row.append(text, del);
     list.append(row);
@@ -1002,22 +1003,7 @@ async function refreshConfig() {
   // инструментов, и повторное открытие настроек его не затирает.
   if (!mcpToolsKnown) $('mcp-badge').textContent = `MCP: ${Object.keys(cfg.mcpServers || {}).length}`;
 
-  $('s-name').value = cfg.displayName || '';
-  $('s-provider').value = cfg.provider;
-  $('s-model').value = cfg.model;
-  $('s-baseurl').value = cfg.baseUrl;
-  $('s-apikey').value = cfg.apiKey || '';
-  $('s-timeout').value = Math.round((cfg.responseTimeoutMs || 60000) / 1000);
-  $('s-threshold').value = cfg.summarizeThreshold || 70;
-  $('s-fallback').value = Array.isArray(cfg.fallbackModels) ? cfg.fallbackModels.join('\n') : '';
-  $('s-workdir').value = cfg.workdir;
-  $('s-permission').value = cfg.permissionMode;
-  $('s-language').value = window.I18N.getLang();
-  $('s-creator').value = cfg.creatorMode ? 'on' : 'off';
-  $('s-creator-repo').value = cfg.creatorRepo || cfg.creatorSuggest || '';
-  alwaysDraft = Array.isArray(cfg.alwaysAllow) ? cfg.alwaysAllow.slice() : [];
-  renderAlways();
-  $('s-mcp').value = JSON.stringify(cfg.mcpServers || {}, null, 2);
+  fillSettings(cfg); // settings.js
   if (langChanged) await rerenderForLanguage();
 }
 
@@ -1031,6 +1017,7 @@ async function rerenderForLanguage() {
   await refreshPage(); // pages.js
   if ($('settings').open) {
     renderLook();
+    renderVoice();
     if (!$('settings').querySelector('[data-pane="plugins"]').hidden) renderPlugins();
   }
 }
@@ -1053,7 +1040,8 @@ $('creator-toggle').onclick = async () => {
   if (turnOn && !currentConfig?.creatorRepo) {
     addInfo(tr('Укажите папку копии d3m3nk0 и включите режим.'));
     await openSettings('creator');
-    $('s-creator').value = 'on';
+    $('s-creator').checked = true;
+    renderDirty();
     return;
   }
   const btn = $('creator-toggle');
@@ -1934,9 +1922,23 @@ function setVoiceNameState(text, kind = '') {
   s.className = `pane-note${kind ? ` prov-${kind}` : ''}`;
 }
 
+/** Поля голоса, набранные, но не сохранённые. */
+function typedVoice() {
+  const ids = ['voice-key', 'voice-azure-key'].filter((id) => $(id).value.trim());
+  if ($('voice-azure-region').value.trim() !== (voiceCfg().azureRegion || '')) ids.push('voice-azure-region');
+  return ids;
+}
+
+/** Ключи в окно не приходят: поле пустое, пока не набрали новый. */
+function clearVoiceFields() {
+  $('voice-key').value = '';
+  $('voice-azure-key').value = '';
+  $('voice-azure-region').value = voiceCfg().azureRegion || '';
+}
+
+/** Набранное в полях ключей не трогает: его стирает clearVoiceFields() после сохранения. */
 function renderVoice() {
   const v = voiceCfg();
-  $('voice-key').value = '';
   setVoiceKeyState(tr(v.hasKey ? 'Ключ задан, голосовой ввод готов.' : 'Ключа нет: голосовой ввод выключен.'), v.hasKey ? 'ok' : 'warn');
   $('voice-key-clear').hidden = !v.hasKey;
   $('voice-autosend').checked = !!v.autoSend;
@@ -1959,9 +1961,7 @@ function renderVoice() {
   sel.value = v.voiceName || '';
   if (sel.selectedIndex < 0) sel.value = ''; // голос удалили из Windows
   $('voice-azure').hidden = !window.Voice.isOnline(v.voiceName);
-  $('voice-azure-key').value = '';
   $('voice-azure-key').placeholder = tr(v.hasAzureKey ? 'ключ сохранён; новый заменит его' : 'ключ хранится в ~/.d3m3nk0/config.json');
-  $('voice-azure-region').value = v.azureRegion || '';
   $('voice-azure-clear').hidden = !v.hasAzureKey;
   const chosen = neural.find((x) => `neural:${x.id}` === v.voiceName);
   const get = $('voice-get');
@@ -1969,6 +1969,9 @@ function renderVoice() {
   get.disabled = !!voiceLoading;
   get.textContent = chosen ? tr('Скачать голос ({mb} МБ)', { mb: chosen.mb }) : tr('Скачать голос');
   $('voice-rate').value = String(v.rate || 1);
+  $('voice-pause').value = String(v.pauseMs || 1800);
+  syncSegments();
+  renderDirty();
 }
 // Список голосов Chromium отдаёт не сразу.
 speechSynthesis.addEventListener('voiceschanged', () => settingsDlg.open && renderVoice());
@@ -1979,13 +1982,16 @@ async function saveVoice(promise) {
   if (!res.ok) return setVoiceKeyState(res.error, 'err');
   currentConfig.voice = res.voice;
   renderVoice();
+  return res;
 }
 
-$('voice-key-save').onclick = () => {
+$('voice-key-save').onclick = async () => {
   const apiKey = $('voice-key').value.trim();
-  if (apiKey) saveVoice(window.d3.saveVoice({ apiKey }));
+  if (!apiKey || !(await saveVoice(window.d3.saveVoice({ apiKey })))) return;
+  $('voice-key').value = '';
+  renderDirty();
 };
-// Enter в поле ключа — сохранить ключ, а не закрыть настройки первой кнопкой формы.
+// Enter в поле ключа — сохранить только ключ.
 $('voice-key').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
@@ -2018,6 +2024,7 @@ async function saveTypedVoice() {
     return res;
   }
   currentConfig.voice = res.voice;
+  clearVoiceFields();
   renderVoice();
   return res;
 }
@@ -2052,6 +2059,7 @@ $('voice-get').onclick = async () => {
   renderVoice();
   setVoiceNameState(res.ok ? tr('Голос скачан.') : res.error, res.ok ? 'ok' : 'err');
 };
+$('voice-pause').onchange = (e) => saveVoice(window.d3.saveVoice({ pauseMs: Number(e.target.value) }));
 $('voice-rate').onchange = (e) => saveVoice(window.d3.saveVoice({ rate: Number(e.target.value) }));
 $('voice-test').onclick = async () => {
   if ((await saveTypedVoice())?.ok === false) return;
@@ -2111,20 +2119,7 @@ $('model-badge').onclick = async () => {
 
 /* ----------------------- настройки: разделы слева ------------------------ */
 
-const settingsDlg = $('settings');
-
-function selectTab(tab) {
-  for (const b of settingsDlg.querySelectorAll('.sv2-nav [data-tab]')) {
-    const on = b.dataset.tab === tab;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-current', on ? 'page' : 'false');
-  }
-  for (const s of settingsDlg.querySelectorAll('[data-pane]')) s.hidden = s.dataset.pane !== tab;
-}
-
-for (const b of settingsDlg.querySelectorAll('.sv2-nav [data-tab]')) {
-  b.onclick = () => selectTab(b.dataset.tab);
-}
+// Поля, черновик, «Сохранить» и поиск — в settings.js.
 
 async function openSettings(tab = 'profile') {
   await refreshConfig();
@@ -2135,16 +2130,19 @@ async function openSettings(tab = 'profile') {
   $('pa-error').hidden = true;
   $('mcp-json-error').hidden = true;
   renderLook();
+  clearVoiceFields();
   if (!voiceLoading) setVoiceNameState(''); // итог прошлой правки, возможно, на другом языке
   renderVoice();
-  refreshLearn();
+  const learn = refreshLearn();
   renderProviderProfiles({ profiles: currentConfig?.profiles || [], active: currentConfig?.activeProfile || null });
   setProvStatus('');
   $('prov-error').hidden = true;
-  selectTab(tab);
   settingsDlg.showModal();
+  selectTab(tab); // теперь, когда меню видно, прокрутить его к разделу
   settingsDlg.querySelector('.sv2-nav .active')?.focus(); // а не крестик «Закрыть»
   await renderPlugins();
+  await learn;
+  renderDirty();
 }
 
 /* ----------------------- профили провайдеров (Пункт 11) ----------------------- */
@@ -2269,6 +2267,7 @@ const PLUGIN_NAME = /^[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*$/; // без «__»: эт
 
 function syncMcpJson() {
   $('s-mcp').value = JSON.stringify(mcpDraft, null, 2);
+  renderDirty();
 }
 
 async function renderPlugins() {
@@ -2680,58 +2679,6 @@ document.addEventListener('keydown', (e) => {
   agentCard.focus();
 });
 syncAgentCard();
-
-$('save-settings').onclick = async (e) => {
-  e.preventDefault();
-  let mcpServers = {};
-  try {
-    mcpServers = JSON.parse($('s-mcp').value || '{}');
-  } catch (err) {
-    selectTab('plugins');
-    $('s-mcp').closest('details').open = true;
-    $('mcp-json-error').textContent = tr('JSON с ошибкой: {error}', { error: err.message });
-    $('mcp-json-error').hidden = false;
-    return;
-  }
-  if ((await saveTypedVoice())?.ok === false) {
-    selectTab('voice');
-    return;
-  }
-  if ((await saveTypedLearn())?.ok === false) {
-    selectTab('learn');
-    return;
-  }
-  const patch = {
-    displayName: $('s-name').value.trim(),
-    provider: $('s-provider').value,
-    model: $('s-model').value.trim(),
-    baseUrl: $('s-baseurl').value.trim(),
-    apiKey: $('s-apikey').value,
-    responseTimeoutMs: Math.min(600, Math.max(10, Number($('s-timeout').value) || 60)) * 1000,
-    summarizeThreshold: Math.min(95, Math.max(30, Math.round(Number($('s-threshold').value) || 70))),
-    fallbackModels: (() => {
-      const list = $('s-fallback').value.split('\n').map((x) => x.trim()).filter(Boolean);
-      return list.length ? list : null;
-    })(),
-    workdir: $('s-workdir').value.trim(),
-    permissionMode: $('s-permission').value,
-    language: $('s-language').value,
-    alwaysAllow: alwaysDraft,
-    mcpServers,
-    creatorMode: $('s-creator').value === 'on',
-    creatorRepo: $('s-creator-repo').value.trim(),
-  };
-  const res = await window.d3.setConfig(patch);
-  if (res && res.ok === false) {
-    selectTab('creator');
-    setCreatorStatus(res.error, 'err');
-    return;
-  }
-  $('settings').close();
-  await refreshConfig();
-  await refreshProfile();
-  addInfo(tr('Настройки сохранены'));
-};
 
 /* ----------------------------- режим создателя ----------------------------- */
 

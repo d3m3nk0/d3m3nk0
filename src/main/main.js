@@ -375,13 +375,15 @@ ipcMain.handle('config:set', async (_e, patch) => {
     try {
       clean.creatorRepo = creator.checkCreatorRepo(clean.creatorRepo);
     } catch (e) {
-      return { ok: false, error: e.message };
+      return { ok: false, error: e.message, field: 'creatorRepo' };
     }
   }
   if (clean.creatorMode && !(clean.creatorRepo ?? config.creatorRepo)) {
-    return { ok: false, error: tr('Режим создателя: укажите папку копии d3m3nk0') };
+    return { ok: false, error: tr('Режим создателя: укажите папку копии d3m3nk0'), field: 'creatorRepo' };
   }
   config = saveConfig(clean);
+  // Имя и уведомление агента не касаются: пересборка прервала бы ответ.
+  if (Object.keys(clean).every((k) => ['displayName', 'notify'].includes(k))) return { ok: true };
   I18N.setLang(config.language);
   await buildAgent(journalHistory());
   const cur = live();

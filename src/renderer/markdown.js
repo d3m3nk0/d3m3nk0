@@ -419,6 +419,7 @@ function buildBlocks(blocks, parent, hooks) {
       const lang = document.createElement('span');
       lang.textContent = b.lang || window.I18N.tr('код');
       const copy = document.createElement('button');
+      copy.type = 'button'; // внутри формы (пример в настройках) иначе закрывает окно
       copy.className = 'ghost copy';
       copy.textContent = window.I18N.tr('Копировать');
       copy.onclick = async () => {

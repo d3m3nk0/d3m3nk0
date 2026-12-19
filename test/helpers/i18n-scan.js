@@ -31,6 +31,7 @@ const FILES = [
   'src/renderer/markdown.js',
   'src/renderer/pages.js',
   'src/renderer/search.js',
+  'src/renderer/settings.js',
   'src/renderer/voice.js',
   'src/renderer/work-fold.js',
   'src/core/voice.js',

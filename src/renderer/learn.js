@@ -56,6 +56,7 @@ function renderLearn(view, { keepText = false } = {}) {
   if (!keepText) for (const key of Object.keys(LEARN_FIELDS)) LEARN_FIELDS[key].value = view[key];
   countLearn();
   renderSkills(view.skills);
+  renderDirty();
 }
 
 async function refreshLearn() {
@@ -72,9 +73,12 @@ async function changeLearn(promise, done, opts) {
 
 for (const field of Object.values(LEARN_FIELDS)) field.addEventListener('input', countLearn);
 const saveLearnFields = () => window.d3.saveLearn({ user: LEARN_FIELDS.user.value, notes: LEARN_FIELDS.notes.value });
+/** Поля памяти с несохранённой правкой. */
+const typedLearn = () => Object.keys(LEARN_FIELDS).filter((key) => LEARN_FIELDS[key].value.trim() !== learnLoaded[key].trim()).map((key) => LEARN_FIELDS[key].id);
+
 /** Общая кнопка «Сохранить» внизу: правка памяти не должна пропасть. Нет правки — null. */
 async function saveTypedLearn() {
-  if (Object.keys(LEARN_FIELDS).every((key) => LEARN_FIELDS[key].value.trim() === learnLoaded[key])) return null;
+  if (!typedLearn().length) return null;
   return changeLearn(saveLearnFields(), tr('Память сохранена'));
 }
 $('learn-save').onclick = () => changeLearn(saveLearnFields(), tr('Память сохранена'));
