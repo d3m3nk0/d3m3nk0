@@ -120,6 +120,11 @@
 
       <footer>
         <div id="queue" class="queue" role="status" hidden></div>
+        <div id="talk-bar" class="talk-bar" hidden>
+          <span class="talk-dot" aria-hidden="true"></span>
+          <span id="talk-state" role="status"></span>
+          <button id="talk-stop" type="button" class="ghost">Закончить разговор (Esc)</button>
+        </div>
         <div id="attachments" class="attachments" hidden></div>
         <div class="composer">
           <textarea id="input" rows="3" placeholder="Опиши задачу… Enter — отправить, Shift+Enter — новая строка"></textarea>
@@ -127,6 +132,7 @@
             <span id="hint" class="hint"></span>
             <span class="ctx-wrap"><button id="ctx-status" type="button" class="ctx-status" aria-haspopup="dialog" aria-expanded="false" hidden><span class="ctx-meter"><span id="ctx-fill" class="ctx-fill"></span></span><span id="ctx-text"></span></button><div id="ctx-menu" class="popover ctx-menu" role="dialog" aria-label="Что занимает контекст" hidden></div></span>
             <button id="mic" type="button" class="mic" title="Голосовой ввод (Ctrl+M)" aria-label="Голосовой ввод (Ctrl+M)" aria-pressed="false"></button>
+            <button id="talk" type="button" class="mic" title="Разговор без рук (Ctrl+Shift+M)" aria-label="Разговор без рук (Ctrl+Shift+M)" aria-pressed="false"></button>
             <button id="stop" class="danger" hidden>Стоп</button>
             <button id="send">Отправить</button>
           </div>
@@ -387,6 +393,9 @@
                   <input id="voice-autosend" type="checkbox" class="switch" role="switch" aria-label="Отправлять сразу" />
                 </div>
               </div>
+
+              <h3 class="look-sub">Разговор без рук</h3>
+              <p class="pane-note">Кнопка рядом с микрофоном или Ctrl+Shift+M. Пауза в речи отправляет сказанное без проверки, ответ читается вслух, потом микрофон снова слушает. Опасные действия подтверждаются только на экране. Esc — закончить.</p>
 
               <h3 class="look-sub">Озвучка ответов</h3>
               <p class="pane-note">Нейронные голоса и голоса Windows работают на этом компьютере: текст ответа его не покидает. Онлайн-голоса отправляют текст ответа в Microsoft. Любой ответ можно прослушать кнопкой под ним.</p>

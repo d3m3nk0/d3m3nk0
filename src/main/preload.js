@@ -55,7 +55,7 @@ contextBridge.exposeInMainWorld('d3', {
   // Голос: ключ, как и у профилей, в окно не возвращается.
   saveVoice: (patch) => ipcRenderer.invoke('voice:save', patch),
   voiceKeyFromHermes: () => ipcRenderer.invoke('voice:hermesKey'),
-  transcribe: (data, mime) => ipcRenderer.invoke('voice:transcribe', { data, mime }),
+  transcribe: (data, mime, opts) => ipcRenderer.invoke('voice:transcribe', { data, mime, ...opts }),
   installVoice: (id) => ipcRenderer.invoke('voice:install', id),
   onVoiceProgress: (cb) => ipcRenderer.on('voice:progress', (_e, p) => cb(p)),
   say: (name, text) => ipcRenderer.invoke('voice:say', { name, text }),

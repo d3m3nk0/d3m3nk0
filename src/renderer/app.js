@@ -833,6 +833,7 @@ function renderHistory(messages) {
   closeFind();
   queuePaused = queue.length > 0; // очередь писали для другого чата
   renderQueue();
+  stopTalk(); // сказанное для одного чата не должно уйти в другой
   window.Voice.stopSpeaking();
   refreshContext();
   leaveStart();
@@ -1152,6 +1153,7 @@ async function afterFolderSwitch(res) {
 }
 
 async function newChatIn(dir) {
+  stopTalk();
   const res = await window.d3.newSession(dir ? { workdir: dir } : undefined);
   if (res?.ok === false) {
     if (res.error) addError(res.error);
@@ -1165,6 +1167,7 @@ async function newChatIn(dir) {
 
 /** Открыть чат в его папке. */
 async function openSession(id) {
+  stopTalk();
   const res = await window.d3.loadSession(id);
   showPage('chats');
   await afterFolderSwitch(res);
@@ -1361,14 +1364,17 @@ window.d3.onEvent((ev) => {
       refreshContext();
       refreshPage(); // в библиотеке могли появиться новые файлы
       if (queue.length && !queuePaused && ev.outcome === 'done') lastAnswer = null; // дальше идёт следующее сообщение
-      speakLastAnswer();
+      speakLastAnswer(ev.outcome);
       continueQueue(ev.outcome);
       if (!busy) window.d3.turnDone(ev.outcome); // очередь не пошла дальше: ответ и правда готов
       break;
   }
 });
 
-window.d3.onPermission((req) => showPermission(req));
+window.d3.onPermission((req) => {
+  showPermission(req);
+  if (talking) speakText(tr('Нужно ваше решение: посмотрите на экран.')); // голосом не подтверждается
+});
 
 // Клик по уведомлению «ответ готов». Пока агент занят другим чатом, чат не меняем:
 // загрузка чата прервала бы ответ.
@@ -1482,6 +1488,12 @@ function finishTurn() {
 }
 
 async function send() {
+  // В разговоре набранное уходит сразу: ждать конца фразы незачем.
+  if (talkTurn && (input.value.trim() || pending.length)) {
+    typedFirst = true;
+    recording?.cancel();
+    return;
+  }
   // Enter во время записи: сначала дослушать и распознать, потом отправить.
   if (voiceState === 'recording') {
     recording.sendAfter = true;
@@ -1491,10 +1503,15 @@ async function send() {
   if (voiceState !== 'idle') return;
   const typed = input.value.trim();
   if (!typed && !pending.length) return;
+  input.value = '';
+  post(typed);
+}
+
+/** Сообщение с приложенными файлами: агент свободен — сразу, занят — в очередь. */
+function post(typed) {
   const msg = { typed, items: pending };
   pending = [];
   renderAttachments();
-  input.value = '';
   if (busy) {
     queue.push(msg);
     renderQueue();
@@ -1627,6 +1644,7 @@ function micError(e) {
 
 async function dictate() {
   if (voiceState === 'recording') return recording.stop();
+  if (talking) return window.Voice.stopSpeaking(); // дослушал — снова очередь пользователя
   if (voiceState !== 'idle') return;
   if (!voiceCfg().hasKey) return openSettings('voice');
   showPage('chats'); // текст появится в поле ввода
@@ -1675,13 +1693,138 @@ async function dictate() {
 micBtn.onclick = dictate;
 syncMic();
 
+/* Разговор без рук: слушаю → распознаю → агент отвечает → читаю ответ → снова слушаю.
+   Что делать сейчас, решает talkPhase() (voice.js) по состоянию окна — его проверяет
+   таймер. Любой сбой микрофона, распознавания или озвучки выключает разговор. */
+const talkBtn = $('talk');
+const TALK_LABELS = {
+  confirm: 'Жду вашего решения на экране',
+  read: 'Читаю ответ',
+  think: 'Агент работает',
+  transcribe: 'Распознаю речь',
+  pause: 'Пауза: вернитесь в чат',
+  listen: 'Слушаю',
+};
+const TALK_MISSES = 3; // столько раз подряд звук был, а речи не нашлось — это шум
+let talking = false;
+let talkTimer = null;
+let talkTurn = false; // идёт запись или распознавание для разговора
+let typedFirst = false; // во время записи нажали Enter: сказанное отбросить, набранное отправить
+let quietSince = 0; // с какого момента можно слушать
+let misses = 0;
+
+function syncTalk() {
+  const phase = window.Voice.talkPhase({
+    confirming: permissionArea.childElementCount > 0,
+    speaking: window.Voice.isSpeaking(),
+    busy,
+    transcribing: voiceState === 'working',
+    away: !!document.querySelector('dialog[open]') || document.body.classList.contains('on-page'),
+  });
+  const label = tr(TALK_LABELS[phase]);
+  if ($('talk-state').textContent !== label) $('talk-state').textContent = label; // иначе диктор читал бы каждый тик
+  $('talk-bar').dataset.phase = phase;
+  if (phase !== 'listen') {
+    quietSince = 0;
+    if (talkTurn) recording?.cancel();
+    return;
+  }
+  quietSince ||= Date.now();
+  // Звук из колонок ещё доигрывает, когда чтение уже закончилось.
+  if (voiceState === 'idle' && Date.now() - quietSince >= 400) talkListen();
+}
+
+function startTalk() {
+  if (talking) return;
+  if (!voiceCfg().hasKey) return openSettings('voice');
+  showPage('chats');
+  talking = true;
+  misses = 0;
+  quietSince = 0;
+  talkTimer = setInterval(syncTalk, 150);
+  showTalk();
+  syncTalk();
+}
+
+/** Выключить разговор. Микрофон гаснет сразу, недослушанное не отправляется. */
+function stopTalk(reason = '') {
+  if (!talking) return;
+  talking = false;
+  clearInterval(talkTimer);
+  if (talkTurn) recording?.cancel();
+  showTalk();
+  if (!reason) return;
+  const text = tr('{reason}. Разговор выключен.', { reason });
+  addInfo(text);
+  speakText(text); // на экран могут не смотреть
+}
+
+function showTalk() {
+  $('talk-bar').hidden = !talking;
+  talkBtn.classList.toggle('on', talking);
+  talkBtn.setAttribute('aria-pressed', String(talking));
+}
+
+/** Одна реплика пользователя: запись до паузы, распознавание, отправка. */
+async function talkListen() {
+  const epoch = chatEpoch;
+  const alive = () => talking && epoch === chatEpoch;
+  let text = '';
+  talkTurn = true;
+  setVoiceState('starting');
+  try {
+    recording = await window.Voice.record({
+      detector: window.Voice.pauseDetector(),
+      onLevel: (v) => micBtn.style.setProperty('--level', v.toFixed(2)),
+    }).catch((e) => {
+      throw new Error(micError(e));
+    });
+    if (!alive() || typedFirst) recording.cancel(); // пока микрофон включался, разговор закончили
+    setVoiceState('recording');
+    const result = await recording.done;
+    recording = null;
+    if (result?.idle) stopTalk(tr('Долго тихо'));
+    if (result?.data && alive()) {
+      setVoiceState('working');
+      const res = await window.d3.transcribe(result.data, result.mime, { speechOnly: true });
+      if (!res.ok) throw new Error(res.error);
+      text = res.text;
+      misses = text ? 0 : misses + 1;
+      if (misses >= TALK_MISSES) stopTalk(tr('Слышу шум, но не речь'));
+    }
+  } catch (e) {
+    stopTalk(String(e.message || e));
+  } finally {
+    recording = null;
+    talkTurn = false;
+    setVoiceState('idle');
+  }
+  // Черновик в поле ввода не трогаем: сказанное уходит отдельным сообщением.
+  if (text && alive()) post(text);
+  if (typedFirst) {
+    typedFirst = false;
+    if (epoch === chatEpoch) send();
+  }
+}
+
+talkBtn.append(window.StartScreen.icon('talk'));
+talkBtn.onclick = $('talk-stop').onclick = () => {
+  if (!talking) return startTalk();
+  stopTalk();
+  window.Voice.stopSpeaking();
+};
+
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   // code, а не key: в русской раскладке key этой клавиши — «ь».
   if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyM') {
     e.preventDefault();
     if (!e.repeat) dictate();
+  } else if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyM') {
+    e.preventDefault();
+    if (!e.repeat) talkBtn.click();
   } else if (e.key === 'Escape') {
+    stopTalk();
     recording?.cancel();
     window.Voice.stopSpeaking();
   }
@@ -1706,7 +1849,8 @@ function speakText(markdown, onEnd, onError) {
 
 function toggleSpeak(node, button) {
   if (button.classList.contains('on')) return window.Voice.stopSpeaking();
-  if (voiceState === 'recording') return;
+  if (talkTurn) recording?.cancel(); // иначе микрофон услышит чтение
+  else if (voiceState === 'recording') return;
   const show = (on) => {
     button.classList.toggle('on', on);
     const label = tr(on ? 'Остановить чтение' : 'Прочитать вслух');
@@ -1715,16 +1859,26 @@ function toggleSpeak(node, button) {
     button.replaceChildren(window.StartScreen.icon(on ? 'square' : 'speaker'));
   };
   const failed = (e) => addInfo(tr('{error}. Дочитывает запасной голос.', { error: e.message }));
-  if (speakText(rawText.get(node) || '', () => show(false), failed)) show(true);
-  else addInfo(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'));
+  const ended = (broken) => {
+    show(false);
+    if (broken) stopTalk(tr('Озвучка не сработала'));
+  };
+  if (speakText(rawText.get(node) || '', ended, failed)) return show(true);
+  addInfo(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'));
+  if (window.Voice.speakable(rawText.get(node))) stopTalk(tr('Озвучка не сработала'));
 }
 
-function speakLastAnswer() {
+function speakLastAnswer(outcome) {
   const node = lastAnswer;
   const skip = stopped;
   lastAnswer = null;
   stopped = false;
-  if (!node || skip || voiceState !== 'idle' || !voiceCfg().speak) return;
+  // В разговоре на экран могут не смотреть: о сбое — тоже вслух.
+  if (talking && !skip && ['error', 'guard'].includes(outcome)) {
+    speakText(tr('Агент остановился. Подробности на экране.'));
+    return;
+  }
+  if (!node || skip || voiceState !== 'idle' || !(voiceCfg().speak || talking)) return;
   const button = toolRows.get(node)?.querySelector('.msg-tool:nth-child(2)');
   if (button) toggleSpeak(node, button);
 }

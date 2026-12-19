@@ -6,7 +6,8 @@
  * или готовый звук из главного процесса: локальные нейронные (src/core/tts.js) и
  * онлайн Azure (src/core/azure-tts.js) — только с ними текст уходит в сеть.
  *
- * speakable(), chunks(), pickVoice() — чистые функции, их проверяет test/unit.js.
+ * speakable(), chunks(), pickVoice(), pauseDetector(), talkPhase() — чистые функции,
+ * их проверяет test/unit.js.
  */
 (function (root, factory) {
   const api = factory();
@@ -87,6 +88,8 @@
 
   let speaking = null; // { onEnd, ctx } текущего чтения; ctx — когда звук из главного процесса
 
+  const isSpeaking = () => !!speaking;
+
   function stopSpeaking() {
     const cur = speaking;
     speaking = null;
@@ -97,7 +100,8 @@
   }
 
   /**
-   * Прочитать вслух. false — нечего читать или нет голоса; onEnd — закончил или остановлен.
+   * Прочитать вслух. false — нечего читать или нет голоса; onEnd(failed) — закончил или
+   * остановлен; failed — чтение сорвалось, и дочитать было нечем.
    * synth(name, text) → { samples, sampleRate } — звук нейронного или онлайн-голоса.
    * Не вышло — onError(e), остаток дочитывает backup (нейронный голос), затем голос Windows.
    */
@@ -110,7 +114,7 @@
     speaking = job;
     const run = (todo, [name, ...next]) => {
       if (!name) {
-        if (!speakWindows(todo, job, { lang, rate })) finish(job);
+        if (!speakWindows(todo, job, { lang, rate })) finish(job, true);
         return;
       }
       playNeural(isOnline(name) ? joined(todo) : chunks(todo.join('\n'), partSize(name)), job, (part) => synth(name, part)).then(
@@ -127,11 +131,11 @@
     return true;
   }
 
-  function finish(job) {
+  function finish(job, failed = false) {
     if (speaking !== job) return;
     speaking = null;
     job.ctx?.close().catch(() => {});
-    job.onEnd();
+    job.onEnd(failed);
   }
 
   /** Куски звучат встык: следующий готовится, пока читается предыдущий. Сбой → { error, rest }. */
@@ -175,12 +179,74 @@
       u.voice = voice;
       u.lang = voice.lang;
       u.rate = rate;
-      u.onerror = end;
+      u.onerror = () => finish(job, true);
       if (i === parts.length - 1) u.onend = end;
       job.keep.push(u);
       speechSynthesis.speak(u);
     });
     return true;
+  }
+
+  /* --------------------------- разговор без рук -------------------------- */
+
+  const PAUSE = {
+    pauseMs: 1800, // столько тишины после речи — фраза закончена
+    startMs: 200, // короче — щелчок или стук, а не речь
+    skipMs: 300, // включение микрофона и хвост озвучки
+    staleMs: 5000, // тишину до речи выбрасываем: Whisper «слышит» в ней случайные фразы
+    idleMs: 5 * 60000, // столько без речи — никого нет
+    minLevel: 0.008, // тише (RMS) речи не бывает
+    ratio: 3, // речь во столько раз громче фона
+    floorMs: 4000, // фон — самый тихий отрезок за это время: в речи такие есть всегда
+  };
+
+  /**
+   * Где кончилась фраза. Возвращает push(level, ms): громкость отрезка (RMS) и его длина →
+   * 'wait' — речи ещё нет, 'stale' — речи нет давно, начало записи не нужно,
+   * 'speech' — говорят, 'end' — пауза после речи, 'idle' — речи не было idleMs.
+   */
+  function pauseDetector(options = {}) {
+    const o = { ...PAUSE, ...options };
+    const recent = []; // { level, until }: из чего считается фон
+    let at = 0;
+    let loud = 0;
+    let quiet = 0;
+    let waited = 0;
+    let heard = false;
+    return (level, ms) => {
+      at += ms;
+      if (at <= o.skipMs) return 'wait';
+      while (recent.length && recent[0].until <= at) recent.shift();
+      recent.push({ level, until: at + o.floorMs });
+      const floor = recent.reduce((min, r) => Math.min(min, r.level), Infinity);
+      // Начатая фраза держится и на тихих окончаниях слов.
+      if (level > Math.max(o.minLevel, floor * o.ratio) * (heard ? 0.6 : 1)) {
+        loud += ms;
+        quiet = 0;
+      } else {
+        quiet += ms;
+        if (!heard && quiet >= 150) loud = 0;
+      }
+      if (!heard && loud >= o.startMs) heard = true;
+      if (heard) return quiet >= o.pauseMs ? 'end' : 'speech';
+      if (at >= o.idleMs) return 'idle';
+      waited += ms;
+      if (waited < o.staleMs || loud) return 'wait';
+      waited = 0;
+      return 'stale';
+    };
+  }
+
+  /**
+   * Чем занят разговор. Микрофон включён только в 'listen': пока агент думает, читает
+   * вслух или ждёт решения на карточке, он ничего не слышит.
+   */
+  function talkPhase({ confirming, speaking, busy, transcribing, away }) {
+    if (confirming) return 'confirm';
+    if (speaking) return 'read';
+    if (busy) return 'think';
+    if (transcribing) return 'transcribe';
+    return away ? 'pause' : 'listen';
   }
 
   /* -------------------------------- запись ------------------------------- */
@@ -216,8 +282,9 @@
   /**
    * Начать запись. Возвращает { stop(), cancel(), done }: done → { data, mime }
    * или null (отменено или ничего не слышно: тогда { silent: true }).
+   * detector (pauseDetector) — запись сама закончится на паузе; речи так и не было — { idle: true }.
    */
-  async function record({ onLevel = () => {} } = {}) {
+  async function record({ onLevel = () => {}, detector = null } = {}) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     let ctx;
     let recorder;
@@ -228,27 +295,68 @@
     try {
       ctx = new AudioContext();
       const meter = ctx.createAnalyser();
-      meter.fftSize = 1024;
+      // С detector нужен весь звук между тиками, а не короткая проба.
+      meter.fftSize = detector ? 32768 : 1024;
       ctx.createMediaStreamSource(stream).connect(meter);
       const buf = new Float32Array(meter.fftSize);
+      const frame = Math.round(ctx.sampleRate / 20);
+      let heardAt = performance.now();
       const tick = setInterval(() => {
         meter.getFloatTimeDomainData(buf);
-        onLevel(Math.min(1, loudest(buf, buf.length) * 6));
+        const gap = performance.now() - heardAt;
+        heardAt += gap;
+        const fresh = buf.subarray(-Math.min(buf.length, Math.max(1, Math.round((gap / 1000) * ctx.sampleRate))));
+        onLevel(Math.min(1, loudest(fresh, frame) * 6));
+        for (let i = 0; detector && i < fresh.length; i += frame) {
+          const piece = fresh.subarray(i, i + frame);
+          const step = detector(loudest(piece, frame), (gap * piece.length) / fresh.length);
+          if (step === 'end') return stop();
+          if (step === 'idle') {
+            idle = true;
+            return stop();
+          }
+          if (step === 'stale') restart();
+        }
       }, 80);
 
-      const parts = [];
+      let parts;
       let cancelled = false;
-      recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 });
-      recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
+      let idle = false;
+      let failure = null;
+      let limit;
       const stop = () => recorder.state !== 'inactive' && recorder.stop();
-      const limit = setTimeout(stop, MAX_MS);
+      const begin = () => {
+        const own = (parts = []);
+        recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 });
+        recorder.ondataavailable = (e) => e.data.size && own.push(e.data);
+        clearTimeout(limit);
+        limit = setTimeout(stop, MAX_MS);
+      };
+      /** Выбросить записанную тишину: микрофон остаётся включён, запись — с начала. */
+      const restart = () => {
+        if (recorder.state !== 'recording') return;
+        const { onstop } = recorder;
+        recorder.onstop = null;
+        recorder.stop();
+        try {
+          begin();
+          recorder.onstop = onstop;
+          recorder.start();
+        } catch (e) {
+          failure = e;
+          onstop(); // иначе микрофон остался бы включён без записи
+        }
+      };
+      begin();
       const done = new Promise((resolve, reject) => {
         recorder.onstop = async () => {
           clearInterval(tick);
           clearTimeout(limit);
           for (const t of stream.getTracks()) t.stop(); // индикатор микрофона гаснет сразу
           try {
+            if (failure) throw failure;
             if (cancelled) return resolve(null);
+            if (idle) return resolve({ idle: true });
             const bytes = await new Blob(parts).arrayBuffer();
             resolve((await isSilent(ctx, bytes)) ? { silent: true } : { data: new Uint8Array(bytes), mime: 'audio/webm' });
           } catch (e) {
@@ -266,5 +374,5 @@
     }
   }
 
-  return { speakable, chunks, pickVoice, neuralId, partSize, isOnline, joined, loudest, speak, stopSpeaking, record };
+  return { speakable, chunks, pickVoice, neuralId, partSize, isOnline, joined, loudest, pauseDetector, talkPhase, speak, isSpeaking, stopSpeaking, record };
 });

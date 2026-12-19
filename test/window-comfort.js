@@ -7,6 +7,7 @@
  */
 
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const assert = require('node:assert');
 const { withWindow, pngBytes } = require('./helpers/window');
@@ -18,9 +19,24 @@ const IDLE = `!document.body.classList.contains('busy')`;
 
 async function main() {
   const fake = await startFakeLlm({ chunkDelayMs: 20, slowDelayMs: 60 });
+  // Поддельный Whisper: каждый запрос берёт следующий ответ из heard.
+  const heard = [];
+  let asked = 0;
+  const whisper = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      asked++;
+      const next = heard.shift() ?? '';
+      if (typeof next === 'number') res.writeHead(next);
+      res.end(JSON.stringify({ text: String(next) }));
+    });
+  });
+  await new Promise((r) => whisper.listen(0, '127.0.0.1', r));
+  whisper.unref();
   const opts = {
     title: 'удобство окна',
-    config: { baseUrl: fake.url('stream') },
+    timeoutMs: 150000,
+    config: { baseUrl: fake.url('stream'), voice: { apiKey: 'test', baseUrl: `http://127.0.0.1:${whisper.address().port}/v1` } },
     prepare: ({ tmp }) => fs.writeFileSync(path.join(tmp, 'me.png'), pngBytes(90, 60, [40, 120, 200])),
   };
   return withWindow(opts, async ({ evaluate, inMain, until, check, shot, tmp, home, work }) => {
@@ -611,6 +627,133 @@ async function main() {
       await evaluate(`document.getElementById('stop').click()`);
       await until(IDLE);
       assert.deepStrictEqual((await evaluate(users)).slice(-2), ['расскажи долго', 'расскажи долго']);
+    });
+
+    // Микрофон и голос Windows подменены: tone(true) — пользователь говорит, said — что прочитано.
+    const TALK = `(() => {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(gain);
+      osc.start();
+      const t = window.talkTest = { said: [], tracks: [], opened: 0, fail: null, readMs: 300 };
+      t.say = (ms) => { gain.gain.value = 0.3; return new Promise((r) => setTimeout(() => { gain.gain.value = 0; r(); }, ms)); };
+      t.live = () => t.tracks.some((x) => x.readyState === 'live');
+      navigator.mediaDevices.getUserMedia = async () => {
+        if (t.fail) throw Object.assign(new Error('x'), { name: t.fail });
+        t.opened++;
+        const out = ctx.createMediaStreamDestination();
+        gain.connect(out);
+        t.tracks.push(...out.stream.getTracks());
+        return out.stream;
+      };
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+      speechSynthesis.getVoices = () => ['ru', 'en', 'fr'].map((lang) => ({ name: lang, lang, localService: true }));
+      speechSynthesis.speak = (u) => {
+        t.said.push(u.text);
+        t.heardSelf ||= t.live();
+        setTimeout(() => { t.heardSelf ||= t.live(); t.breakVoice ? u.onerror() : u.onend?.(); }, t.readMs);
+      };
+    })()`;
+    const talkOn = `!document.getElementById('talk-bar').hidden`;
+    const phase = (name) => `document.getElementById('talk-bar').dataset.phase === '${name}'`;
+    const LISTENS = `${talkOn} && ${phase('listen')} && voiceState === 'recording'`;
+    const DARK = `!talkTest.live() && voiceState === 'idle'`; // микрофон выключен
+    const mineLast = `[...document.querySelectorAll('.msg.user .msg-text')].at(-1)?.textContent`;
+    const key = (k) => `document.dispatchEvent(new KeyboardEvent('keydown', { ${k}, bubbles: true, cancelable: true }))`;
+    const TOGGLE = key(`ctrlKey: true, shiftKey: true, code: 'KeyM', key: 'M'`);
+
+    await check('разговор: две реплики без мыши; тишина не отправляется, себя не слышит, черновик цел, Esc выключает', async () => {
+      await evaluate(`newChatIn(null)`);
+      assert.ok(!(await evaluate(talkOn)), 'режим включён сам');
+      await evaluate(TALK);
+      await evaluate(TOGGLE);
+      await until(LISTENS);
+      await snap('talk');
+      await evaluate(`document.getElementById('input').value = 'черновик'`);
+      await evaluate(`new Promise((r) => setTimeout(r, 2500))`);
+      assert.strictEqual(asked, 0, 'тишина ушла на распознавание');
+      for (const [i, text] of ['ответь раз', 'ответь два'].entries()) {
+        heard.push(text);
+        await until(LISTENS);
+        await evaluate(`new Promise((r) => setTimeout(r, 500)).then(() => talkTest.say(700))`);
+        await until(`${mineLast} === ${JSON.stringify(text)}`);
+        await until(`talkTest.said.filter((s) => /третий кусок/.test(s)).length === ${i + 1}`);
+      }
+      await until(LISTENS);
+      assert.strictEqual(asked, 2);
+      assert.ok(!(await evaluate(`talkTest.heardSelf`)), 'микрофон был включён во время чтения');
+      assert.strictEqual(await evaluate(`document.getElementById('input').value`), 'черновик');
+      await evaluate(`document.getElementById('input').value = ''`);
+      await evaluate(key(`key: 'Escape'`));
+      await until(`!(${talkOn}) && ${DARK}`);
+    });
+
+    await check('разговор: карточка доступа ждёт решения с выключенным микрофоном; «Стоп» возвращает к слушанию', async () => {
+      heard.push('запиши файл');
+      await evaluate(TOGGLE);
+      await until(LISTENS);
+      await evaluate(`new Promise((r) => setTimeout(r, 500)).then(() => talkTest.say(700))`);
+      await until(`document.querySelector('.perm') && ${phase('confirm')}`);
+      const opened = await evaluate(`talkTest.opened`);
+      await evaluate(`talkTest.say(1500)`);
+      assert.deepStrictEqual(await evaluate(`[!!document.querySelector('.perm'), ${DARK}, talkTest.opened]`), [true, true, opened]);
+      assert.ok(await evaluate(`talkTest.said.some((s) => /Нужно ваше решение/.test(s))`));
+      await evaluate(`document.getElementById('stop').click()`);
+      await until(LISTENS);
+      assert.ok(!fs.existsSync(path.join(work, 'denied.txt')));
+    });
+
+    await check('разговор: настройки ставят на паузу, набранное уходит сразу, смена чата выключает', async () => {
+      const before = asked;
+      await evaluate(`openSettings('voice')`);
+      await until(`${phase('pause')} && ${DARK}`);
+      await evaluate(`document.getElementById('settings').close()`);
+      await until(LISTENS);
+      await evaluate(say('ответь набранному'));
+      await until(`${mineLast} === 'ответь набранному' && ${phase('read')}`);
+      await until(LISTENS);
+      await evaluate(`newChatIn(null)`);
+      await until(`!(${talkOn}) && ${DARK}`);
+      assert.strictEqual(asked, before);
+    });
+
+    await check('разговор: сбой микрофона, распознавания, озвучки и шум выключают режим и микрофон', async () => {
+      const off = async (re) => {
+        await until(`!(${talkOn}) && ${DARK}`, 20000);
+        assert.match(await evaluate(`[...document.querySelectorAll('.msg.info')].at(-1).textContent`), re);
+        await until(`!window.Voice.isSpeaking()`);
+      };
+      const speak = async () => {
+        await until(LISTENS);
+        await evaluate(`new Promise((r) => setTimeout(r, 500)).then(() => talkTest.say(600))`);
+      };
+      await evaluate(`talkTest.fail = 'NotFoundError'`);
+      await evaluate(TOGGLE);
+      await off(/Микрофон не найден\. Разговор выключен/);
+      await evaluate(`talkTest.fail = null`);
+
+      heard.push(500);
+      await evaluate(TOGGLE);
+      await speak();
+      await off(/500\. Разговор выключен/);
+
+      heard.push('', '', '');
+      const before = asked;
+      await evaluate(TOGGLE);
+      for (let i = 1; i <= 3; i++) {
+        await speak();
+        for (let n = 0; n < 100 && asked < before + i; n++) await evaluate(`new Promise((r) => setTimeout(r, 50))`);
+      }
+      await off(/шум, но не речь/);
+      assert.strictEqual(asked, before + 3);
+
+      heard.push('ответь');
+      await evaluate(`talkTest.breakVoice = true`);
+      await evaluate(TOGGLE);
+      await speak();
+      await off(/Озвучка не сработала/);
     });
 
     // --- следующие проверки ---

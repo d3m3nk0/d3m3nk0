@@ -1605,6 +1605,73 @@ async function testVoice() {
     assert.ok(W.loudest(samples, 2400) > 0.05);
   });
 
+  // Запись по отрезкам 50 мс: [громкость, мс]. Возвращает [ответ, на какой мс] без повторов.
+  const listen = (pieces, opts) => {
+    const push = W.pauseDetector(opts);
+    const steps = [];
+    let at = 0;
+    for (const [level, ms] of pieces) {
+      for (let t = 0; t < ms; t += 50) {
+        const step = push(typeof level === 'function' ? level(t) : level, 50);
+        at += 50;
+        if (steps.at(-1)?.[0] !== step) steps.push([step, at]);
+        if (step === 'end' || step === 'idle') return steps;
+      }
+    }
+    return steps;
+  };
+  const names = (steps) => steps.map(([s]) => s);
+
+  await check('разговор: пауза после речи заканчивает фразу, короткая заминка — нет', () => {
+    const steps = listen([[0.001, 1000], [0.08, 900], [0.002, 1000], [0.06, 600], [0.001, 5000]]);
+    assert.deepStrictEqual(steps, [['wait', 50], ['speech', 1200], ['end', 1000 + 900 + 1000 + 600 + 1800]]);
+    assert.deepStrictEqual(names(listen([[0.001, 600], [0.05, 250], [0.001, 2000]])), ['wait', 'speech', 'end'], 'короткое «да» потеряно');
+  });
+
+  await check('разговор: тишина, щелчки и ровный шум не считаются речью; начало записи выбрасывается', () => {
+    assert.deepStrictEqual(names(listen([[0, 4000]])), ['wait']);
+    assert.deepStrictEqual(names(listen([[0.001, 12000]])), ['wait', 'stale', 'wait', 'stale', 'wait']);
+    const clicks = Array.from({ length: 10 }, () => [[0.3, 100], [0.001, 400]]).flat();
+    assert.ok(!names(listen(clicks)).includes('speech'), 'стук клавиш принят за речь');
+    assert.ok(!names(listen([[(t) => 0.03 + (t % 150) / 20000, 20000]])).includes('speech'), 'шум вентилятора принят за речь');
+    assert.deepStrictEqual(listen([[0.001, 400000]]).at(-1), ['idle', 300000]);
+    assert.ok(!names(listen([[0.2, 300], [0.001, 3000]])).includes('speech'), 'хвост озвучки в начале записи принят за речь');
+  });
+
+  await check('разговор: в шумной комнате речь слышна, а пауза — это возврат к шуму', () => {
+    const steps = listen([[0.02, 3000], [0.12, 1000], [0.02, 4000]]);
+    assert.deepStrictEqual(names(steps), ['wait', 'speech', 'end']);
+    assert.strictEqual(steps[2][1], 3000 + 1000 + 1800);
+    // Шум начался внезапно и не кончается: запись всё равно закончится сама.
+    assert.deepStrictEqual(names(listen([[0.001, 1000], [0.05, 30000]])), ['wait', 'speech', 'end']);
+  });
+
+  await check('разговор: микрофон слушает, только когда всё остальное молчит', () => {
+    const phase = W.talkPhase;
+    assert.strictEqual(phase({}), 'listen');
+    assert.strictEqual(phase({ speaking: true }), 'read');
+    assert.strictEqual(phase({ busy: true }), 'think');
+    assert.strictEqual(phase({ busy: true, speaking: true, confirming: true }), 'confirm');
+    assert.strictEqual(phase({ transcribing: true, away: true }), 'transcribe');
+    assert.strictEqual(phase({ away: true }), 'pause');
+  });
+
+  await check('разговор: фразы, выдуманные Whisper на шуме, отбрасываются; обычный ввод — как раньше', async () => {
+    const ask = async (body, speechOnly) => {
+      let format;
+      const fetchImpl = async (_url, { body: form }) => {
+        format = form.get('response_format');
+        return new Response(JSON.stringify(body));
+      };
+      const text = await V.transcribe({ config: { voice: { apiKey: KEY } }, data: new Uint8Array([1]), mime: 'audio/webm', speechOnly, fetchImpl });
+      return [format, text];
+    };
+    const body = { text: 'Привет. Продолжение следует...', segments: [{ text: ' Привет.', no_speech_prob: 0.01 }, { text: ' Продолжение следует...', no_speech_prob: 0.9 }] };
+    assert.deepStrictEqual(await ask(body, true), ['verbose_json', 'Привет.']);
+    assert.deepStrictEqual(await ask(body, false), ['json', body.text]);
+    assert.deepStrictEqual(await ask({ text: ' да ' }, true), ['verbose_json', 'да'], 'сервер без segments');
+  });
+
   await check('голос: берётся только локальный голос, выбранный — первым', () => {
     const voices = [
       { name: 'Сеть', lang: 'ru-RU', localService: false },
