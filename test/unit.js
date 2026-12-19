@@ -1428,6 +1428,51 @@ async function testGlass() {
   });
 }
 
+async function testNotify() {
+  const { createNotifier } = require('../src/main/notify');
+  const setup = ({ visible = true, minimized = false, focused = false, supported = true } = {}) => {
+    const log = [];
+    const shown = [];
+    class Notification {
+      static isSupported() { return supported; }
+      constructor(opts) { this.opts = opts; }
+      on(name, fn) { this[name] = fn; }
+      show() { shown.push(this); }
+      close() { this.closed = true; }
+    }
+    const win = {
+      isDestroyed: () => false, isVisible: () => visible, isMinimized: () => minimized, isFocused: () => focused,
+      restore: () => log.push('restore'), show: () => log.push('show'), focus: () => log.push('focus'),
+    };
+    const notifier = createNotifier({ Notification, getWindow: () => win, tr: (s) => s, onOpen: (id) => log.push(id) });
+    return { notifier, shown, log };
+  };
+  const turn = { outcome: 'done', sessionId: 's1', chat: 'Мой чат' };
+
+  await check('уведомление: только когда на окно не смотрят и не после «Стоп»', () => {
+    assert.strictEqual(setup({ focused: true }).notifier.turnDone(turn), false);
+    assert.strictEqual(setup({ supported: false }).notifier.turnDone(turn), false);
+    assert.strictEqual(setup().notifier.turnDone({ ...turn, outcome: 'stopped' }), false);
+    assert.strictEqual(setup().notifier.turnDone({ ...turn, outcome: 'toString' }), false);
+    assert.strictEqual(setup({ focused: true, minimized: true }).notifier.turnDone(turn), true);
+    const { notifier, shown } = setup();
+    assert.strictEqual(notifier.turnDone(turn), true);
+    assert.deepStrictEqual(shown.map((n) => n.opts), [{ title: 'd3m3nk0: ответ готов', body: 'Мой чат' }]);
+  });
+
+  await check('уведомление: новое заменяет старое, возврат в окно убирает, клик открывает чат', () => {
+    const { notifier, shown, log } = setup({ minimized: true });
+    notifier.turnDone(turn);
+    notifier.turnDone({ ...turn, outcome: 'error', sessionId: 's2' });
+    assert.deepStrictEqual(shown.map((n) => !!n.closed), [true, false]);
+    shown[1].click();
+    assert.deepStrictEqual(log, ['restore', 'show', 'focus', 's2']);
+    notifier.turnDone(turn);
+    notifier.clear();
+    assert.strictEqual(shown[2].closed, true);
+  });
+}
+
 async function testTitleBar() {
   const { HEIGHT, titleBarOptions, paintTitleBar } = require('../src/main/titlebar');
   const night = { bg: '#0b0f24', text: '#e8ebfb' };
@@ -1843,6 +1888,7 @@ async function main() {
   await testLook();
   await testGlass();
   await testTitleBar();
+  await testNotify();
   await testVoice();
   await testWindowGuard();
   await testAppIcon();

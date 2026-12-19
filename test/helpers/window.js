@@ -191,6 +191,8 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000 }, ru
       fs.writeFileSync(file, Buffer.from(data, 'base64'));
     };
     await until(`document.getElementById('app-version')?.textContent && document.querySelector('.start-chip')`, 15000);
+    // Настоящие уведомления не показываем: тест складывает их в globalThis.notified.
+    await inMain(`globalThis.notified = []; electron.Notification.prototype.show = function () { globalThis.notified.push(this); };`);
     await run({ evaluate, inMain, until, check, shot, tmp, home, work, page });
     await check('в консоли окна нет ошибок', async () => {
       const errors = page.events

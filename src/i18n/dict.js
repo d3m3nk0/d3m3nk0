@@ -824,5 +824,8 @@
     ['Пока пусто. Скажите агенту: «запомни, что…».', 'Empty for now. Tell the agent: “remember that…”.', 'Vide pour l’instant. Dites à l’agent : « retiens que… ».'],
     ['Память выключена: агент этого сейчас не видит. Включить — кнопка «Изменить».', 'Memory is off: the agent does not see this now. Turn it on with the “Edit” button.', 'Mémoire désactivée : l’agent ne voit pas ceci. Activez-la avec le bouton « Modifier ».'],
     ['Файл не найден', 'File not found', 'Fichier introuvable'],
+    ['d3m3nk0: ответ готов', 'd3m3nk0: the answer is ready', 'd3m3nk0 : la réponse est prête'],
+    ['d3m3nk0: ответ прерван ошибкой', 'd3m3nk0: the answer stopped with an error', 'd3m3nk0 : réponse interrompue par une erreur'],
+    ['d3m3nk0: агент остановился и ждёт вас', 'd3m3nk0: the agent stopped and is waiting for you', 'd3m3nk0 : l’agent s’est arrêté et vous attend'],
   ];
 });

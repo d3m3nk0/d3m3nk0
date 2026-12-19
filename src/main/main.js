@@ -7,7 +7,7 @@
  * Это принципиально: у рендерера нет доступа к файловой системе и процессам.
  */
 
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeImage, Notification } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -36,6 +36,7 @@ const { cropPlan, killRunning } = require('../core/tools');
 const { guardWindow } = require('./window-guard');
 const { applyGlass } = require('./glass');
 const { titleBarOptions, paintTitleBar } = require('./titlebar');
+const { createNotifier } = require('./notify');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'index.html');
 
@@ -96,6 +97,13 @@ function cropImage(buf, region) {
 function emit(event) {
   if (win && !win.isDestroyed()) win.webContents.send('agent:event', event);
 }
+
+const notifier = createNotifier({
+  Notification,
+  getWindow: () => win,
+  tr,
+  onOpen: (id) => win.webContents.send('chat:open', { id, current: id === session.id }),
+});
 
 function askPermission(req) {
   return new Promise((resolve) => {
@@ -206,7 +214,9 @@ function createWindow() {
   win.loadFile(PAGE);
   // <title> страницы иначе заменил бы заголовок окна с версией.
   win.on('page-title-updated', (e) => e.preventDefault());
+  win.on('focus', () => notifier.clear()); // вернулись в окно — уведомление больше не нужно
   win.on('closed', () => {
+    notifier.clear();
     win = null;
   });
 }
@@ -939,6 +949,12 @@ ipcMain.handle('agent:send', async (_e, text) => {
   if (!agent) await buildAgent();
   agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) }));
   return { ok: true };
+});
+
+// Ход окончен и очередь пуста: уведомить, если на окно не смотрят.
+ipcMain.handle('turn:done', (_e, outcome) => {
+  const chat = Session.list().find((s) => s.id === session.id)?.name;
+  return notifier.turnDone({ outcome, sessionId: session.id, chat });
 });
 
 ipcMain.handle('agent:abort', () => {

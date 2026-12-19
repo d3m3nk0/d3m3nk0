@@ -509,6 +509,42 @@ async function main() {
       assert.strictEqual(await evaluate(`getComputedStyle(document.querySelector('.page-drag')).webkitAppRegion`), 'drag');
     });
 
+    await check('уведомление: одно на всю очередь, в фокусе и после «Стоп» молчит, клик открывает тот чат', async () => {
+      const count = () => inMain(`return globalThis.notified.length`);
+      const focus = (on) => inMain(`const w = electron.BrowserWindow.getAllWindows()[0]; w.isFocused = () => ${on}; globalThis.notified.length = 0;`);
+      await focus(true);
+      await evaluate(say('ответь в фокусе'));
+      await until(IDLE);
+      await evaluate(`window.d3.appInfo()`); // запрос turn:done уже дошёл
+      assert.strictEqual(await count(), 0);
+
+      await focus(false);
+      await evaluate(say('ответь раз'));
+      await evaluate(say('ответь два'));
+      await until(`${IDLE} && document.getElementById('queue').hidden`);
+      await evaluate(`window.d3.appInfo()`);
+      assert.strictEqual(await count(), 1);
+      assert.strictEqual(await inMain(`return globalThis.notified[0].title`), 'd3m3nk0: ответ готов');
+
+      // Чат уже другой, открыта другая страница: клик возвращает в тот, где ответ.
+      const id = await evaluate(`window.d3.listSessions().then((l) => l.find((s) => s.current).id)`);
+      await evaluate(`newChatIn()`);
+      await chord('Digit2');
+      await until(`currentPage === 'library'`);
+      await inMain(`globalThis.notified[0].emit('click');`);
+      await until(`currentPage === 'chats' && [...document.querySelectorAll('.msg.user .msg-text')].at(-1)?.textContent === 'ответь два'`);
+      assert.strictEqual(await evaluate(`window.d3.listSessions().then((l) => l.find((s) => s.current).id)`), id);
+
+      await focus(false);
+      await evaluate(say('расскажи долго'));
+      await until(`currentAssistant && rawText.get(currentAssistant).includes('слово')`);
+      await evaluate(`document.getElementById('stop').click()`);
+      await until(IDLE);
+      await evaluate(`window.d3.appInfo()`);
+      assert.strictEqual(await count(), 0);
+      await inMain(`delete electron.BrowserWindow.getAllWindows()[0].isFocused;`);
+    });
+
     // --- следующие проверки ---
   });
 }

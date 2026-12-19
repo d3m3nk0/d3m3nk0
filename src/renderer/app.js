@@ -1334,11 +1334,23 @@ window.d3.onEvent((ev) => {
       if (queue.length && !queuePaused && ev.outcome === 'done') lastAnswer = null; // дальше идёт следующее сообщение
       speakLastAnswer();
       continueQueue(ev.outcome);
+      if (!busy) window.d3.turnDone(ev.outcome); // очередь не пошла дальше: ответ и правда готов
       break;
   }
 });
 
 window.d3.onPermission((req) => showPermission(req));
+
+// Клик по уведомлению «ответ готов». Пока агент занят другим чатом, чат не меняем:
+// загрузка чата прервала бы ответ.
+window.d3.onOpenChat(async ({ id, current }) => {
+  if (current || busy) return showPage('chats');
+  try {
+    await openSession(id);
+  } catch (e) {
+    addError(String(e.message || e)); // чат успели удалить
+  }
+});
 
 /* -------------------------------- действия ------------------------------- */
 

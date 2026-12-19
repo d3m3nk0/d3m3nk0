@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('d3', {
   readSkill: (name) => ipcRenderer.invoke('learn:skill', name),
   deleteSkill: (name) => ipcRenderer.invoke('learn:deleteSkill', name),
   send: (text) => ipcRenderer.invoke('agent:send', text),
+  turnDone: (outcome) => ipcRenderer.invoke('turn:done', outcome),
+  onOpenChat: (cb) => ipcRenderer.on('chat:open', (_e, chat) => cb(chat)),
   abort: () => ipcRenderer.invoke('agent:abort'),
   mcpStatus: () => ipcRenderer.invoke('mcp:status'),
   plugins: () => ipcRenderer.invoke('mcp:plugins'),
