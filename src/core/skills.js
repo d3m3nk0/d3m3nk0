@@ -7,8 +7,10 @@
  * name и description. В промпте нового чата — только имена и описания; текст
  * агент открывает через skill_read, когда скилл подходит к задаче.
  *
- * Папка одна, в настройках пользователя. Скиллы из рабочей папки не берутся:
- * в чужом проекте их написал бы кто угодно.
+ * Свои скиллы — в настройках пользователя. Скиллы режима «Защитник» лежат в
+ * программе (src/skills/defender) и открываются, только пока он включён: имя
+ * называет инструкция режима. Из рабочей папки скиллы не берутся: в чужом
+ * проекте их написал бы кто угодно.
  */
 
 const fs = require('node:fs');
@@ -17,6 +19,7 @@ const { HOME } = require('./config');
 const { tr } = require('../i18n/i18n');
 
 const DIR = path.join(HOME, 'skills');
+const DEFENDER_DIR = path.join(__dirname, '..', 'skills', 'defender');
 const FILE = 'SKILL.md';
 const PREV = 'SKILL.prev.md'; // прошлая версия: неудачную правку можно вернуть
 const NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
@@ -81,7 +84,11 @@ const tools = [
     name: 'skill_read',
     description: 'Открыть свой скилл из списка «Скиллы».',
     input_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
-    run: async (input) => readSkill(input?.name),
+    run: async (input, ctx) => {
+      // Скилл режима важнее своего с тем же именем. ownSkills: false — память и скиллы выключены.
+      if (ctx?.defenderActive && listSkills(DEFENDER_DIR).some((s) => s.name === input?.name)) return readSkill(input.name, DEFENDER_DIR);
+      return readSkill(input?.name, ctx?.ownSkills === false ? DEFENDER_DIR : DIR);
+    },
   },
   {
     name: 'skill_save',

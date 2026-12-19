@@ -52,6 +52,7 @@ const FILES = [
   'src/core/creator-guard.js',
   'src/core/summarizer.js',
   'src/core/rules.js',
+  'src/core/security-scan.js',
   'src/core/settings.js',
 ];
 
@@ -71,6 +72,7 @@ const IGNORE = {
   'src/renderer/search.js': [/^[её]$/],
   'src/core/memory.js': ['description'],
   'src/core/skills.js': ['description'],
+  'src/core/security-scan.js': ['description'],
   // Слово «код» в списке языков подсветки: метка блока без языка.
   // Обратные кавычки Markdown (```) в коде парсера сбивают простой разбор литералов.
   'src/renderer/markdown.js': [/^~\]/, /buildInline/],

@@ -20,7 +20,8 @@ const { runWithRetry } = require('./resilience');
 const { suggestRule, sameRule } = require('./permissions');
 const { isDangerous } = require('./dangerous');
 const rulesMod = require('./rules');
-const { toolSchemas, runTool, outsidePath, overwriteTarget } = require('./tools');
+const { toolSchemas, defenderTools, runTool, outsidePath, overwriteTarget } = require('./tools');
+const { cloudReceivers } = require('./defender');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
 const summarizer = require('./summarizer');
 const memory = require('./memory');
@@ -146,6 +147,7 @@ function buildSystemPrompt(config) {
     lines.push(
       '',
       t('Режим «Защитник»: помогаешь с безопасностью устройств, сети и файлов пользователя.'),
+      t('- Проверить компьютер — security_scan. Перед ним открой скилл defender-scan через skill_read: порядок, что обычно безобидно, чем подтвердить подозрение.'),
       t('- Осмотр ничего не меняет. Завершить процесс, удалить, отключить, отправить в карантин или поменять настройку — только после согласия пользователя на это действие.'),
       t('- Подозрительный файл не запускай: смотри подпись, хеш, строки и код.'),
       t('- Не подбирай пароли, не пиши эксплойты, не трогай чужие сети и устройства: предложи безопасный способ достичь той же цели.'),
@@ -334,6 +336,7 @@ class Agent {
       alwaysAllow: this.config.alwaysAllow,
       creatorActive: !!this.config.creatorActive,
       defenderActive: !!this.config.defenderActive,
+      cloud: this.config.defenderActive ? cloudReceivers(this.config) : [],
       trusted: rulesMod.isTrusted(snap, this.config.rulesTrust),
       outside: (raw) => outsidePath(raw, workdir),
       overwrites: (raw) => {
@@ -403,8 +406,10 @@ class Agent {
 
   /** Схемы инструментов текущего запроса: встроенные + MCP. */
   get toolDefs() {
-    const all = toolSchemas(this.mcp?.toolDefs || []);
-    return this.config.memory === false ? all.filter((x) => !LEARN_TOOLS.has(x.name)) : all;
+    const { defenderActive, memory: learn } = this.config;
+    const all = toolSchemas([...(defenderActive ? defenderTools : []), ...(this.mcp?.toolDefs || [])]);
+    // skill_read в «Защитнике» остаётся и без памяти: им открываются скиллы режима.
+    return learn === false ? all.filter((x) => !LEARN_TOOLS.has(x.name) || (defenderActive && x.name === 'skill_read')) : all;
   }
 
   /** История в том виде, в каком уходит в модель: старые результаты инструментов обрезаны. */
@@ -661,6 +666,8 @@ class Agent {
               // read: deny из правил проекта — скрыть из list_dir / glob / grep.
               hidden: snap.rules ? (abs) => rulesMod.readDenied(snap, this.config.workdir, abs) : null,
               envPassthrough: this.config.envPassthrough,
+              defenderActive: !!this.config.defenderActive,
+              ownSkills: this.config.memory !== false,
               signal: sig,
               resizeImage: this.imageResizer,
               cropImage: this.imageCropper,

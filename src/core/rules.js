@@ -18,6 +18,7 @@
  *   3. вопрос: выход за рабочую папку в yolo, опасный список, команда с путём
  *      вне рабочей папки, ask из файла, неразборчивая команда при запретах на пути;
  *   4. режим «Защитник»: команды, запись и MCP спрашивают всегда, п. 5 и 6 не действуют;
+ *      осмотр (security_scan) — без вопроса, но с облачной моделью спрашивает;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
  *      write_file поверх чужого непустого файла спрашивает.
@@ -50,6 +51,8 @@ const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_s
 const LASTING_TOOLS = new Set(['memory', 'skill_save']);
 const WRITE_TOOLS = new Set(['write_file', 'edit_file']);
 const PATH_TOOLS = new Set([...READ_ONLY_TOOLS, ...WRITE_TOOLS]);
+// Осмотр компьютера: только читает, но пути в проекте у него нет — правила paths не про него.
+READ_ONLY_TOOLS.add('security_scan');
 
 /* ------------------------------ нормализация путей ------------------------------ */
 
@@ -555,9 +558,10 @@ function modeAsks(mode, toolName, input, alwaysAllow) {
  * Решение по действию — одна точка для всех инструментов и внутренних операций.
  *   action: { tool, input } | { kind: 'internal', op }
  *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, defenderActive, trusted, outside(raw) → abs|null,
+ *         cloud — кому, кроме этого компьютера, уйдёт история (defender.js),
  *         overwrites(raw) → abs|null — чужой файл, который заменит write_file }
  * → { verdict: 'allow'|'ask'|'deny', reason, source, outside?, offerAlways }
- *   source: hard | rules | outside | danger | opaque | overwrite | always | mode | internal.
+ *   source: hard | cloud | rules | outside | danger | opaque | overwrite | always | mode | internal.
  */
 function checkAction(action, ctx) {
   // Фоновые операции кота (замена истории при сжатии, правка резюме): у них нет
@@ -576,6 +580,11 @@ function checkAction(action, ctx) {
     if (blocked) return deny(blocked, 'hard');
   }
   if (snap.error) return deny(tr('Файл правил {file} с ошибкой: {error}. Инструменты не выполняются, пока файл не исправлен', { file: RULES_FILE, error: snap.error }), 'hard');
+
+  if (tool === 'security_scan') {
+    if (!defenderActive) return deny(tr('Осмотр компьютера работает только в режиме «Защитник»'), 'hard');
+    if (ctx.cloud?.length) return ask(tr('Итог осмотра уйдёт в облако: {where}. В нём программы, сеть и имена файлов этого компьютера.', { where: ctx.cloud.join(', ') }), 'cloud');
+  }
 
   const rules = snap.rules || null;
   const hits = []; // { policy, rule, verb }

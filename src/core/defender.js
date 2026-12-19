@@ -7,6 +7,8 @@
  *  - defenderConfig() включает defenderActive и доступ ask; рабочая папка та же;
  *  - вопрос перед командой, записью и MCP не снимают ни «Разрешать всегда», ни
  *    allow из файла правил — это решает checkAction() в rules.js;
+ *  - осмотр компьютера (security-scan.js) идёт без вопроса, если его итог не уйдёт
+ *    в облако: кому уйдёт, говорит cloudReceivers();
  *  - инструкция для модели — в buildSystemPrompt() (agent.js).
  *
  * С режимом создателя не работает: включили один — cleanSettings() выключает
@@ -19,4 +21,21 @@ function defenderConfig(config) {
   return { ...config, permissionMode: 'ask', defenderActive: true };
 }
 
-module.exports = { defenderConfig };
+/**
+ * Кому, кроме этого компьютера, уйдёт история чата: [адрес]. Пусто — модель
+ * локальная. Фоновый профиль тоже считается: он сжимает ту же историю.
+ */
+function cloudReceivers(config) {
+  return [config, config?.backgroundConfig].filter(Boolean).flatMap(({ baseUrl, model }) => {
+    let host;
+    try {
+      host = new URL(baseUrl).hostname;
+    } catch {
+      return [String(baseUrl || '?')]; // адрес не разобрать — лучше спросить
+    }
+    if (!/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(host)) return [host];
+    return /[:-]cloud$/i.test(String(model || '')) ? [String(model)] : []; // облачная модель через местную Ollama
+  });
+}
+
+module.exports = { defenderConfig, cloudReceivers };
