@@ -7,6 +7,7 @@
  * Каждый тест падал до своего исправления:
  *  11. «Разрешать всегда» на git/node/powershell разрешало git push --force и любой код;
  *  14. разбор Markdown квадратичный на тексте с незакрытыми ** / __ / \( ;
+ *  15. LoopGuard не считал таймаут команды ошибкой;
  *  17. вложение из папки «..data» внутри рабочей папки считалось внешним;
  *  21. MCP-сервер с «__» в имени: вызов уходил не тому серверу;
  *  23. автозапуск на Windows вклеивал путь в строку cmd («%…%» раскрывался).
@@ -21,7 +22,8 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'd3m3nk0-review-rest-'));
 process.env.D3M3NK0_HOME = path.join(TMP, 'home'); // до require ядра: настоящие настройки не трогаем
 
 const perms = require('../src/core/permissions');
-const { needsApproval } = require('../src/core/agent');
+const { needsApproval, LoopGuard } = require('../src/core/agent');
+const { runTool } = require('../src/core/tools');
 const { parseInline } = require('../src/renderer/markdown');
 const { attachFile } = require('../src/core/attachments');
 const { McpManager } = require('../src/core/mcp');
@@ -122,6 +124,21 @@ async function main() {
     assert.strictEqual(await m.call('mcp__my__x', {}), 'ok');
     assert.deepStrictEqual(calls, ['my__srv:open__file', 'my:x']);
     await assert.rejects(m.call('mcp__none__x', {}), /none/);
+  });
+
+  /* ---- 15. Таймаут команды — тоже ошибка ---- */
+
+  await check('LoopGuard: три таймаута подряд останавливают агента', async () => {
+    // Текст берём у настоящей команды: на Windows и Linux код после таймаута разный.
+    const command = `${JSON.stringify(process.execPath)} -e "setTimeout(()=>{}, 5000)"`;
+    const real = await runTool('run_command', { command, timeout_ms: 200 }, { workdir: TMP, allowOutside: false });
+    for (const content of [real, 'exit code: null (таймаут)']) {
+      const guard = new LoopGuard();
+      const step = (i) => guard.check([{ id: `c${i}`, name: 'run_command', input: { command: `cmd${i}` } }], [{ id: `c${i}`, content, is_error: false }]);
+      assert.strictEqual(step(1), null);
+      assert.strictEqual(step(2), null);
+      assert.match(step(3) || '', /3 неудачных/, `таймаут не посчитан: ${content}`);
+    }
   });
 
   /* ---- 23. Автозапуск на Windows: путь не вклеивается в строку cmd ---- */

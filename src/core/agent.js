@@ -181,7 +181,8 @@ class LoopGuard {
   static failed(call, result) {
     if (result.is_error) return true;
     if (call.name === 'run_command') {
-      const m = String(result.content || '').match(/^exit code: (-?\d+)/);
+      // null — команду сняли по таймауту или сигналом, кода выхода нет.
+      const m = String(result.content || '').match(/^exit code: (-?\d+|null)/);
       if (m && m[1] !== '0') return true;
     }
     return false;
