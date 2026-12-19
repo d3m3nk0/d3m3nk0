@@ -26,6 +26,8 @@ jobs:
     env:
       # Ядру и тестам npm test / test:regression Electron не нужен.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # В Linux onnxruntime-node иначе скачивает файлы для видеокарты NVIDIA.
+      ONNXRUNTIME_NODE_INSTALL: skip
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
