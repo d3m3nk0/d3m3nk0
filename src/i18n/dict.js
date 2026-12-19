@@ -508,6 +508,7 @@
     ['old_string не найден в файле', 'old_string was not found in the file', 'old_string introuvable dans le fichier'],
     ['old_string встречается {count} раз; уточни фрагмент или включи replace_all', 'old_string occurs {count} times; make the fragment more specific or enable replace_all', 'old_string apparaît {count} fois ; précise le fragment ou active replace_all'],
     ['Изменён {file}: заменено {n} вхождений', 'Changed {file}: {n} occurrence(s) replaced', '{file} modifié : {n} occurrence(s) remplacée(s)'],
+    ['(ссылка)', '(link)', '(lien)'],
     ['Совпадений нет', 'No matches', 'Aucune correspondance'],
     ['Поток поиска остановился', 'The search thread stopped', 'Le thread de recherche s’est arrêté'],
     [

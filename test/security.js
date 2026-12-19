@@ -82,6 +82,26 @@ async function main() {
     await rejects(runTool('list_dir', { path: 'link' }, ctx), /вне рабочей папки/);
   });
 
+  await check('list_dir показывает ссылки с пометкой, но внутрь не заходит; поиск через них не ходит', async () => {
+    if (!linked) return SKIP;
+    const dir = path.join(TMP, 'links');
+    fs.mkdirSync(path.join(dir, 'real'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.d3m3nk0'));
+    fs.writeFileSync(path.join(dir, 'real', 'in.txt'), 'inside-data');
+    linkDir(outside, path.join(dir, 'to-outside'));
+    linkDir(path.join(dir, 'real'), path.join(dir, 'to-real'));
+    linkDir(path.join(TMP, 'нет такой'), path.join(dir, 'broken'));
+    linkDir(path.join(dir, '.d3m3nk0'), path.join(dir, 'to-keys'));
+    const c = { workdir: dir, allowOutside: false };
+    const list = await runTool('list_dir', { depth: 5 }, c);
+    for (const name of ['to-outside', 'to-real', 'broken']) assert.ok(list.split('\n').includes(`  ${name} (ссылка)`), `нет ${name}: ${list}`);
+    assert.doesNotMatch(list, /secret\.txt/, list);
+    assert.strictEqual(list.match(/in\.txt/g).length, 1, `зашёл в ссылку: ${list}`);
+    assert.doesNotMatch(list, /to-keys/, 'ссылка на папку с ключами видна');
+    assert.strictEqual(await runTool('glob_search', { pattern: '**/*.txt' }, c), 'real/in.txt');
+    assert.doesNotMatch(await runTool('grep_search', { pattern: 'data' }, c), /outside-data|to-/);
+  });
+
   await check('обычные файлы рабочей папки читаются и пишутся как раньше', async () => {
     assert.match(await runTool('read_file', { path: 'ok.txt' }, ctx), /inside-data/);
     await runTool('write_file', { path: 'sub/new.txt', content: 'y' }, ctx);

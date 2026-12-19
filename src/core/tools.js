@@ -247,6 +247,11 @@ async function* walk(dir, depth = 0, maxDepth = 8, skip = null) {
       yield* walk(full, depth + 1, maxDepth, skip);
     } else if (e.isFile()) {
       yield { type: 'file', path: full, name: e.name };
+    } else if (e.isSymbolicLink()) {
+      // Symlink или junction: только имя. Внутрь не заходим — цель может быть
+      // вне рабочей папки или выше по дереву (бесконечный обход).
+      if (SKIP_DIRS.has(e.name)) continue;
+      yield { type: 'link', path: full, name: e.name };
     }
   }
 }
@@ -483,7 +488,9 @@ const tools = [
   },
   {
     name: 'list_dir',
-    description: 'Показать содержимое папки (по умолчанию рабочей) в виде дерева.',
+    description:
+      'Показать содержимое папки (по умолчанию рабочей) в виде дерева. ' +
+      'Symlink и junction помечены, их содержимое не показано.',
     input_schema: {
       type: 'object',
       properties: {
@@ -501,7 +508,8 @@ const tools = [
         const rel = path.relative(root, item.path);
         const level = rel.split(path.sep).length;
         if (level > depth) continue;
-        out.push(`${'  '.repeat(level)}${item.name}${item.type === 'dir' ? '/' : ''}`);
+        const mark = item.type === 'dir' ? '/' : item.type === 'link' ? ` ${tr('(ссылка)')}` : '';
+        out.push(`${'  '.repeat(level)}${item.name}${mark}`);
       }
       return truncate(out.join('\n'));
     },
