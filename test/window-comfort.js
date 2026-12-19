@@ -545,6 +545,74 @@ async function main() {
       await inMain(`delete electron.BrowserWindow.getAllWindows()[0].isFocused;`);
     });
 
+    await check('«Повторить ответ»: то же сообщение и вложения, история цела; после ошибки, «Стоп» и в старом чате', async () => {
+      const buttons = `[...document.querySelectorAll('.msg-retry')].map((b) => !!b.closest('.retry-row'))`;
+      const retry = `document.querySelector('.msg-retry').click()`;
+      const users = `window.d3.history().then((h) => h.filter((m) => m.role === 'user').map((m) => m.blocks[0].text))`;
+      const tiles = `[...document.querySelectorAll('.msg.user')].map((n) => n.querySelectorAll('.att').length)`;
+      await evaluate(`newChatIn()`);
+      await until(`!document.querySelector('.msg.user')`);
+      assert.deepStrictEqual(await evaluate(buttons), []);
+
+      await evaluate(`addAttachment(window.d3.attachBytes('схема.png', new Uint8Array(${JSON.stringify([...pngBytes(4, 3, [200, 40, 40])])})))`);
+      await until(`pending.length === 1`);
+      await evaluate(say('ответь про схему'));
+      assert.deepStrictEqual(await evaluate(buttons), [], 'кнопка видна, пока агент работает');
+      await until(IDLE);
+      assert.deepStrictEqual(await evaluate(buttons), [false], 'кнопка не в строке ответа');
+      await snap('retry');
+      await evaluate(`document.getElementById('input').value = 'черновик'`);
+      const sent = fake.requests.length;
+      await evaluate(retry);
+      assert.deepStrictEqual(await evaluate(buttons), []);
+      await until(IDLE);
+      const [first, second, ...rest] = await evaluate(users);
+      assert.match(first, /^ответь про схему\n\nВложения:\n- .*схема\.png \(картинка/);
+      assert.deepStrictEqual([second, rest], [first, []]);
+      assert.deepStrictEqual(fake.requests.slice(sent).map((r) => [r.text, r.roles.join()]), [[first, 'system,user,assistant,user']], 'история усечена или ушло не то');
+      assert.deepStrictEqual(await evaluate(tiles), [1, 1]);
+      assert.strictEqual(await evaluate(`document.getElementById('input').value`), 'черновик');
+
+      // Старый чат: текст берётся из журнала.
+      await evaluate(`window.d3.history().then(renderHistory)`);
+      assert.deepStrictEqual(await evaluate(buttons), [false]);
+      await evaluate(retry);
+      await until(IDLE);
+      assert.deepStrictEqual(await evaluate(users), [first, first, first]);
+
+      // Ошибка: ответа нет, кнопка — своей строкой под сообщением об ошибке.
+      const rules = path.join(work, 'agent.permissions.json');
+      fs.writeFileSync(rules, '{');
+      try {
+        await evaluate(say('ответь после ошибки'));
+        await until(`document.querySelector('.msg.error') && ${IDLE}`);
+      } finally {
+        fs.rmSync(rules);
+      }
+      assert.deepStrictEqual(await evaluate(buttons), [true]);
+      await snap('retry-error');
+      await evaluate(retry);
+      await until(`${IDLE} && document.querySelector('#transcript').lastElementChild.matches('.msg-tools')`);
+      assert.strictEqual((await evaluate(users)).at(-1), 'ответь после ошибки');
+      assert.deepStrictEqual(await evaluate(buttons), [false]);
+      assert.strictEqual(await evaluate(`document.querySelectorAll('.retry-row').length`), 0);
+
+      // Обрыв посреди ответа и «Стоп».
+      await evaluate(say('оборви'));
+      await until(IDLE);
+      assert.deepStrictEqual(await evaluate(buttons), [true]);
+      await evaluate(say('расскажи долго'));
+      await until(`currentAssistant && rawText.get(currentAssistant).includes('слово')`);
+      await evaluate(`document.getElementById('stop').click()`);
+      await until(IDLE);
+      assert.deepStrictEqual(await evaluate(buttons), [true]);
+      await evaluate(retry);
+      await until(`currentAssistant && rawText.get(currentAssistant).includes('слово')`);
+      await evaluate(`document.getElementById('stop').click()`);
+      await until(IDLE);
+      assert.deepStrictEqual((await evaluate(users)).slice(-2), ['расскажи долго', 'расскажи долго']);
+    });
+
     // --- следующие проверки ---
   });
 }

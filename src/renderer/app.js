@@ -85,12 +85,14 @@ function addUser(text) {
   if (view.items.length) node.append(window.AttachView.renderAttachmentsView(view.items, attachHooks));
   rawText.set(node, view.text);
   attachmentsOf.set(node, view.items);
+  sentText.set(node, text);
   transcript.append(node);
   messageTools(node, 'user');
   scrollDown();
 }
 
 const attachmentsOf = new WeakMap(); // пузырь пользователя -> его вложения
+const sentText = new WeakMap(); // пузырь пользователя -> текст, ушедший модели (со списком вложений)
 
 async function revealAttachment(a) {
   const res = await window.d3.revealAttachment(a.rel);
@@ -242,6 +244,32 @@ function messageTools(node, role) {
   toolRows.set(node, row);
   node.after(row);
   return row;
+}
+
+/**
+ * «Повторить ответ» — одна на чат, в конце последнего хода: в строке кнопок
+ * ответа, а если ход кончился ошибкой или «Стопом» — отдельной строкой с подписью.
+ * Пока агент работает, кнопки нет.
+ */
+function placeRetry() {
+  const old = transcript.querySelector('.msg-retry');
+  (old?.closest('.retry-row') || old)?.remove();
+  if (busy || !transcript.querySelector('.msg.user')) return;
+  const button = toolButton('retry', tr('Повторить ответ'), retryLast);
+  button.classList.add('msg-retry');
+  let row = transcript.lastElementChild;
+  if (!row.matches('.msg-tools.assistant')) {
+    row = el('div', 'msg-tools assistant retry-row');
+    button.append(el('span', null, tr('Повторить ответ')));
+    transcript.append(row);
+  }
+  row.append(button);
+}
+
+/** То же сообщение с теми же вложениями — новым ходом; история остаётся целой. */
+function retryLast() {
+  const last = [...transcript.querySelectorAll('.msg.user')].at(-1);
+  if (!busy && last) submit(sentText.get(last));
 }
 
 function addUsage(afterNode, usage) {
@@ -835,6 +863,7 @@ function renderHistory(messages) {
     }
   }
   if (!busy) foldWork(transcript);
+  placeRetry();
   scrollDown();
   window.d3.memory().then(setCompanionLabel).catch(() => {});
 }
@@ -1360,6 +1389,7 @@ function setBusy(value) {
   // Поле остаётся живым: написанное во время работы агента встаёт в очередь.
   sendBtn.firstChild.nodeValue = tr(value ? 'В очередь' : 'Отправить');
   stopBtn.hidden = !value;
+  placeRetry();
   syncMic();
   syncAgentCard();
   langSwitch.disabled = value; // смена языка пересобирает агента: только между ответами
@@ -1533,10 +1563,15 @@ function continueQueue(outcome) {
   if (!queuePaused) nextInQueue();
 }
 
-async function dispatch({ typed, items }) {
+function dispatch({ typed, items }) {
   // Подсказку по каждому вложению присылает окно из ядра (attach:bytes/attach:file),
   // поэтому текст для модели собирается здесь из готовых строк, без своей таблицы.
   const text = (typed || tr('Посмотри вложения.')) + (items.length ? `\n\n${tr('Вложения:')}\n${items.map((a) => `- ${a.rel} (${a.note || tr('файл — read_file')})`).join('\n')}` : '');
+  return submit(text);
+}
+
+/** Новый ход: text уходит модели как есть. */
+async function submit(text) {
   window.Voice.stopSpeaking();
   lastAnswer = null;
   addUser(text);

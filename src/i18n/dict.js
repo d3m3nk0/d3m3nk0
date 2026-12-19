@@ -32,6 +32,7 @@
     ['Профили провайдеров', 'Provider profiles', 'Profils de fournisseurs'],
     ['Работа и доступ', 'Work and access', 'Travail et accès'],
     ['Копировать сообщение', 'Copy message', 'Copier le message'],
+    ['Повторить ответ', 'Retry the answer', 'Relancer la réponse'],
     ['Вставить в поле ввода', 'Put into the input field', 'Remettre dans le champ de saisie'],
     ['Голос', 'Voice', 'Voix'],
     ['Голосовой ввод', 'Voice input', 'Saisie vocale'],
