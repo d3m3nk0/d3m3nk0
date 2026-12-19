@@ -813,6 +813,14 @@ async function main() {
 
   /* ---------------------------- документация ---------------------------- */
 
+  await check('версия: package.json, package-lock.json и верхний раздел CHANGELOG совпадают', () => {
+    const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const { version } = JSON.parse(read('package.json'));
+    const lock = JSON.parse(read('package-lock.json'));
+    assert.match(version, /^\d+\.\d+\.\d+(\.\d+)?$/);
+    assert.deepStrictEqual([lock.version, lock.packages[''].version], [version, version], 'номер в package-lock.json — в двух местах');
+    assert.strictEqual(read('docs/CHANGELOG.md').match(/^## (\d[\d.]*)/m)?.[1], version, 'новый номер — новый раздел в CHANGELOG');
+  });
   await check('документация: каждый модуль src/core/ описан в docs/ARCHITECTURE.md', () => {
     const doc = fs.readFileSync(path.join(ROOT, 'docs', 'ARCHITECTURE.md'), 'utf8');
     const modules = fs.readdirSync(path.join(ROOT, 'src', 'core')).filter((f) => f.endsWith('.js'));
