@@ -1,0 +1,271 @@
+'use strict';
+
+/**
+ * Текст → вход модели Vosk TTS: слова вместо цифр и латиницы, фонемы по словарю
+ * модели, знаки препинания отдельными потоками. Чистые функции без нейросети:
+ * её запускает tts-worker.js.
+ */
+
+/* ------------------------------ числа словами ------------------------------ */
+
+const UNITS = ['ноль', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', 'десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать'];
+const TENS = ['', '', 'двадцать', 'тридцать', 'сорок', 'пятьдесят', 'шестьдесят', 'семьдесят', 'восемьдесят', 'девяносто'];
+const HUNDREDS = ['', 'сто', 'двести', 'триста', 'четыреста', 'пятьсот', 'шестьсот', 'семьсот', 'восемьсот', 'девятьсот'];
+const SCALES = [null, ['тысяча', 'тысячи', 'тысяч'], ['миллион', 'миллиона', 'миллионов'], ['миллиард', 'миллиарда', 'миллиардов']];
+
+/** Форма слова после числа: 1 файл, 2 файла, 5 файлов. */
+function plural(n, [one, few, many]) {
+  const d = n % 100;
+  if (d > 10 && d < 20) return many;
+  if (d % 10 === 1) return one;
+  return d % 10 > 1 && d % 10 < 5 ? few : many;
+}
+
+/** Целое до 12 цифр словами; gender: 'm' | 'f' | 'n' — для «один» и «два». */
+function numberWords(digits, gender = 'm') {
+  // Ведущие нули значат код, а не число; длинное число тоже читаем по цифре.
+  if (digits.length > 12 || /^0\d/.test(digits)) return [...digits].map((d) => UNITS[d]).join(' ');
+  let n = Number(digits);
+  if (!n) return UNITS[0];
+  const out = [];
+  for (let scale = 0; n; scale++, n = Math.floor(n / 1000)) {
+    const part = n % 1000;
+    if (!part) continue;
+    const g = scale === 1 ? 'f' : scale ? 'm' : gender;
+    const words = [HUNDREDS[Math.floor(part / 100)]];
+    let rest = part % 100;
+    if (rest >= 20) {
+      words.push(TENS[Math.floor(rest / 10)]);
+      rest %= 10;
+    }
+    if (rest === 1) words.push({ m: 'один', f: 'одна', n: 'одно' }[g]);
+    else if (rest === 2) words.push(g === 'f' ? 'две' : 'два');
+    else if (rest) words.push(UNITS[rest]);
+    if (scale) words.push(plural(part, SCALES[scale]));
+    out.unshift(words.filter(Boolean).join(' '));
+  }
+  return out.join(' ');
+}
+
+/** Род по следующему слову: «1 ошибка» → одна, «2 ошибки» → две, «2 файла» → два. */
+function genderBefore(digits, next) {
+  const last = next.at(-1) || '';
+  if (/1$/.test(digits)) return /[ая]/.test(last) ? 'f' : /[ое]/.test(last) ? 'n' : 'm';
+  return /2$/.test(digits) && /[иы]/.test(last) ? 'f' : 'm';
+}
+
+/* --------------------------------- латиница -------------------------------- */
+
+// Частые слова программиста; «+» — перед ударной гласной.
+const LATIN = {
+  api: 'эй пи +ай', app: '+эп', bash: 'б+эш', chrome: 'хр+ом', claude: 'кл+од', code: 'к+од', commit: 'комм+ит', config: 'к+онфиг',
+  css: 'си эс +эс', ctrl: 'к+онтрол', alt: '+альт', shift: 'ш+ифт', user: '+юзер', name: 'н+ейм', d3m3nk0: 'дем+енко', docker: 'д+окер', electron: 'эл+ектрон', email: 'им+ейл', error: '+эррор', file: 'ф+айл',
+  git: 'г+ит', github: 'гитх+аб', google: 'г+угл', html: 'аш ти эм +эль', http: 'аш ти ти п+и', https: 'аш ти ти пи +эс', id: 'ай д+и',
+  install: 'инст+ол', java: 'дж+ава', javascript: 'джаваскр+ипт', js: 'джей +эс', json: 'джейс+он', linux: 'л+инукс', main: 'м+ейн',
+  markdown: 'маркд+аун', merge: 'м+ёрдж', microsoft: 'майкрос+офт', model: 'м+одел', node: 'н+оуд', ok: 'ок+ей', pdf: 'пэ дэ +эф',
+  powershell: 'пауэрш+елл', pull: 'п+ул', push: 'п+уш', python: 'п+айтон', readme: 'р+идми', release: 'рел+из', run: 'р+ан',
+  server: 'с+ервер', start: 'ст+арт', test: 'т+ест', update: 'апд+ейт', usb: 'ю эс б+и', web: 'в+эб', wifi: 'вай ф+ай', windows: 'в+индоус',
+};
+const LETTERS = {
+  a: 'эй', b: 'би', c: 'си', d: 'ди', e: 'и', f: 'эф', g: 'джи', h: 'эйч', i: 'ай', j: 'джей', k: 'кей', l: 'эль', m: 'эм',
+  n: 'эн', o: 'оу', p: 'пи', q: 'кью', r: 'ар', s: 'эс', t: 'ти', u: 'ю', v: 'ви', w: 'дабл ю', x: 'икс', y: 'уай', z: 'зет',
+};
+const PAIRS = [
+  [/tion/g, 'шен'], [/sch|sh/g, 'ш'], [/tch|ch/g, 'ч'], [/th/g, 'т'], [/ph/g, 'ф'], [/ck/g, 'к'], [/qu/g, 'кв'], [/wh/g, 'в'],
+  [/oo|ou/g, 'у'], [/ee|ea/g, 'и'], [/ai|ay|ei|ey/g, 'ей'], [/c(?=[eiy])/g, 'с'], [/j/g, 'дж'], [/x/g, 'кс'], [/^y/, 'й'], [/^e/, 'э'],
+];
+const SINGLE = { a: 'а', b: 'б', c: 'к', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'х', i: 'и', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'к', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', y: 'и', z: 'з' };
+
+/** Английское слово русскими буквами: точного чтения нет, зато слово слышно. */
+function latinWord(word) {
+  const w = word.toLowerCase();
+  if (Object.hasOwn(LATIN, w)) return LATIN[w];
+  if (w.length === 1 || !/[aeiouy]/.test(w) || (word === word.toUpperCase() && word.length <= 4)) return [...w].map((c) => LETTERS[c]).join(' ');
+  let out = w.length > 3 ? w.replace(/([^aeiouy])e$/, '$1') : w;
+  for (const [from, to] of PAIRS) out = out.replace(from, to);
+  return out.replace(/[a-z]/g, (c) => SINGLE[c]).replace(/[аеиоуэ]/, '+$&');
+}
+
+/* ------------------------------- нормализация ------------------------------ */
+
+const SYMBOLS = { '№': 'номер', '+': 'плюс', '=': 'равно', '&': 'и', '€': 'евро', '$': 'долларов', '₽': 'рублей', '°': 'градусов', '×': 'на', '@': 'собака', '<': 'меньше', '>': 'больше', '≈': 'примерно', '→': '-' };
+const PERCENT = ['процент', 'процента', 'процентов'];
+const UNITS_OF = {
+  '%': PERCENT,
+  КБ: ['килобайт', 'килобайта', 'килобайт'], МБ: ['мегабайт', 'мегабайта', 'мегабайт'], ГБ: ['гигабайт', 'гигабайта', 'гигабайт'], ТБ: ['терабайт', 'терабайта', 'терабайт'],
+  мс: ['миллисекунда', 'миллисекунды', 'миллисекунд'], '°C': ['градус', 'градуса', 'градусов'], '°': ['градус', 'градуса', 'градусов'],
+};
+
+/** Только то, что модель умеет прочитать: кириллица, «+» ударения и знаки препинания. */
+function normalize(text) {
+  return String(text)
+    .replace(/([аеиоуыэюя])\u0301/gi, '\u0001$1') // за́мок: ударение автора
+    .replace(/[À-ɏ]/g, (c) => c.normalize('NFD')[0]) // é → e
+    .replace(/[«»“”„]/g, '"')
+    .replace(/…/g, '...')
+    .replace(/(^|[\s(])[-−–](?=\d)/g, '$1минус ')
+    .replace(/(\d)\s?[–—-]\s?(?=\d)/g, '$1 - ')
+    .replace(/[–—−]/g, '-')
+    .replace(/(?<![\d.,])(\d{1,3})((?:[ \u00a0\u202f]\d{3})+)(?![\d.,]?\d)/g, (_m, a, b) => a + b.replace(/\D/g, '')) // 32 000
+    .replace(/[a-z0-9]+/gi, (w) => (/\d/.test(w) && Object.hasOwn(LATIN, w.toLowerCase()) ? ` ${LATIN[w.toLowerCase()].replace(/\+/g, '\u0001')} ` : w))
+    .replace(/((?:\d+[.,])?\d+)\s*(%|[КМГТ]Б(?![а-яё])|мс(?![а-яё])|°C?)/gi, (all, num, unit) => {
+      const forms = UNITS_OF[unit] || UNITS_OF[unit.toUpperCase()] || UNITS_OF[unit.toLowerCase()];
+      return forms ? `${num} ${/[.,]/.test(num) ? forms[1] : plural(Number(num), forms)}` : all;
+    })
+    .replace(/(\d)\.(?=\d)/g, '$1 точка ')
+    .replace(/(\d),(?=\d)/g, '$1 запятая ')
+    .replace(/(\d):(?=\d)/g, '$1 ')
+    .replace(/(\d+)(?=(\s*)([а-яё]*))/gi, (_m, d, _s, next) => ` ${numberWords(d, genderBefore(d, next.toLowerCase()))} `)
+    .replace(/[№+=&€$₽°×@<>≈→%]/g, (c) => ` ${SYMBOLS[c] || 'процентов'} `)
+    .replace(/([a-z])([A-Z])/g, '$1 $2') // camelCase
+    .replace(/[a-z]+/gi, (w) => ` ${latinWord(w).replace(/\+/g, '\u0001')} `)
+    .replace(/([а-яё])[./](?=[а-яё])/gi, '$1 ') // пути и расширения
+    .replace(/[^а-яё\u0001 ,.?!;:"()-]/gi, ' ')
+    .replace(/\u0001/g, '+')
+    .replace(/\s+([,.?!;:)])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/* ---------------------------------- фонемы --------------------------------- */
+
+const VOWELS = { а: 'a', я: 'a', у: 'u', ю: 'u', о: 'o', ё: 'o', э: 'e', е: 'e', и: 'i', ы: 'y' };
+const PAIRED = { б: 'b', в: 'v', г: 'g', д: 'd', з: 'z', к: 'k', л: 'l', м: 'm', н: 'n', п: 'p', р: 'r', с: 's', т: 't', ф: 'f', х: 'h' };
+const FIXED = { ж: 'zh', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', й: 'j' };
+
+/** Слово не из словаря: фонемы по буквам, «+» — перед ударной гласной. */
+function spell(word) {
+  const out = [];
+  const letters = word.replace(/\+/g, '');
+  const stressed = word.includes('+') ? word.indexOf('+') : [...letters].filter((c) => VOWELS[c]).length === 1 ? letters.search(/[аяуюоёэеиы]/) : letters.indexOf('ё');
+  [...letters].forEach((c, i) => {
+    const next = letters[i + 1] || '';
+    if (PAIRED[c]) out.push(PAIRED[c] + (/[яёюиье]/.test(next) ? 'j' : ''));
+    else if (FIXED[c]) out.push(FIXED[c]);
+    else if (VOWELS[c]) {
+      if (/[яюеё]/.test(c) && (i === 0 || /[ъьаяоёуюэеиы-]/.test(letters[i - 1]))) out.push('j');
+      out.push(VOWELS[c] + (i === stressed ? 1 : 0));
+    }
+  });
+  return out;
+}
+
+/**
+ * Словарь модели: строки «слово вероятность фонемы…», отсортированы по байтам.
+ * 100 МБ остаются буфером — поиск делением пополам; Map из двух миллионов строк
+ * занял бы в несколько раз больше.
+ */
+class Dictionary {
+  constructor(buffer) {
+    this.buffer = buffer;
+  }
+
+  /** Начало строки, в которой лежит байт at. */
+  lineAt(at) {
+    return at <= 0 ? 0 : this.buffer.lastIndexOf(10, at - 1) + 1;
+  }
+
+  /** Фонемы слова (самый вероятный вариант) или null. */
+  find(word) {
+    const { buffer } = this;
+    const key = Buffer.from(`${word} `);
+    let low = 0;
+    let high = buffer.length;
+    while (low < high) {
+      const start = this.lineAt((low + high) >> 1);
+      const space = buffer.indexOf(32, start);
+      if (space < 0) {
+        high = start;
+        continue;
+      }
+      if (buffer.compare(key, 0, key.length - 1, start, space) < 0) {
+        const end = buffer.indexOf(10, start);
+        low = end < 0 ? buffer.length : end + 1;
+      } else high = start;
+    }
+    let best = null;
+    let top = 0;
+    for (let at = low; at < buffer.length && buffer.compare(key, 0, key.length, at, at + key.length) === 0; ) {
+      const end = buffer.indexOf(10, at);
+      const line = buffer.toString('utf8', at, end < 0 ? buffer.length : end).trim();
+      const [, probability, ...phones] = line.split(/\s+/);
+      if (Number(probability) > top) {
+        top = Number(probability);
+        best = phones;
+      }
+      if (end < 0) break;
+      at = end + 1;
+    }
+    return best;
+  }
+}
+
+/* -------------------------------- вход модели ------------------------------- */
+
+/** Слово → куски словаря BERT (WordPiece): самый длинный подходящий с начала. */
+function wordPieces(word, vocab) {
+  const out = [];
+  for (let from = 0; from < word.length; ) {
+    let to = word.length;
+    while (to > from && !vocab.has((from ? '##' : '') + word.slice(from, to))) to--;
+    if (to === from) return [vocab.get('[UNK]')];
+    out.push(vocab.get((from ? '##' : '') + word.slice(from, to)));
+    from = to;
+  }
+  return out;
+}
+
+/**
+ * Нормализованный текст → { tokens, rows }. tokens — вход BERT; строка rows —
+ * { ids: [фонема, знак, в кавычках, следующий знак, знак конца фразы], token }:
+ * token — номер токена BERT, чей вектор получает фонема.
+ */
+function encode(text, { dictionary, vocab, symbols }) {
+  const tokens = [vocab.get('[CLS]')];
+  const rows = [{ phone: '^', marks: [], quote: 0, token: 0 }];
+  let marks = [];
+  let quote = 0;
+  const gaps = []; // паузы ждут номера токена следующего слова
+  const pause = () => {
+    const row = { phone: ' ', marks, quote, token: 0 };
+    rows.push(row);
+    gaps.push(row);
+    marks = [];
+  };
+  for (const part of text.replace(/ -(?= )/g, '-').match(/\.{3}|[а-яё+]+(?:-[а-яё+]+)*|[^а-яё+]/gi) || []) {
+    if (part === ' ') pause();
+    else if (!/[а-яё]/i.test(part)) {
+      if (Object.hasOwn(symbols, part) || part === '"') tokens.push(...(part === '...' ? [...part] : [part]).map((c) => vocab.get(c) ?? vocab.get('[UNK]')));
+      if (part === '"') quote ^= 1;
+      else if (Object.hasOwn(symbols, part)) marks.push(part);
+    } else {
+      for (const gap of gaps.splice(0)) gap.token = tokens.length;
+      const token = tokens.length;
+      part.replace(/\+/g, '').split('-').forEach((piece, i) => {
+        if (i) tokens.push(vocab.get('-'));
+        tokens.push(...wordPieces(piece, vocab));
+      });
+      const word = part.toLowerCase();
+      const phones = (!word.includes('+') && dictionary.find(word)) || word.split('-').flatMap((w) => (!w.includes('+') && dictionary.find(w)) || spell(w));
+      marks = [];
+      for (const phone of phones) if (Object.hasOwn(symbols, phone)) rows.push({ phone, marks: [], quote, token });
+    }
+  }
+  pause();
+  rows.push({ phone: '$', marks: [], quote: 0, token: 0 });
+  gaps.push(rows.at(-1));
+  for (const gap of gaps) gap.token = tokens.length; // конец фразы — [SEP]
+  tokens.push(vocab.get('[SEP]'));
+
+  let nextMark = ' ';
+  let sentence = ' ';
+  for (const row of rows.slice().reverse()) {
+    const end = ['...', '.', '!', '?', '-'].find((m) => row.marks.includes(m));
+    if (end) sentence = end;
+    if (row.marks.length) nextMark = row.marks[0];
+    row.ids = [symbols[row.phone], symbols[row.marks[0] || '_'], row.quote, symbols[nextMark], symbols[sentence]];
+  }
+  return { tokens, rows: rows.map(({ ids, token }) => ({ ids, token })) };
+}
+
+module.exports = { numberWords, normalize, spell, Dictionary, encode };

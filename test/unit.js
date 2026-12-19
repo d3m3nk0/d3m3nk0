@@ -1573,6 +1573,7 @@ async function testVoice() {
     assert.strictEqual(W.neuralId('neural:irina'), 'irina');
     assert.strictEqual(W.neuralId('Irina'), null);
     assert.strictEqual(W.neuralId(undefined), null);
+    assert.deepStrictEqual(['neural:vosk-2', 'neural:irina', ''].map(W.partSize), [120, 220, 220]);
   });
 
   await check('Azure: ключ не уходит в окно; регион — только имя, не адрес', () => {
@@ -1684,6 +1685,71 @@ async function testVoice() {
     } finally {
       s.stop();
     }
+  });
+  await check('нейронный голос Vosk: пять голосов — одна загрузка zip, второй голос готов сразу', async () => {
+    const { execFileSync } = require('node:child_process');
+    const crypto = require('node:crypto');
+    const T = require('../src/core/tts');
+    const ids = T.listVoices(tmpDir('tts-none')).filter((v) => v.id.startsWith('vosk-'));
+    assert.deepStrictEqual(ids.map((v) => [v.mb, v.installed]), Array(5).fill([795, false]));
+    assert.strictEqual(new Set(ids.map((v) => T.packOf(v.id).folder)).size, 1);
+    if (process.platform !== 'win32') return; // zip здесь собирает tar из Windows
+    const src = tmpDir('vosk-src');
+    const pack = T.packOf('vosk-0');
+    for (const f of pack.files) {
+      fs.mkdirSync(path.dirname(path.join(src, 'pack', f)), { recursive: true });
+      fs.writeFileSync(path.join(src, 'pack', f), f);
+    }
+    execFileSync(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-a', '-cf', 'v.zip', 'pack'], { cwd: src });
+    const good = fs.readFileSync(path.join(src, 'v.zip'));
+    assert.strictEqual(good.subarray(0, 2).toString(), 'PK');
+    const voices = { 'vosk-1': { url: 'https://x.test/v.zip', files: pack.files, bytes: good.length, sha256: crypto.createHash('sha256').update(good).digest('hex') } };
+    const dir = path.join(tmpDir('vosk'), 'voices');
+    await T.installVoice('vosk-1', { dir, voices, fetchImpl: async () => new Response(good) });
+    fs.renameSync(path.join(dir, 'vosk-1'), path.join(dir, 'vosk'));
+    assert.ok(ids.every((v) => T.isInstalled(v.id, dir)));
+    let asked = 0;
+    await T.installVoice('vosk-4', { dir, fetchImpl: async () => asked++ });
+    assert.strictEqual(asked, 0, 'общая модель скачивается второй раз');
+    fs.rmSync(path.join(dir, 'vosk', 'bert', 'model.onnx'));
+    assert.strictEqual(T.isInstalled('vosk-0', dir), false);
+  });
+
+  await check('Vosk: цифры, единицы, версии и английские слова — русскими словами, лишнее убрано', () => {
+    const { normalize, numberWords } = require('../src/core/vosk-text');
+    const cases = {
+      '3 теста из 25 не прошли.': 'три теста из двадцать пять не прошли.',
+      '1 ошибка, 2 ошибки, 2 файла': 'одна ошибка, две ошибки, два файла',
+      '32 000 токенов, 45% и 3,5 ГБ': 'тридцать две тысячи токенов, сорок пять процентов и три запятая пять гигабайта',
+      'версия 0.5.4': 'версия ноль точка пять точка четыре',
+      '-5 °C, в 14:30': 'минус пять градусов, в четырнадцать тридцать',
+      'Открой README': 'Открой р+идми',
+      '«за́мок» — это': '"з+амок" - это',
+      '🙂 _': '',
+    };
+    for (const [from, to] of Object.entries(cases)) assert.strictEqual(normalize(from), to);
+    assert.strictEqual(numberWords('1002021'), 'один миллион две тысячи двадцать один');
+    assert.strictEqual(numberWords('007'), 'ноль ноль семь');
+    // Любой знак: в модель попадает только то, что она умеет.
+    let all = '';
+    for (let c = 32; c < 0x2fff; c++) all += String.fromCharCode(c) + (c % 7 ? '' : ' ');
+    assert.match(normalize(all), /^[а-яё+ ,.?!;:"()-]*$/i);
+  });
+
+  await check('Vosk: вход модели — фонемы, знаки, кавычки и токены слов; незнакомое слово не роняет', () => {
+    const { Dictionary, encode } = require('../src/core/vosk-text');
+    const dictionary = new Dictionary(Buffer.from(['да 1 d a1', 'дом 0.3 d o0 m', 'дом 1 d o1 m', 'дома 1 d o1 m a0', 'ёж 1 j o1 zh'].join('\n') + '\n'));
+    assert.deepStrictEqual(dictionary.find('дом'), ['d', 'o1', 'm']);
+    assert.deepStrictEqual(dictionary.find('да'), ['d', 'a1']);
+    assert.deepStrictEqual(dictionary.find('ёж'), ['j', 'o1', 'zh']);
+    for (const no of ['д', 'до', 'домик', 'аа', 'яя']) assert.strictEqual(dictionary.find(no), null, no);
+    const vocab = new Map(['[UNK]', '[CLS]', '[SEP]', 'д', '##ом', 'да', ',', '!', '-', '"'].map((w, i) => [w, i]));
+    const symbols = Object.fromEntries(['_', '^', '$', ' ', ',', '!', '-', 'd', 'a1', 'o1', 'm', 'k', 'o0', 't'].map((w, i) => [w, i]));
+    const { tokens, rows } = encode('дом, "да"!', { dictionary, vocab, symbols });
+    assert.deepStrictEqual(tokens, [1, 3, 4, 6, 9, 5, 9, 7, 2]);
+    assert.deepStrictEqual(rows.map((r) => r.ids.join(' ')), ['1 0 0 4 5', '7 0 0 4 5', '9 0 0 4 5', '10 0 0 4 5', '3 4 0 4 5', '7 0 1 5 5', '8 0 1 5 5', '3 5 0 5 5', '2 0 0 3 3']);
+    assert.deepStrictEqual(rows.map((r) => r.token), [0, 1, 1, 1, 5, 5, 5, 8, 8]);
+    assert.ok(encode('кот-дом да', { dictionary, vocab, symbols }).rows.every((r) => r.ids.every(Number.isInteger) && Number.isInteger(r.token)));
   });
 }
 

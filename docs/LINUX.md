@@ -12,6 +12,10 @@
    node -v    # v22 или новее
    ```
 
+   `onnxruntime-node` (голоса Vosk) при установке в Linux скачивает ещё и файлы для
+   видеокарты NVIDIA; d3m3nk0 их не использует, отказаться: `ONNXRUNTIME_NODE_INSTALL=skip npm ci`.
+   Для распаковки голосов Vosk нужна программа `unzip`.
+
 2. **Старые процессоры** (например, Xeon E5 на китайских платах X79/X99).
    `npm install` проходит, а `npm start` падает с
    `Electron failed to install correctly`, и

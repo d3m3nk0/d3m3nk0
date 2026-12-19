@@ -67,6 +67,9 @@
   /** id нейронного голоса из настройки voiceName; голос Windows — null. */
   const neuralId = (name) => (String(name || '').startsWith(NEURAL) ? name.slice(NEURAL.length) : null);
 
+  /** Длина куска: Vosk готовит фразу дольше, с короткими кусками он начинает говорить раньше. */
+  const partSize = (name) => (String(neuralId(name)).startsWith('vosk-') ? 120 : 220);
+
   const isOnline = (name) => String(name || '').startsWith('azure:');
 
   /** Склеить короткие куски: у бесплатного Azure предел — 20 запросов в минуту. */
@@ -110,7 +113,7 @@
         if (!speakWindows(todo, job, { lang, rate })) finish(job);
         return;
       }
-      playNeural(isOnline(name) ? joined(todo) : todo, job, (part) => synth(name, part)).then(
+      playNeural(isOnline(name) ? joined(todo) : chunks(todo.join('\n'), partSize(name)), job, (part) => synth(name, part)).then(
         () => finish(job),
         (e) => {
           if (speaking !== job) return;
@@ -263,5 +266,5 @@
     }
   }
 
-  return { speakable, chunks, pickVoice, neuralId, isOnline, joined, loudest, speak, stopSpeaking, record };
+  return { speakable, chunks, pickVoice, neuralId, partSize, isOnline, joined, loudest, speak, stopSpeaking, record };
 });

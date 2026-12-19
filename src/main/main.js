@@ -1016,10 +1016,15 @@ ipcMain.handle('voice:transcribe', async (_e, { data, mime }) => {
 
 // Нейронный голос: скачать по кнопке, озвучить кусок ответа.
 ipcMain.handle('voice:install', async (e, id) => {
-  if (installing.has(id)) return { ok: false, error: tr('Голос уже скачивается') };
-  installing.add(id);
   let shown = -1;
+  let folder = null; // у голосов Vosk одна загрузка на всех
   try {
+    ({ folder } = tts.packOf(id));
+    if (installing.has(folder)) {
+      folder = null;
+      throw new Error(tr('Голос уже скачивается'));
+    }
+    installing.add(folder);
     await tts.installVoice(id, {
       onProgress: (part) => {
         const percent = Math.floor(part * 100);
@@ -1032,7 +1037,7 @@ ipcMain.handle('voice:install', async (e, id) => {
   } catch (err) {
     return { ok: false, error: err.message };
   } finally {
-    installing.delete(id);
+    if (folder) installing.delete(folder);
   }
 });
 
