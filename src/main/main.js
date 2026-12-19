@@ -33,6 +33,7 @@ const tts = require('../core/tts');
 const azure = require('../core/azure-tts');
 const { cropPlan, killRunning } = require('../core/tools');
 const { guardWindow } = require('./window-guard');
+const { applyGlass } = require('./glass');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'index.html');
 
@@ -165,6 +166,7 @@ async function doBuildAgent({ history = [], summary = null, backgroundUsage = nu
 // Тема окна Windows (рамка, меню, фон до загрузки) — последняя выбранная во «Внешнем виде».
 const THEMES = new Set(['system', 'light', 'dark']);
 nativeTheme.themeSource = THEMES.has(config.uiTheme) ? config.uiTheme : 'system';
+let glassOn = false; // прозрачность окна включает страница: glass:set
 const windowBg = () => (nativeTheme.shouldUseDarkColors ? '#12141a' : '#f7f7f5');
 
 // Версия — только в package.json: app.getVersion() читает её оттуда.
@@ -173,6 +175,7 @@ const VERSION = app.getVersion();
 const VERSION_SHORT = VERSION.split('.').slice(0, 2).join('.');
 
 function createWindow() {
+  glassOn = false;
   win = new BrowserWindow({
     width: 1280,
     height: 860,
@@ -907,9 +910,17 @@ ipcMain.handle('mcp:status', () => mcp.status);
 ipcMain.handle('theme:set', (_e, theme) => {
   if (!THEMES.has(theme)) return { ok: false };
   nativeTheme.themeSource = theme;
-  if (win && !win.isDestroyed()) win.setBackgroundColor(windowBg());
+  if (win && !win.isDestroyed() && !glassOn) win.setBackgroundColor(windowBg());
   if (config.uiTheme !== theme) config = saveConfig({ uiTheme: theme });
   return { ok: true };
+});
+
+// «Внешний вид» → «Прозрачность окна»; значение хранит страница, как палитру.
+ipcMain.handle('glass:set', (_e, mode) => {
+  if (!win || win.isDestroyed()) return { ok: false, on: false };
+  const res = applyGlass(win, mode, windowBg());
+  if (res.ok) glassOn = res.on;
+  return res;
 });
 
 /* ---------------------------------- голос --------------------------------- */

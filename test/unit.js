@@ -1322,11 +1322,11 @@ async function testI18n() {
 /* -------------------------------- внешний вид -------------------------------- */
 
 /** look.js в изоляции: поддельные document, localStorage и matchMedia. */
-function loadLook(saved, systemDark = true) {
+function loadLook(saved, systemDark = true, d3 = undefined) {
   const store = new Map(saved ? [['d3m3nk0.look', JSON.stringify(saved)]] : []);
   const props = new Map();
   const root = { dataset: {}, style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } };
-  const window = { matchMedia: () => ({ matches: systemDark, addEventListener() {} }) };
+  const window = { d3, matchMedia: () => ({ matches: systemDark, addEventListener() {} }) };
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'look.js'), 'utf8');
   new Function('window', 'document', 'localStorage', src)(window, { documentElement: root }, localStorage);
@@ -1380,6 +1380,51 @@ async function testLook() {
       }
     }
     assert.deepStrictEqual(bad, []);
+  });
+}
+
+async function testGlass() {
+  const { glassSupported, applyGlass } = require('../src/main/glass');
+  const tick = () => new Promise((r) => setImmediate(r));
+
+  await check('стекло: только Windows 11 22H2 и новее', () => {
+    assert.strictEqual(glassSupported('win32', '10.0.26300'), true);
+    assert.strictEqual(glassSupported('win32', '10.0.22621'), true);
+    assert.strictEqual(glassSupported('win32', '10.0.22000'), false);
+    assert.strictEqual(glassSupported('win32', '10.0.19045'), false);
+    assert.strictEqual(glassSupported('linux', '30.0.99999'), false);
+  });
+
+  await check('стекло: чужое значение не трогает окно, без поддержки окно сплошное', () => {
+    const calls = [];
+    const win = { setBackgroundColor: (c) => calls.push(c), setBackgroundMaterial: (m) => calls.push(m) };
+    for (const bad of ['acrylic', '', null, undefined, {}, ['light']]) assert.deepStrictEqual(applyGlass(win, bad, '#111111', true), { ok: false, on: false });
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(applyGlass(win, 'light', '#111111', true), { ok: true, on: true });
+    assert.deepStrictEqual(applyGlass(win, 'off', '#111111', true), { ok: true, on: false });
+    assert.deepStrictEqual(applyGlass(win, 'strong', '#111111', false), { ok: true, on: false });
+    assert.deepStrictEqual(calls, ['#00000000', 'acrylic', '#111111', 'none', '#111111']);
+  });
+
+  await check('стекло: выключено по умолчанию; страница прозрачна только после согласия главного процесса', async () => {
+    const asked = [];
+    const answer = (on) => ({ setGlass: async (mode) => (asked.push(mode), { ok: true, on: on && mode !== 'off' }) });
+    const a = loadLook(null, true, answer(true));
+    await tick();
+    assert.ok(!('glass' in a.root.dataset));
+    a.Look.set('glass', 'strong');
+    await tick();
+    assert.strictEqual(a.root.dataset.glass, 'strong');
+    a.Look.set('glass', 'light');
+    a.Look.set('glass', 'off'); // быстрый выбор: действует последний
+    await tick();
+    assert.ok(!('glass' in a.root.dataset));
+    assert.deepStrictEqual(asked, ['off', 'strong', 'light', 'off']);
+    a.Look.set('glass', 'юг');
+    assert.strictEqual(a.Look.load().glass, 'off');
+    const b = loadLook({ glass: 'strong' }, true, answer(false));
+    await tick();
+    assert.ok(!('glass' in b.root.dataset), 'без поддержки фон должен остаться сплошным');
   });
 }
 
@@ -1688,6 +1733,7 @@ async function main() {
   await testMarkdown();
   await testI18n();
   await testLook();
+  await testGlass();
   await testVoice();
   await testWindowGuard();
   await testAppIcon();

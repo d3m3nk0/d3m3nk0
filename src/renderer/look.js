@@ -43,6 +43,12 @@
         light: ['#f2f9fc', '#e4f0f6', '#d3e5ee', '#b4cfdd', '#0f2430', '#4b6979', '#0b6f9c', '#ffffff'],
       },
       {
+        value: 'midnight',
+        label: 'Полночь',
+        dark: ['#0b0f24', '#11162f', '#1a2040', '#2a3260', '#e8ebfb', '#949dc8', '#7d93ff', '#060b24'],
+        light: ['#f5f6fd', '#e9ebf8', '#dadef1', '#bfc6e4', '#141a38', '#545c85', '#3346c4', '#ffffff'],
+      },
+      {
         value: 'ember',
         label: 'Вулкан',
         dark: ['#16100c', '#1f1712', '#2b1f17', '#443024', '#fbeee0', '#b59b87', '#f5954a', '#2a1002'],
@@ -107,6 +113,12 @@
       { value: '1000', label: 'Широкая' },
       { value: '100%', label: 'Во всю ширину' },
     ],
+    // Прозрачность окна: материал Windows 11 (src/main/glass.js), доли фона — style.css.
+    glass: [
+      { value: 'off', label: 'Выключена' },
+      { value: 'light', label: 'Лёгкая' },
+      { value: 'strong', label: 'Сильная' },
+    ],
     // Звёздный фон (start.js): во всех чатах, только на стартовом экране или выключен.
     bg: [
       { value: 'chats', label: 'Во всех чатах' },
@@ -126,6 +138,7 @@
     fontSize: '14',
     col: '820',
     bg: 'chats',
+    glass: 'off',
   };
 
   function load() {
@@ -174,6 +187,19 @@
     return pick('accent', value)[theme];
   }
 
+  let glassAsk = 0;
+
+  /** Фон страницы становится полупрозрачным, только когда главный процесс включил стекло. */
+  async function applyGlass(mode) {
+    const root = document.documentElement;
+    const ask = ++glassAsk;
+    if (mode === 'off') delete root.dataset.glass;
+    const res = await window.d3?.setGlass?.(mode).catch(() => null);
+    if (ask !== glassAsk) return; // уже выбрали другое
+    if (res?.on) root.dataset.glass = mode;
+    else delete root.dataset.glass;
+  }
+
   function apply(look = load()) {
     const root = document.documentElement;
     const theme = effectiveTheme(look);
@@ -197,6 +223,7 @@
     root.style.setProperty('--col', look.col === '100%' ? '100%' : `${Number(look.col) || 820}px`);
     // Рамка окна и меню Windows — в тон теме (через главный процесс).
     window.d3?.setTheme?.(look.theme);
+    applyGlass(look.glass);
     return look;
   }
 

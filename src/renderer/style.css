@@ -112,6 +112,21 @@ body {
   grid-template-columns: var(--sidebar-w, 240px) minmax(0, 1fr);
   overflow: hidden;
 }
+/* Прозрачность окна (look.js → data-glass): сквозят только фоны чата и боковой
+   панели. Диалоги, меню, код и карточки остаются сплошными. */
+:root[data-glass="light"] { --glass: 82%; }
+:root[data-glass="strong"] { --glass: 64%; }
+:root[data-glass], :root[data-glass] body { background: transparent; }
+/* Фон за стеклом любой: подписи и ссылки берут часть цвета текста, чтобы читаться. */
+:root[data-glass] {
+  --muted-glass: color-mix(in srgb, var(--muted) 45%, var(--text));
+  --link-glass: color-mix(in srgb, var(--accent) 50%, var(--text));
+}
+:root[data-glass] :is(main, #sidebar) { --muted: var(--muted-glass); }
+:root[data-glass] main .md a { color: var(--link-glass); }
+:root[data-glass] main { background: color-mix(in srgb, var(--bg) var(--glass), transparent); }
+:root[data-glass] #sidebar { background: color-mix(in srgb, var(--panel) var(--glass), transparent); }
+
 body.resizing { cursor: col-resize; user-select: none; }
 
 /* ------------------------------- sidebar -------------------------------- */

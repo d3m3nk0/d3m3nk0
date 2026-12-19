@@ -191,6 +191,28 @@ async function main() {
       await evaluate(`closeFind()`);
     });
 
+    await check('прозрачность окна: сквозит фон, но не диалог; чужое значение отклонено; выключается', async () => {
+      const bg = (sel) => evaluate(`getComputedStyle(document.querySelector('${sel}')).backgroundColor`);
+      const solid = await bg('main');
+      const { glassSupported } = require('../src/main/glass');
+      await evaluate(`openSettings('appearance')`);
+      await evaluate(`(() => { const s = document.getElementById('look-glass'); s.value = 'strong'; s.onchange(); })()`);
+      if (glassSupported()) {
+        await until(`document.documentElement.dataset.glass === 'strong'`);
+        assert.match(await bg('main'), /\/ 0\.64\)/);
+        assert.match(await bg('#sidebar'), /\/ 0\.64\)/);
+        assert.doesNotMatch(await bg('#settings'), /\/ 0|rgba/);
+      } else {
+        await evaluate(`window.d3.setGlass('strong')`);
+        assert.ok(!(await evaluate(`document.documentElement.dataset.glass`)));
+      }
+      assert.strictEqual((await evaluate(`window.d3.setGlass('mica')`)).ok, false);
+      await snap('glass');
+      await evaluate(`window.Look.set('glass', 'off'); document.getElementById('settings').close()`);
+      await until(`!document.documentElement.dataset.glass`);
+      assert.strictEqual(await bg('main'), solid);
+    });
+
     // --- следующие проверки ---
   });
 }
