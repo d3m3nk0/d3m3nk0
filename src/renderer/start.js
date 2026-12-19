@@ -226,5 +226,19 @@
     return svg;
   }
 
-  window.StartScreen = { catLogo, startBackground, icon };
+  /**
+   * Переход между разделами: части раздела въезжают и проявляются волной.
+   * from — откуда: 1 справа (вглубь), -1 слева (назад). Сам раздел стоит на месте
+   * и обрезает выезжающее (style.css): иначе на миг появлялась бы прокрутка вбок.
+   */
+  function slideIn(node, from) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    [...node.children].forEach((part, i) => {
+      part.animate([{ opacity: 0, transform: `translateX(${from * 44}px)` }, { opacity: 1, transform: 'none' }], {
+        duration: 320, delay: 30 * Math.min(i, 8), easing: 'cubic-bezier(.2, .8, .25, 1)', fill: 'backwards',
+      });
+    });
+  }
+
+  window.StartScreen = { catLogo, startBackground, icon, slideIn };
 })();

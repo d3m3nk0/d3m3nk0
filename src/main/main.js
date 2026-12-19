@@ -99,6 +99,14 @@ function emit(event) {
   if (win && !win.isDestroyed()) win.webContents.send('agent:event', event);
 }
 
+// Ход запуска для заставки (src/renderer/splash.js). Этапы: off — заставки нет (снимок,
+// самопроверка), idle — ждать нечего, check → start → load → ready | error — сервер модели.
+let startup = { stage: 'idle' };
+function setStartup(next) {
+  startup = { ...next, lang: config.language };
+  if (win && !win.isDestroyed()) win.webContents.send('startup', startup);
+}
+
 const notifier = createNotifier({
   Notification,
   getWindow: () => win,
@@ -228,7 +236,25 @@ function onRendererReady(fn) {
   else fn();
 }
 
+/**
+ * Поднять сервер активного профиля, если у него задан файл запуска. Окно не ждёт:
+ * ход показывает заставка, а когда её закрыли — строки в чате.
+ */
+async function startActiveServer() {
+  const active = profiles.findProfile(config, config.activeProfile);
+  if (!active?.startCommand) return;
+  const t0 = Date.now();
+  const about = { name: active.name, model: active.model, since: t0 };
+  setStartup({ stage: 'check', ...about });
+  const r = await autostart
+    .ensureServer(active, { onStage: (stage) => startup.stage !== stage && setStartup({ stage, ...about }) })
+    .catch((e) => ({ ok: false, error: String(e.message || e) }));
+  if (!r.ok) setStartup({ stage: 'error', ...about, error: r.error });
+  else setStartup({ stage: 'ready', ...about, sec: r.started ? Math.round((Date.now() - t0) / 1000) : 0 });
+}
+
 app.whenReady().then(async () => {
+  if (process.env.D3M3NK0_SCREENSHOT || process.env.D3M3NK0_SMOKE) startup = { stage: 'off' };
   createWindow();
 
   // Обработчики регистрируются до buildAgent(): подключение MCP занимает
@@ -307,19 +333,9 @@ app.whenReady().then(async () => {
     }, 8000);
   }
 
+  // Сервер модели поднимается, пока подключаются плагины: ждать их ему незачем.
+  if (startup.stage !== 'off') startActiveServer();
   await buildAgent();
-
-  // Автозапуск сервера активного профиля (если у него задан файл запуска).
-  // Окно не ждёт: сообщения «Запускаю…» и «готов» приходят в чат.
-  const active = profiles.findProfile(config, config.activeProfile);
-  if (active?.startCommand && !screenshotTo && !smoke) {
-    onRendererReady(() => {
-      autostart
-        .ensureServer(active, { onStatus: (message) => emit({ type: 'info', message }) })
-        .then((r) => !r.ok && emit({ type: 'info', message: r.error }))
-        .catch((e) => emit({ type: 'info', message: String(e.message || e) }));
-    });
-  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -342,6 +358,8 @@ app.on('before-quit', async () => {
 });
 
 /* ---------------------------------- IPC ---------------------------------- */
+
+ipcMain.handle('startup:get', () => ({ ...startup, lang: config.language }));
 
 ipcMain.handle('config:get', () => {
   const cur = live();

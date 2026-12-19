@@ -54,6 +54,7 @@ function showPage(name) {
   if (!page) {
     pageSeq++; // ответ, который ещё грузится, уже не нужен
     pageBody.replaceChildren();
+    window.StartScreen.slideIn(transcript, -1);
     input.focus();
     return;
   }
@@ -62,6 +63,7 @@ function showPage(name) {
   pageBody.replaceChildren();
   $('page-tabs').replaceChildren();
   pageBody.scrollTop = 0;
+  window.StartScreen.slideIn(pageBox, 1);
   refreshPage();
   $('page-title').focus(); // экранный диктор читает, куда попали; Tab идёт дальше по странице
 }

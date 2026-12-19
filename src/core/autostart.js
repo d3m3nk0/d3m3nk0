@@ -59,11 +59,14 @@ const pending = new Map(); // baseUrl → Promise: два вызова подр�
  * Убедиться, что сервер профиля отвечает; при необходимости запустить его.
  * Возвращает результат probeProfile (+ started: true, если запускали сами).
  *   onStatus(text) — сообщения для человека: «Запускаю…», «готов».
+ *   onStage(stage) — ход для заставки окна: 'start' — файл запущен, 'load' — сервер
+ *     ещё не отвечает: он открывает порт (или перестаёт отвечать 503), когда прочитал модель.
  *   probe, launch, sleep — подменяются в тестах.
  */
 async function ensureServer(profile, opts = {}) {
   const {
     onStatus = () => {},
+    onStage = () => {},
     timeoutMs = START_TIMEOUT_MS,
     pollMs = POLL_MS,
     probe = probeProfile,
@@ -80,6 +83,7 @@ async function ensureServer(profile, opts = {}) {
     const file = profile.startCommand;
     if (!fs.existsSync(file)) return { ok: false, error: tr('Файл запуска сервера не найден: {file}', { file }) };
     onStatus(tr('Запускаю сервер модели: {file}', { file: path.basename(file) }));
+    onStage('start');
     const t0 = Date.now();
     let spawnError = null;
     try {
@@ -101,7 +105,8 @@ async function ensureServer(profile, opts = {}) {
         onStatus(tr('Сервер модели готов за {sec} с', { sec: Math.round((Date.now() - t0) / 1000) }));
         return { ...last, started: true };
       }
-      if (last.reachable !== false) return last; // отвечает, но с ошибкой — ждать нечего
+      if (last.reachable !== false && !last.loading) return last; // отвечает, но с ошибкой — ждать нечего
+      onStage('load');
     }
     return { ok: false, error: tr('Сервер модели не ответил за {sec} с после запуска', { sec: Math.round(timeoutMs / 1000) }) };
   })();

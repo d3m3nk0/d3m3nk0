@@ -351,7 +351,7 @@ async function main() {
     await check('полоса иконок: состояние переживает перезапуск окна, ширина — тоже', async () => {
       await evaluate(`setRail(true)`);
       await evaluate(`setTimeout(() => location.reload(), 50); window.stale = true`);
-      await until(`!window.stale && !!document.querySelector('.start-chip') && !!document.getElementById('app-version').textContent`);
+      await until(`!window.stale && !!document.querySelector('.start-chip') && !!document.getElementById('app-version').textContent && !document.getElementById('splash')`);
       assert.strictEqual(await width('#sidebar'), 60);
       await evaluate(`setRail(false)`);
       assert.strictEqual(await width('#sidebar'), 300);

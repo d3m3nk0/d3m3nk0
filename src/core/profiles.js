@@ -223,7 +223,10 @@ async function probeWith(url, headers, signal, profile) {
     res.body?.cancel().catch(() => {}); // тело не нужно: не держим соединение
     return { ok: true, warning: tr('Сервер не отдаёт список моделей — название модели не проверено') };
   }
-  if (!res.ok) return { ok: false, error: tr('Сервер ответил {status} на проверку: {text}', { status: res.status, text: (await res.text()).slice(0, 200) }) };
+  if (!res.ok) {
+    const error = tr('Сервер ответил {status} на проверку: {text}', { status: res.status, text: (await res.text()).slice(0, 200) });
+    return { ok: false, error, ...(res.status === 503 && { loading: true }) }; // 503: сервер занят, llama.cpp отвечает так, пока читает модель
+  }
   let ids = [];
   try {
     const data = await res.json();

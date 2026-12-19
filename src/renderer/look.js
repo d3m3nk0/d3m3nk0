@@ -120,6 +120,12 @@
       { value: 'strong', label: 'Сильная' },
       { value: 'max', label: 'Почти стекло' },
     ],
+    // Заставка при запуске (splash.js): всегда, только пока поднимается сервер модели или никогда.
+    splash: [
+      { value: 'always', label: 'Всегда' },
+      { value: 'server', label: 'Пока запускается модель' },
+      { value: 'off', label: 'Выключена' },
+    ],
     // Звёздный фон (start.js): во всех чатах, только на стартовом экране или выключен.
     bg: [
       { value: 'chats', label: 'Во всех чатах' },
@@ -139,6 +145,7 @@
     fontSize: '14',
     col: '820',
     bg: 'chats',
+    splash: 'always',
     glass: 'off',
   };
 
@@ -224,6 +231,7 @@
     root.style.setProperty('--font-code', pick('fontCode', look.fontCode).css);
     root.style.setProperty('--font-size', `${Number(look.fontSize) || 14}px`);
     root.dataset.bg = look.bg || DEFAULTS.bg;
+    root.dataset.splash = look.splash;
     root.style.setProperty('--col', look.col === '100%' ? '100%' : `${Number(look.col) || 820}px`);
     // Меню Windows и кнопки окна — в тон теме и палитре (через главный процесс).
     window.d3?.setTheme?.(look.theme);

@@ -149,7 +149,7 @@ flowchart TB
 | `src/main/window-guard.js` | запрет окну уходить со своей страницы и открывать новые окна | `guardWindow()`, `isOwnPage()` |
 | `src/main/app-icon.js` | иконка окна: белая у основной копии, чёрная у песочницы | `iconFile()`, `isSandboxCopy()` |
 | `src/main/preload.js` | единственный мост окна к главному процессу (`window.d3`) | — |
-| `src/renderer/` | интерфейс: `app.js` (чат, сессии, разделы настроек со своей логикой), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `work-fold.js` (работа агента одной строкой после ответа), `search.js` (поиск по чату и по всем чатам), `settings.js` (окно настроек: поля, черновик, сохранение, поиск), `learn.js` (настройки памяти и скиллов), `pages.js` (разделы слева, страницы «Библиотека» и «Память и скиллы»), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка, паузы в речи для разговора без рук; сам цикл разговора — в `app.js`), `start.js` (стартовый экран: кот и звёздный фон) | — |
+| `src/renderer/` | интерфейс: `app.js` (чат, сессии, разделы настроек со своей логикой), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `work-fold.js` (работа агента одной строкой после ответа), `search.js` (поиск по чату и по всем чатам), `settings.js` (окно настроек: поля, черновик, сохранение, поиск), `learn.js` (настройки памяти и скиллов), `pages.js` (разделы слева, страницы «Библиотека» и «Память и скиллы»), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка, паузы в речи для разговора без рук; сам цикл разговора — в `app.js`), `start.js` (стартовый экран: кот и звёздный фон, переход между разделами), `splash.js` (заставка запуска: кот из точек и этапы сервера модели; этапы шлёт `setStartup()` из `main.js` событием `startup`) | — |
 | `cli.js` | тот же агент в терминале, подтверждения через readline | — |
 | `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
 
@@ -431,7 +431,7 @@ flowchart LR
 | `npm test` | `test/smoke.js`, `security.js`, `unit.js`, `rules.js`, `env-allowlist.js`, `summarizer.js`, `error-handling.js`, `review-fixes.js`, `review-rest.js`, `creator-guard.js` | инструменты, границы папки, адаптеры провайдеров, опасные команды и правила доступа, окружение дочерних процессов, кот-суммаризатор, исправления из ревью, запреты режима создателя |
 | `npm run test:regression` | `test/regression.js` | цикл агента, стрим, отмена, контекст, сессии, профили, i18n; заодно — что каждый модуль `src/core/` описан в этом документе |
 | `npm run test:mcp` | `test/mcp-smoke.js` | клиент MCP |
-| `npm run test:window` | `test/window-attachments.js`, `window-comfort.js`, `window-settings.js` | настоящее окно Electron (нужен Electron и дисплей) |
+| `npm run test:window` | `test/window-attachments.js`, `window-comfort.js`, `window-settings.js`, `window-splash.js` | настоящее окно Electron (нужен Electron и дисплей) |
 
 ## 10. Что сознательно упрощено
 

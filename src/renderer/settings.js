@@ -282,6 +282,7 @@ function selectTab(tab) {
 function settingsHome() {
   const from = settingsNav.find((b) => b.dataset.tab === currentTab) || settingsNav[0];
   selectTab(null);
+  window.StartScreen.slideIn($('settings-home'), -1);
   from.focus();
   from.scrollIntoView({ block: 'nearest' });
 }
@@ -334,5 +335,9 @@ document.getElementById('settings-crumb-home').onclick = () => settingsHome();
 document.getElementById('settings-search').addEventListener('input', (e) => searchSettings(e.target.value));
 for (const b of settingsNav) {
   b.prepend(window.StartScreen.icon(b.dataset.icon));
-  b.onclick = () => selectTab(b.dataset.tab);
+  b.onclick = () => {
+    selectTab(b.dataset.tab);
+    const pane = settingsPanes.find((p) => p.dataset.pane === currentTab && !p.hidden);
+    window.StartScreen.slideIn(pane, 1);
+  };
 }

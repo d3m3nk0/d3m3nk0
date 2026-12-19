@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld('d3', {
   setGlass: (mode) => ipcRenderer.invoke('glass:set', mode),
   setTitleBar: (colors) => ipcRenderer.invoke('titlebar:set', colors),
   replyPermission: (id, approved, always = false) => ipcRenderer.send('permission:reply', { id, approved, always }),
+  startup: () => ipcRenderer.invoke('startup:get'),
+  onStartup: (cb) => ipcRenderer.on('startup', (_e, state) => cb(state)),
   onEvent: (cb) => ipcRenderer.on('agent:event', (_e, ev) => cb(ev)),
   onPermission: (cb) => ipcRenderer.on('permission:request', (_e, req) => cb(req)),
 });

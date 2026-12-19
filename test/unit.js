@@ -569,6 +569,17 @@ async function testAutostart() {
     assert.strictEqual(calls, 2);
   });
 
+  await check('autostart: 503 «модель читается» — ждём дальше; этапы для заставки по порядку', async () => {
+    const answers = [{ ok: false, reachable: false }, { ok: false, reachable: false }, { ok: false, loading: true }, { ok: true }];
+    const stages = [];
+    const r = await ensureServer(
+      { baseUrl: 'h', startCommand: script },
+      { probe: async () => answers.shift(), launch: () => {}, sleep: fastSleep, onStage: (s) => stages.push(s) },
+    );
+    assert.strictEqual(r.started, true);
+    assert.deepStrictEqual(stages, ['start', 'load', 'load']);
+  });
+
   await check('autostart: сервер так и не поднялся — ошибка по тайм-ауту', async () => {
     const r = await ensureServer(
       { baseUrl: 'f', startCommand: script },

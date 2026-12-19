@@ -130,6 +130,8 @@ function addInfo(text) {
   scrollDown();
 }
 
+window.StartScreen.say = addInfo; // заставка (splash.js) закрыта — о сервере расскажет чат
+
 function addError(text) {
   transcript.append(el('div', 'msg error', text));
   scrollDown();
@@ -2458,7 +2460,7 @@ function renderLook(look = window.Look.load()) {
     b.onclick = () => renderLook(window.Look.set('accent', o.value));
     sw.append(b);
   }
-  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'glass', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
+  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'splash', 'glass', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
   syncSegments();
   window.Markdown.renderMarkdownInto($('look-preview'), preview());
 }

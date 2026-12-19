@@ -159,6 +159,7 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     for (const lang of ['ru', 'en', 'fr']) {
       await evaluate(`window.d3.setConfig({ language: '${lang}' }).then(refreshConfig)`);
       await open('creator');
+      await until(`document.querySelector('.sv2-body').getAnimations({ subtree: true }).length === 0`); // переход ещё сдвигает строки
       const bad = await evaluate(`(() => {
         const pane = document.querySelector('.sv2-pane');
         const out = [];
