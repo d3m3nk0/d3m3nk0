@@ -301,9 +301,10 @@
 
     function frame(now = performance.now()) {
       raf = 0;
-      const t = still ? 3 : (now - t0) / 1000;
+      const t = still ? 3 : Math.max(0, now - t0) / 1000;
       const born = still ? 9 : t / 1.15;
-      const gone = leaving ? Math.min(1, (now - leaving) / LEAVE_MS) : 0;
+      // Время кадра бывает чуть раньше закрытия, а без движения растворения нет вовсе.
+      const gone = leaving && LEAVE_MS ? Math.min(1, Math.max(0, now - leaving) / LEAVE_MS) : 0;
       const unit = Math.min(w / 112, (h - 2 * PAD) / 74);
       const cx = w / 2 + 8 * unit;
       const cy = h / 2 + unit;

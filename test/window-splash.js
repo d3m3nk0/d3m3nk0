@@ -116,6 +116,32 @@ async function main() {
       await evaluate(`Look.set('splash', 'always') && undefined`);
     });
 
+    await check('«Уменьшение движения»: кот неподвижен, закрытие без ошибок, даже если кадр начался раньше него', async () => {
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await reload('always');
+      await send({ stage: 'error', error: 'файла нет' });
+      await until(stage('error'));
+      const pixels = `document.getElementById('splash-cat').toDataURL()`;
+      await new Promise((r) => setTimeout(r, 300));
+      const before = await evaluate(pixels);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.ok(before.length > 5000, 'кота нет');
+      assert.strictEqual(await evaluate(`${pixels} === ${JSON.stringify(before)}`), true, 'кот двигается');
+      // Время закрытия позже времени кадра: так бывает, когда кадр уже начался.
+      await evaluate(`new Promise((done) => {
+        const now = performance.now.bind(performance);
+        const later = window.setTimeout;
+        window.setTimeout = (fn) => later(fn, 200); // заставка живёт ещё кадр
+        performance.now = () => now() + 1000;
+        document.getElementById('splash-skip').click();
+        window.dispatchEvent(new Event('resize'));
+        window.setTimeout = later;
+        later(() => { performance.now = now; done(); }, 150);
+      })`);
+      await until(GONE);
+      await page.send('Emulation.setEmulatedMedia', { features: [] });
+    });
+
     await check('раздел настроек открывается и закрывается с переходом, содержимое на месте', async () => {
       await evaluate(`openSettings()`);
       await evaluate(`document.querySelector('.sv2-nav [data-tab=appearance]').click()`);
