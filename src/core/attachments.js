@@ -13,6 +13,7 @@ const { tr } = require('../i18n/i18n');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const { isWithin, realPath } = require('./tools');
 
 const DIR = 'Вложения';
 const MAX_BYTES = 25 * 1048576;
@@ -60,22 +61,17 @@ async function saveBytes({ workdir, name, data }) {
 }
 
 /**
- * Путь относительно рабочей папки остаётся внутри неё: не «..» и не «../…».
- * Проверяем первый сегмент, а не начало строки: папка «..data» — внутри.
+ * Перетащенный файл: из рабочей папки — как есть, снаружи — копия во «Вложения».
+ * Сравниваются настоящие пути: за ссылкой внутри папки может лежать чужой файл,
+ * который инструменты агента не откроют.
  */
-function isInside(rel) {
-  if (path.isAbsolute(rel)) return false;
-  const first = rel.split(/[\\/]/)[0];
-  return first !== '..';
-}
-
-/** Перетащенный файл: из рабочей папки — как есть, снаружи — копия во «Вложения». */
 async function attachFile({ workdir, src }) {
   const st = await fsp.stat(src);
   if (!st.isFile()) throw new Error(tr('Это не файл: {name}', { name: path.basename(src) }));
   if (st.size > MAX_BYTES) throw new Error(tr('Файл больше {mb} МБ: {name}', { mb: MAX_BYTES / 1048576, name: path.basename(src) }));
-  const rel = path.relative(workdir, src);
-  if (isInside(rel)) return describe(workdir, path.resolve(src), st.size);
+  const root = realPath(path.resolve(workdir));
+  const real = realPath(path.resolve(src));
+  if (isWithin(root, real)) return describe(workdir, path.join(workdir, path.relative(root, real)), st.size);
   const dir = path.join(workdir, DIR);
   await fsp.mkdir(dir, { recursive: true });
   const abs = uniquePath(dir, safeName(path.basename(src)));
@@ -90,7 +86,7 @@ async function attachFile({ workdir, src }) {
 async function findInside(workdir, rel) {
   const abs = path.resolve(workdir, String(rel || ''));
   const [root, real] = await Promise.all([fsp.realpath(workdir), fsp.realpath(abs)]);
-  if (!isInside(path.relative(workdir, abs)) || !isInside(path.relative(root, real))) throw new Error(tr('Файл вне рабочей папки'));
+  if (!isWithin(path.resolve(workdir), abs) || !isWithin(root, real)) throw new Error(tr('Файл вне рабочей папки'));
   if (!(await fsp.stat(real)).isFile()) throw new Error(tr('Это не файл: {name}', { name: path.basename(abs) }));
   return real;
 }
@@ -113,4 +109,4 @@ function attachmentNote(list) {
   return `\n\n${tr('Вложения:')}\n${list.map((a) => `- ${a.rel} (${noteFor(a.kind)})`).join('\n')}`;
 }
 
-module.exports = { saveBytes, attachFile, isInside, attachmentNote, noteFor, NOTE, findInside, kindOf, safeName, DIR, MAX_BYTES };
+module.exports = { saveBytes, attachFile, attachmentNote, noteFor, NOTE, findInside, kindOf, safeName, DIR, MAX_BYTES };

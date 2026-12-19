@@ -676,6 +676,7 @@ module.exports = {
   readDenied,
   analyzeCommand,
   tokenize,
+  absPath,
   relKey,
   keysOf,
   pathPolicy,

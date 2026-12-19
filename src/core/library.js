@@ -9,10 +9,12 @@
  */
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { SESSIONS_DIR } = require('./config');
-const { kindOf, isInside } = require('./attachments');
+const { kindOf } = require('./attachments');
+const { isWithin } = require('./tools');
 const { parseAttachments, niceName } = require('../renderer/attach-view'); // разбор без DOM
 
 const WRITES = new Set(['write_file', 'edit_file']);
@@ -34,6 +36,8 @@ function linksOf(text) {
 }
 
 const NETWORK = /^[\\/]{2}/;
+/** Путь вложения из сообщения — внутри папки чата. */
+const staysInside = (rel) => isWithin(path.resolve('/d3'), path.resolve('/d3', rel));
 
 /** Настоящий путь файла или null: без папки чата или сетевой (к серверу не обращаемся). */
 function resolveFile(workdir, file) {
@@ -50,7 +54,7 @@ const idOf = (type, key) => crypto.createHash('sha1').update(`${type}\n${key}`).
  * @param {{ id: string, name?: string, title?: string, workdir?: string }[]} sessions — Session.list()
  * @returns {Promise<object[]>} свежие сверху: { id, type: 'image'|'file'|'link', name, ts, chat, url | abs, workdir, exists }
  */
-async function collectLibrary(sessions, { dir = SESSIONS_DIR } = {}) {
+async function collectLibrary(sessions, { dir = SESSIONS_DIR, creatorRepo = '' } = {}) {
   const found = new Map();
   const add = (type, key, item) => {
     const id = idOf(type, key);
@@ -60,11 +64,17 @@ async function collectLibrary(sessions, { dir = SESSIONS_DIR } = {}) {
     const raw = await fsp.readFile(path.join(dir, `${s.id}.jsonl`), 'utf8').catch(() => '');
     const chat = { id: s.id, name: s.name || s.title || s.id };
     const writing = new Map(); // вызов инструмента → путь, до его результата
-    const addFile = (file, ts) => {
-      const abs = resolveFile(s.workdir, file);
+    const addFile = (file, ts, workdir = s.workdir) => {
+      const abs = resolveFile(workdir, file);
       if (!abs) return;
       const key = process.platform === 'win32' ? abs.toLowerCase() : abs;
-      add(kindOf(abs) === 'image' ? 'image' : 'file', key, { name: niceName(abs), abs, workdir: s.workdir || null, ts, chat });
+      add(kindOf(abs) === 'image' ? 'image' : 'file', key, { name: niceName(abs), abs, workdir: workdir || null, ts, chat });
+    };
+    // Вложение из режима создателя лежит в копии d3m3nk0, а не в папке чата.
+    const addAttachment = (rel, ts) => {
+      const inChat = resolveFile(s.workdir, rel);
+      const inCopy = creatorRepo ? resolveFile(creatorRepo, rel) : null;
+      addFile(rel, ts, inCopy && !(inChat && fs.existsSync(inChat)) && fs.existsSync(inCopy) ? creatorRepo : s.workdir);
     };
     for (const line of raw.split('\n')) {
       if (!line.includes('"kind":"message"')) continue;
@@ -79,7 +89,7 @@ async function collectLibrary(sessions, { dir = SESSIONS_DIR } = {}) {
       for (const b of message?.blocks || []) {
         if (b.type === 'text') {
           const { text, items } = message.role === 'user' ? parseAttachments(b.text) : { text: b.text, items: [] };
-          for (const a of items) if (isInside(a.rel)) addFile(a.rel, ts);
+          for (const a of items) if (staysInside(a.rel)) addAttachment(a.rel, ts);
           for (const url of linksOf(text)) add('link', url, { name: new URL(url).hostname.replace(/^www\./, ''), url, ts, chat });
         } else if (b.type === 'tool_use' && WRITES.has(b.name)) {
           writing.set(b.id, b.input?.path);

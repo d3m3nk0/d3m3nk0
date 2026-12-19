@@ -32,7 +32,7 @@ const attachments = require('../core/attachments');
 const voice = require('../core/voice');
 const tts = require('../core/tts');
 const azure = require('../core/azure-tts');
-const { cropPlan, killRunning } = require('../core/tools');
+const { cropPlan, killRunning, isWithin } = require('../core/tools');
 const { guardWindow } = require('./window-guard');
 const { applyGlass } = require('./glass');
 const { titleBarOptions, paintTitleBar } = require('./titlebar');
@@ -647,7 +647,7 @@ function withThumb(info) {
 
 ipcMain.handle('attach:bytes', async (_e, { name, data }) => {
   try {
-    return { ok: true, ...withThumb(await attachments.saveBytes({ workdir: config.workdir, name, data })) };
+    return { ok: true, ...withThumb(await attachments.saveBytes({ workdir: live().workdir, name, data })) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
@@ -656,7 +656,7 @@ ipcMain.handle('attach:bytes', async (_e, { name, data }) => {
 ipcMain.handle('attach:file', async (_e, src) => {
   try {
     if (typeof src !== 'string' || !path.isAbsolute(src)) throw new Error(tr('нет пути к файлу'));
-    return { ok: true, ...withThumb(await attachments.attachFile({ workdir: config.workdir, src })) };
+    return { ok: true, ...withThumb(await attachments.attachFile({ workdir: live().workdir, src })) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
@@ -685,12 +685,22 @@ async function viewImage(workdir, rel, big) {
     return { ok: false, error: e.message };
   }
 }
-ipcMain.handle('attach:view', (_e, { rel, big } = {}) => viewImage(config.workdir, rel, big));
+
+/**
+ * Папка, где лежит вложение из сообщения: рабочая папка агента, а если режим
+ * создателя с тех пор включили или выключили — другая из двух (чат, копия).
+ */
+async function attachmentDir(rel) {
+  const dirs = [...new Set([live().workdir, config.workdir, config.creatorRepo].filter(Boolean))];
+  for (const dir of dirs) if (await attachments.findInside(dir, rel).catch(() => null)) return dir;
+  return dirs[0];
+}
+ipcMain.handle('attach:view', async (_e, { rel, big } = {}) => viewImage(await attachmentDir(rel), rel, big));
 
 // Файл из сообщения — показать в проводнике. Не открываем: вложением может быть программа.
 ipcMain.handle('attach:reveal', async (_e, rel) => {
   try {
-    shell.showItemInFolder(await attachments.findInside(config.workdir, rel));
+    shell.showItemInFolder(await attachments.findInside(await attachmentDir(rel), rel));
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -702,10 +712,10 @@ ipcMain.handle('attach:reveal', async (_e, rel) => {
 // Окно получает пути только для показа, а просит файл по id: сам путь берётся
 // отсюда, из последнего чтения журналов.
 let library = new Map();
-const homeShort = (file) => (attachments.isInside(path.relative(os.homedir(), file)) ? `~${path.sep}${path.relative(os.homedir(), file)}` : file);
+const homeShort = (file) => (isWithin(os.homedir(), file) ? `~${path.sep}${path.relative(os.homedir(), file)}` : file);
 
 ipcMain.handle('library:list', async () => {
-  const list = await collectLibrary(Session.list());
+  const list = await collectLibrary(Session.list(), { creatorRepo: config.creatorRepo });
   library = new Map(list.map((x) => [x.id, x]));
   return list.map(({ abs, workdir, ...x }) => ({ ...x, path: abs ? homeShort(abs) : null, current: x.chat.id === session.id }));
 });

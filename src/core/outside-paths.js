@@ -74,7 +74,8 @@ function prepare(text, workdir) {
 
 /**
  * Абсолютный путь, если слово — путь, который может вести наружу; иначе null.
- * Обычные имена внутри папки — null, кроме существующих: там бывает ссылка.
+ * Обычные имена внутри папки — null, кроме существующих (там бывает ссылка),
+ * вложенных (новый файл за ссылкой: link\новый.txt) и масок.
  */
 function asPath(word, base, workdir) {
   let p = word;
@@ -115,7 +116,7 @@ function asPath(word, base, workdir) {
   if (p.split(WIN ? /[\\/]/ : '/').includes('..')) return path.resolve(base, p);
   if (p === '.' || p.startsWith('-')) return null;
   const abs = path.resolve(base, p);
-  return fs.existsSync(abs) ? abs : null;
+  return /[\\/*?[]/.test(p) || fs.existsSync(abs) ? abs : null;
 }
 
 /** Пути одного слова: слово целиком и его куски (--out=…, a,b, @файл, код в кавычках). */
@@ -153,11 +154,12 @@ function isProgramFile(abs) {
 }
 
 function collect(text, start, ctx, depth) {
-  const { workdir, outside } = ctx;
+  const { workdir, outside, visit } = ctx;
   let base = start;
   const found = [];
   const created = new Set(); // mkdir build && cd build && cmake ..
-  for (const segment of splitCommand(text)) {
+  const segments = splitCommand(text);
+  for (const [n, segment] of segments.entries()) {
     // cmd принимает слитно: cd.., cd\, dir/b
     const glued = segment[0].match(/^(cd|chdir|pushd|dir|type|md)([.\\/].*)$/i);
     const raw = glued ? [glued[1], glued[2], ...segment.slice(1)] : segment;
@@ -168,6 +170,10 @@ function collect(text, start, ctx, depth) {
     const inner = depth < 4 && words.length ? innerCommands(words) : [];
     for (const sub of inner) found.push(...collect(sub, base, ctx, depth + 1));
     if (inner.length && SHELLS.has(prog)) continue;
+    if (visit && words.length) {
+      const plain = (list) => list.map((w) => w.split(WORKDIR).join(workdir).split(CWD).join(base));
+      visit({ words: plain(words), raw: plain(raw), base, later: segments.slice(n + 1).map(plain) });
+    }
 
     const baseInside = !outside(base);
     raw.forEach((word, i) => {
@@ -196,11 +202,13 @@ function collect(text, start, ctx, depth) {
 
 /**
  * Абсолютные пути вне рабочей папки, которые видны в команде (без повторов).
- *   cwd — где команда выполнится; outside(abs) → не null, если путь снаружи.
+ *   cwd — где команда выполнится; outside(abs) → не null, если путь снаружи;
+ *   visit({ words, raw, base, later }) — необязательный обход частей команды:
+ *   обёртки развёрнуты, base — текущая папка части, later — части после неё.
  */
-function outsidePaths(command, { workdir, cwd, outside }) {
+function outsidePaths(command, { workdir, cwd, outside, visit }) {
   const root = path.resolve(String(workdir || '.'));
-  const ctx = { workdir: root, outside };
+  const ctx = { workdir: root, outside, visit };
   const found = collect(prepare(command, root), path.resolve(root, cwd || '.'), ctx, 0);
   const seen = new Map(found.map((p) => [WIN ? p.toLowerCase() : p, p]));
   return [...seen.values()];

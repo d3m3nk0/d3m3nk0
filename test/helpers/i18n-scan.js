@@ -48,6 +48,7 @@ const FILES = [
   'src/core/tools.js',
   'src/core/autostart.js',
   'src/core/creator.js',
+  'src/core/creator-guard.js',
   'src/core/summarizer.js',
   'src/core/rules.js',
 ];
