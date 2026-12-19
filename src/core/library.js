@@ -33,12 +33,15 @@ function linksOf(text) {
   return out;
 }
 
+const NETWORK = /^[\\/]{2}/;
+
 /** Настоящий путь файла или null: без папки чата или сетевой (к серверу не обращаемся). */
 function resolveFile(workdir, file) {
   if (typeof file !== 'string' || !file.trim()) return null;
+  if (NETWORK.test(file)) return null; // и до resolve: на Linux «\\host\share» — просто имя файла
   if (!path.isAbsolute(file) && !workdir) return null;
   const abs = path.resolve(workdir || '', file);
-  return /^[\\/]{2}/.test(abs) ? null : abs;
+  return NETWORK.test(abs) ? null : abs;
 }
 
 const idOf = (type, key) => crypto.createHash('sha1').update(`${type}\n${key}`).digest('hex').slice(0, 16);
