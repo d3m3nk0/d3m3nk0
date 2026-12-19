@@ -127,6 +127,14 @@ body {
 :root[data-glass] main { background: color-mix(in srgb, var(--bg) var(--glass), transparent); }
 :root[data-glass] #sidebar { background: color-mix(in srgb, var(--panel) var(--glass), transparent); }
 
+/* Окно без полосы заголовка: таскают его за шапку и верх боковой панели. Всё, что
+   нажимается, и всё, что всплывает поверх шапки, из зоны вырезано. */
+header, .brand { -webkit-app-region: drag; }
+:is(header, .brand) :is(button, select, input, a, .popover),
+#sidebar-resizer, #find-bar, dialog { -webkit-app-region: no-drag; }
+/* Под модальным диалогом Chromium отключает зону шапки — даём свою, той же высоты. */
+dialog::before { content: ''; position: fixed; inset: 0 0 auto; height: env(titlebar-area-height, 0px); -webkit-app-region: drag; }
+
 body.resizing { cursor: col-resize; user-select: none; }
 
 /* ------------------------------- sidebar -------------------------------- */
@@ -148,7 +156,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   position: absolute;
   top: 0;
   bottom: 0;
-  right: -4px;
+  right: 0; /* не заходит на шапку: её зона перетаскивания перехватила бы мышь */
   width: 8px;
   cursor: col-resize;
   z-index: 5;
@@ -159,7 +167,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 3px;
+  right: 0;
   width: 2px;
   background: transparent;
   transition: background 0.15s;
@@ -286,20 +294,35 @@ main {
   min-height: 0;
 }
 
+/* Шапка заменяет полосу заголовка окна (src/main/titlebar.js): справа место под
+   системные кнопки. С обычной рамкой переменных titlebar-area-* нет — отступ обычный. */
+:root {
+  --titlebar-h: 44px;
+  --caption-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
 header {
-  padding: 10px 18px;
-  border-bottom: 1px solid var(--line);
+  min-height: var(--titlebar-h);
+  padding: 9px calc(var(--caption-w) + 18px) 9px 18px;
   display: flex;
   gap: 8px;
   align-items: center;
 }
 
-.badges { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Одна строка: в узком окне сжимаются модель и путь, остальное видно целиком. */
+.badges { display: flex; gap: 8px; min-width: 0; }
+header .badge, .mode-wrap { flex: none; }
+header #model-badge { flex: 0 1 auto; min-width: 70px; }
+header #workdir-badge { flex: 0 3 auto; min-width: 40px; }
+/* Чат сужен широкой боковой панелью: справочные значки уходят, кнопки остаются. */
+main { container-type: inline-size; }
+@container (max-width: 700px) { #workdir-badge { display: none; } }
+@container (max-width: 640px) { #mcp-badge { display: none; } }
+@container (max-width: 540px) { #creator-toggle-text { display: none; } }
 
 .badge {
   font-size: 11.5px;
   color: var(--muted);
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   border-radius: 999px;
   padding: 2px 10px;
   max-width: 420px;
@@ -580,7 +603,6 @@ footer {
 /* -------------------------------- composer ------------------------------ */
 
 footer {
-  border-top: 1px solid var(--line);
   padding-top: 12px;
   padding-bottom: 14px;
   display: flex;
@@ -588,25 +610,34 @@ footer {
   gap: 8px;
 }
 
+/* Поле ввода и кнопки — одна плавающая плашка. */
+.composer {
+  --float: 0 8px 28px color-mix(in srgb, var(--shadow) 55%, transparent);
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 18px;
+  box-shadow: var(--float);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.composer:has(#input:focus) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: var(--float), 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 #input {
+  display: block;
   width: 100%;
   resize: vertical;
   min-height: 62px;
   max-height: 260px;
-  background: var(--panel);
+  background: transparent;
   color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 11px 14px;
+  border: 0;
+  padding: 13px 16px 4px;
   font: inherit;
   line-height: 1.5;
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
 }
-#input:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 #input::placeholder { color: var(--muted); opacity: 0.8; }
 
-.composer-actions { display: flex; align-items: center; gap: 8px; }
+.composer-actions { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 16px; }
+.composer-actions button:not(.ctx-status) { border-radius: 11px; }
 .hint { color: var(--muted); font-size: 12px; margin-right: auto; }
 .ctx-status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; margin-right: 6px; cursor: default; }
 .ctx-status[hidden] { display: none; }
@@ -652,6 +683,9 @@ dialog {
   max-width: 92vw;
   padding: 0;
 }
+/* Выше — системные кнопки окна: диалог не должен под них заходить. */
+dialog { max-height: var(--dialog-h); }
+:root { --dialog-h: calc(100vh - 2 * max(5vh, env(titlebar-area-height, 0px) + 4px)); }
 dialog::backdrop { background: var(--backdrop); }
 
 .settings-form { padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 11px; }
@@ -679,7 +713,7 @@ dialog::backdrop { background: var(--backdrop); }
 
 /* ------------------------- настройки: разделы слева ------------------------ */
 
-dialog.settings-v2 { width: 1000px; max-width: 94vw; height: 680px; max-height: 90vh; }
+dialog.settings-v2 { width: 1000px; max-width: 94vw; height: 680px; max-height: var(--dialog-h); }
 dialog.settings-v2[open] { display: flex; }
 .sv2 { display: flex; flex-direction: column; width: 100%; min-height: 0; }
 .sv2-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 10px; }
@@ -814,7 +848,7 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .chip-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; background: var(--btn); color: var(--accent); font-size: 11px; font-weight: 700; }
 .chip-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .chip .icon-btn { padding: 2px 6px; }
-body.dropping footer #input { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+body.dropping .composer { border-color: var(--accent); box-shadow: var(--float), 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 
 /* Переименование сессии прямо в списке */
 .session-rename {
@@ -866,7 +900,8 @@ body.creator header { background: color-mix(in srgb, var(--accent) 7%, transpare
 
 /* Кот — currentColor: белый на тёмной теме, чёрный на светлой. */
 svg.cat { display: block; fill: currentColor; }
-.brand { display: flex; align-items: center; gap: 7px; }
+/* Отступы панели — внутри: за верхний край тоже можно тащить окно. */
+.brand { display: flex; align-items: center; gap: 7px; margin: -14px -12px 0; padding: 14px 12px 0; }
 .brand-cat { color: var(--strong); display: inline-flex; }
 .brand-cat svg.cat { width: 30px; height: 30px; }
 
@@ -912,9 +947,8 @@ body.busy .cat-tail { animation-duration: 0.9s; }
 
 /* Пока чат пуст, карточка и поле ввода — одной группой по центру окна. */
 body.starting #transcript { flex: 0 0 auto; margin-top: auto; overflow: visible; padding-bottom: 18px; }
-body.starting footer { margin-bottom: auto; border-top: none; padding-bottom: 12vh; }
-body.starting footer #input {
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.18);
+body.starting footer { margin-bottom: auto; padding-bottom: 12vh; }
+body.starting .composer {
   background: color-mix(in srgb, var(--panel) 92%, transparent);
   backdrop-filter: blur(6px);
 }
@@ -980,8 +1014,8 @@ body.starting .companion { visibility: hidden; }
 .companion.thinking::after { animation: memory-pulse 1.2s ease-in-out infinite; }
 @keyframes memory-pulse { 50% { opacity: 0.3; } }
 /* Панель кота: шире и выше обычного диалога, форма по ширине окна диалога. */
-dialog#memory-dialog { width: 900px; max-width: 92vw; max-height: 88vh; overflow: hidden; }
-.memory-form { box-sizing: border-box; width: 100%; max-height: 88vh; }
+dialog#memory-dialog { width: 900px; max-width: 92vw; max-height: min(88vh, var(--dialog-h)); overflow: hidden; }
+.memory-form { box-sizing: border-box; width: 100%; max-height: min(88vh, var(--dialog-h)); }
 .memory-form textarea { box-sizing: border-box; width: 100%; min-height: 50vh; resize: vertical; font-size: 13px; line-height: 1.5; }
 .memory-form .pane-note { overflow-wrap: anywhere; }
 body:not(.starting) #transcript { padding-bottom: 52px; }

@@ -1428,6 +1428,48 @@ async function testGlass() {
   });
 }
 
+async function testTitleBar() {
+  const { HEIGHT, titleBarOptions, paintTitleBar } = require('../src/main/titlebar');
+  const night = { bg: '#0b0f24', text: '#e8ebfb' };
+
+  await check('заголовок окна: скрыт только там, где есть системные кнопки поверх страницы', () => {
+    assert.deepStrictEqual(titleBarOptions(night, true), {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: 'rgba(11, 15, 36, 0)', symbolColor: '#e8ebfb', height: HEIGHT },
+    });
+    assert.deepStrictEqual(titleBarOptions(night, false), {}, 'на Linux должна остаться обычная рамка');
+    assert.strictEqual('titleBarStyle' in titleBarOptions(night), process.platform === 'win32');
+  });
+
+  await check('заголовок окна: цвет не в виде #rrggbb отклонён и до окна не доходит', () => {
+    const calls = [];
+    const win = { setTitleBarOverlay: (o) => calls.push(o) };
+    for (const bad of ['red', '#fff', '#12345678', '#12345g', 'url(x)', ' #123456', '#123456\n', '', null, 7, ['#123456']]) {
+      assert.deepStrictEqual(paintTitleBar(win, { ...night, bg: bad }, true), { ok: false }, String(bad));
+      assert.deepStrictEqual(paintTitleBar(win, { ...night, text: bad }, true), { ok: false }, String(bad));
+    }
+    for (const bad of [null, undefined, 'x', {}]) assert.deepStrictEqual(paintTitleBar(win, bad, true), { ok: false });
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(paintTitleBar(win, night, true), { ok: true });
+    assert.deepStrictEqual(paintTitleBar(win, night, false), { ok: true });
+    assert.deepStrictEqual(calls, [{ color: 'rgba(11, 15, 36, 0)', symbolColor: '#e8ebfb', height: HEIGHT }]);
+  });
+
+  await check('заголовок окна: кнопки следуют теме и палитре, «Классика» и высота совпадают со style.css', () => {
+    const sent = [];
+    const { Look } = loadLook(null, true, { setTitleBar: (c) => sent.push(c) });
+    Look.set('theme', 'light');
+    Look.set('palette', 'midnight');
+    Look.set('theme', 'dark');
+    assert.deepStrictEqual(sent, [{ bg: '#12141a', text: '#e6e9ef' }, { bg: '#f7f7f5', text: '#1d1f24' }, { bg: '#f5f6fd', text: '#141a38' }, night]);
+    const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'style.css'), 'utf8');
+    const own = (name) => [...css.matchAll(new RegExp(`^  --${name}: (#\\w+);`, 'gm'))].slice(0, 2).map((m) => m[1]);
+    assert.deepStrictEqual(own('bg'), [sent[0].bg, sent[1].bg]);
+    assert.deepStrictEqual(own('text'), [sent[0].text, sent[1].text]);
+    assert.match(css, new RegExp(`--titlebar-h: ${HEIGHT}px;`));
+  });
+}
+
 /* ----------------------------------- голос ----------------------------------- */
 
 async function testVoice() {
@@ -1734,6 +1776,7 @@ async function main() {
   await testI18n();
   await testLook();
   await testGlass();
+  await testTitleBar();
   await testVoice();
   await testWindowGuard();
   await testAppIcon();

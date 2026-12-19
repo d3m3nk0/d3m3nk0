@@ -34,6 +34,7 @@ const azure = require('../core/azure-tts');
 const { cropPlan, killRunning } = require('../core/tools');
 const { guardWindow } = require('./window-guard');
 const { applyGlass } = require('./glass');
+const { titleBarOptions, paintTitleBar } = require('./titlebar');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'index.html');
 
@@ -168,6 +169,7 @@ const THEMES = new Set(['system', 'light', 'dark']);
 nativeTheme.themeSource = THEMES.has(config.uiTheme) ? config.uiTheme : 'system';
 let glassOn = false; // прозрачность окна включает страница: glass:set
 const windowBg = () => (nativeTheme.shouldUseDarkColors ? '#12141a' : '#f7f7f5');
+const windowText = () => (nativeTheme.shouldUseDarkColors ? '#e6e9ef' : '#1d1f24');
 
 // Версия — только в package.json: app.getVersion() читает её оттуда.
 // В сайдбаре и заголовке окна — коротко, «0.2» (major.minor).
@@ -182,6 +184,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: windowBg(),
+    ...titleBarOptions({ bg: windowBg(), text: windowText() }), // до загрузки страницы; дальше — titlebar:set
     title: `d3m3nk0 ${VERSION_SHORT}`,
     icon: iconFile(HOME, app.getAppPath()), // кот: окно и панель задач
     webPreferences: {
@@ -921,6 +924,12 @@ ipcMain.handle('glass:set', (_e, mode) => {
   const res = applyGlass(win, mode, windowBg());
   if (res.ok) glassOn = res.on;
   return res;
+});
+
+// Кнопки окна в шапке — в тон палитре; цвета присылает страница (look.js).
+ipcMain.handle('titlebar:set', (_e, colors) => {
+  if (!win || win.isDestroyed()) return { ok: false };
+  return paintTitleBar(win, colors);
 });
 
 /* ---------------------------------- голос --------------------------------- */

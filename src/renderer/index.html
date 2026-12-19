@@ -90,13 +90,15 @@
       <footer>
         <div id="queue" class="queue" role="status" hidden></div>
         <div id="attachments" class="attachments" hidden></div>
-        <textarea id="input" rows="3" placeholder="Опиши задачу… Enter — отправить, Shift+Enter — новая строка"></textarea>
-        <div class="composer-actions">
-          <span id="hint" class="hint"></span>
-          <span class="ctx-wrap"><button id="ctx-status" type="button" class="ctx-status" aria-haspopup="dialog" aria-expanded="false" hidden><span class="ctx-meter"><span id="ctx-fill" class="ctx-fill"></span></span><span id="ctx-text"></span></button><div id="ctx-menu" class="popover ctx-menu" role="dialog" aria-label="Что занимает контекст" hidden></div></span>
-          <button id="mic" type="button" class="mic" title="Голосовой ввод (Ctrl+M)" aria-label="Голосовой ввод (Ctrl+M)" aria-pressed="false"></button>
-          <button id="stop" class="danger" hidden>Стоп</button>
-          <button id="send">Отправить</button>
+        <div class="composer">
+          <textarea id="input" rows="3" placeholder="Опиши задачу… Enter — отправить, Shift+Enter — новая строка"></textarea>
+          <div class="composer-actions">
+            <span id="hint" class="hint"></span>
+            <span class="ctx-wrap"><button id="ctx-status" type="button" class="ctx-status" aria-haspopup="dialog" aria-expanded="false" hidden><span class="ctx-meter"><span id="ctx-fill" class="ctx-fill"></span></span><span id="ctx-text"></span></button><div id="ctx-menu" class="popover ctx-menu" role="dialog" aria-label="Что занимает контекст" hidden></div></span>
+            <button id="mic" type="button" class="mic" title="Голосовой ввод (Ctrl+M)" aria-label="Голосовой ввод (Ctrl+M)" aria-pressed="false"></button>
+            <button id="stop" class="danger" hidden>Стоп</button>
+            <button id="send">Отправить</button>
+          </div>
         </div>
       </footer>
     </main>

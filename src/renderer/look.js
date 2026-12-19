@@ -171,6 +171,9 @@
 
   const PALETTE_VARS = ['--bg', '--panel', '--panel-2', '--line', '--text', '--muted'];
 
+  // «Классика» живёт в style.css; эти два цвета нужны и кнопкам окна.
+  const CLASSIC = { dark: { bg: '#12141a', text: '#e6e9ef' }, light: { bg: '#f7f7f5', text: '#1d1f24' } };
+
   /** Цвета палитры для темы 'dark' | 'light'; null — исходные из style.css. */
   function paletteColors(value, theme) {
     return pick('palette', value)[theme] || null;
@@ -221,8 +224,9 @@
     root.style.setProperty('--font-size', `${Number(look.fontSize) || 14}px`);
     root.dataset.bg = look.bg || DEFAULTS.bg;
     root.style.setProperty('--col', look.col === '100%' ? '100%' : `${Number(look.col) || 820}px`);
-    // Рамка окна и меню Windows — в тон теме (через главный процесс).
+    // Меню Windows и кнопки окна — в тон теме и палитре (через главный процесс).
     window.d3?.setTheme?.(look.theme);
+    window.d3?.setTitleBar?.(colors ? { bg: colors[0], text: colors[4] } : CLASSIC[theme]);
     applyGlass(look.glass);
     return look;
   }

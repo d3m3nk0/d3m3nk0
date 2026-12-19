@@ -213,6 +213,62 @@ async function main() {
       assert.strictEqual(await bg('main'), solid);
     });
 
+    await check('без рамок: нет линий у шапки и поля ввода, ввод и кнопки — одна плашка', async () => {
+      const css = (sel, prop) => evaluate(`getComputedStyle(document.querySelector('${sel}')).${prop}`);
+      assert.strictEqual(await css('header', 'borderBottomWidth'), '0px');
+      assert.strictEqual(await css('main > footer', 'borderTopWidth'), '0px');
+      assert.strictEqual(await css('#input', 'borderTopWidth'), '0px');
+      assert.ok(await evaluate(`['input', 'send', 'mic', 'ctx-status'].every((id) => document.getElementById(id).closest('.composer'))`));
+      assert.ok(await evaluate(`document.querySelector('.composer').getBoundingClientRect().width <= 820`), 'плашка шире колонки чата');
+    });
+
+    await check('без рамок: за шапку и логотип окно тащится, кнопки и полоса панели — нет', async () => {
+      const region = (sel) => evaluate(`[...document.querySelectorAll('${sel}')].map((n) => getComputedStyle(n).webkitAppRegion)`);
+      assert.deepStrictEqual(await region('header, .brand'), ['drag', 'drag']);
+      const live = await region('header button, header select, #mode-menu, #sidebar-resizer, #find-bar, dialog');
+      assert.ok(live.length >= 9 && live.every((r) => r === 'no-drag'), live.join());
+      assert.strictEqual(await evaluate(`getComputedStyle(document.getElementById('settings'), '::before').webkitAppRegion`), 'drag', 'при открытых настройках окно не сдвинуть');
+      assert.ok(await evaluate(`document.getElementById('sidebar-resizer').getBoundingClientRect().right <= document.querySelector('header').getBoundingClientRect().left`), 'шапка накрывает полосу');
+    });
+
+    await check('без рамок: на 900×600 шапка, диалог и ввод не заходят под системные кнопки', async () => {
+      const win = `const win = electron.BrowserWindow.getAllWindows()[0];`;
+      const before = await inMain(`${win} const b = win.getBounds(); win.setSize(500, 300); return b;`);
+      const size = await inMain(`${win} return { outer: win.getBounds(), inner: win.getContentBounds() };`);
+      if (process.platform === 'win32') {
+        assert.deepStrictEqual([size.outer.width, size.outer.height], [900, 600]);
+        assert.strictEqual(size.inner.height, size.outer.height, 'системная полоса заголовка осталась');
+        await until(`innerWidth === 900 && navigator.windowControlsOverlay.getTitlebarAreaRect().width < 800`);
+      }
+      const free = await evaluate(`(() => { const o = navigator.windowControlsOverlay; return o?.visible ? { x: o.getTitlebarAreaRect().right, y: o.getTitlebarAreaRect().bottom } : { x: innerWidth, y: 0 }; })()`);
+      const box = (sel) => evaluate(`document.querySelector('${sel}').getBoundingClientRect().toJSON()`);
+      assert.ok((await box('#lang-switch')).right <= free.x, 'язык под кнопками окна');
+      assert.strictEqual((await box('header')).height, 44, 'шапка не в одну строку');
+      assert.ok((await box('.composer')).bottom <= size.inner.height);
+      // Самое тесное: широкая боковая панель и длинные подписи — значки не налезают друг на друга.
+      const mode = await evaluate(`document.getElementById('mode-badge').textContent`);
+      await evaluate(`document.getElementById('mode-badge').textContent = 'allow-edits'; document.getElementById('mcp-badge').textContent = 'MCP: 128 инстр.'`);
+      for (const w of [240, 280, 320, 9999]) {
+        await evaluate(`setSidebarWidth(${w})`);
+        const edges = await evaluate(`[...document.querySelectorAll('header .badge')].map((n) => n.getBoundingClientRect()).filter((r) => r.width).flatMap((r) => [Math.round(r.left), Math.round(r.right)])`);
+        assert.deepStrictEqual(edges, [...edges].sort((a, b) => a - b), `панель ${w}: значки налезают`);
+        assert.ok(edges.at(-1) <= free.x, `панель ${w}: язык под кнопками окна`);
+      }
+      await snap('narrow');
+      await evaluate(`setSidebarWidth(SIDEBAR.def); document.getElementById('mode-badge').textContent = ${JSON.stringify(mode)}; void refreshConfig()`);
+      await evaluate(`openSettings('appearance')`);
+      assert.ok((await box('#settings')).top >= free.y, 'настройки под кнопками окна');
+      await snap('small');
+      await evaluate(`document.getElementById('settings').close()`);
+      await inMain(`${win} win.setBounds(${JSON.stringify(before)});`);
+    });
+
+    await check('без рамок: главный процесс не принимает чужой формат цвета', async () => {
+      assert.strictEqual((await evaluate(`window.d3.setTitleBar({ bg: '#101010', text: 'red' })`)).ok, false);
+      assert.strictEqual((await evaluate(`window.d3.setTitleBar({ bg: '#101010', text: '#eeeeee' })`)).ok, true);
+      await evaluate(`void window.Look.apply()`);
+    });
+
     // --- следующие проверки ---
   });
 }
