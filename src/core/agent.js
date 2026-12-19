@@ -216,6 +216,10 @@ function withoutImageData(message) {
   };
 }
 
+// Доля окна модели под картинки текущего хода: при 32 000 это 8000 токенов,
+// около четырёх страниц А4.
+const IMAGE_SHARE = 0.25;
+
 const ABORTED = Symbol('aborted');
 // Причины остановки «упёрся в предел длины»: Anthropic — max_tokens, OpenAI-совместимые — length.
 const TRUNCATED = new Set(['max_tokens', 'length']);
@@ -392,7 +396,9 @@ class Agent {
 
   /** История в том виде, в каком уходит в модель: старые результаты инструментов обрезаны. */
   requestMessages() {
-    return prepareForRequest(this.messages, this.config.toolResultTruncateTokens);
+    return prepareForRequest(this.messages, this.config.toolResultTruncateTokens, {
+      maxImageTokens: Math.floor((this.config.contextBudget || 120000) * IMAGE_SHARE),
+    });
   }
 
   /** Оценка всего запроса: история (обрезанная) + системный промпт + схемы инструментов. */

@@ -160,7 +160,11 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
     body: JSON.stringify(body),
     signal,
   });
-  if (!res.ok) throw httpError(`Anthropic API ${res.status}: ${(await res.text()).slice(0, 800)}`, res.status);
+  if (!res.ok) {
+    const errText = await res.text();
+    if (sentImages(messages) && noVision(errText)) throw noVisionError(config.model, errText);
+    throw httpError(`Anthropic API ${res.status}: ${errText.slice(0, 800)}`, res.status);
+  }
   onOpen?.();
 
   const blocks = [];
@@ -222,6 +226,30 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
     }
   }
   return { blocks, usage, stopReason };
+}
+
+/* ------------------------------ Модель без зрения ------------------------------ */
+
+const sentImages = (messages) => messages.some((m) => (m.blocks || []).some((b) => b.image?.data));
+
+/**
+ * Отказ сервера «картинки не принимаю» (llama.cpp, PolyStrata, Ollama, vLLM, облака
+ * пишут его по-разному и с разным кодом HTTP). Жалоба на сам файл — не сюда.
+ */
+function noVision(text) {
+  const s = String(text);
+  if (/unsupported image|image (format|type|size)|media.?type|could not be read|too large/i.test(s)) return false;
+  if (/mmproj|vision encoder|no image encoder|text[- ]only|not (a )?(multi-?modal|vision)/i.test(s)) return true;
+  if (/(not|n't) (currently )?(support|accept|allow)|unsupported|cannot read|missing data required|no endpoints found/i.test(s)) return /image|vision|multi-?modal/i.test(s);
+  // Сервер ждёт content строкой и не знает частей вовсе.
+  return /(unknown variant|invalid type|expected|must be|should be)[\s\S]{0,80}(image_url|string)|image_url[\s\S]{0,40}(unknown|invalid|expected)/i.test(s);
+}
+
+function noVisionError(model, text) {
+  // Без status: повтор и запасные модели (resilience.js) тут не помогут.
+  const e = new Error(tr('Модель «{model}» не принимает картинки. Выберите модель со зрением или включите зрение на локальном сервере (mmproj). Ответ сервера: {text}', { model, text: text.slice(0, 200) }));
+  e.code = 'D3_NO_VISION';
+  return e;
 }
 
 /* ---------------------------- OpenAI-compatible --------------------------- */
@@ -304,6 +332,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
   if (!res.ok) {
     const status = res.status;
     const errText = await res.text();
+    if (sentImages(messages) && noVision(errText)) throw noVisionError(config.model, errText);
     const retriable = status === 400 || status === 422;
     if (retriable && /stream_options|include_usage/i.test(errText)) {
       // Сервер не знает флаг счётчика: работаем без usage, но со стримингом.
@@ -451,6 +480,12 @@ async function runTurn(opts) {
 // до 1600 px это порядка полутора-двух тысяч токенов.
 const IMAGE_TOKENS = 1600;
 
+/** Токены картинки: Qwen-VL берёт токен на клетку 32×32 px. Размер неизвестен — IMAGE_TOKENS. */
+function imageTokens(image) {
+  if (!(image?.width > 0 && image?.height > 0)) return IMAGE_TOKENS;
+  return Math.ceil(image.width / 32) * Math.ceil(image.height / 32);
+}
+
 // Токенизаторы режут латиницу примерно на 4 символа за токен, а кириллицу —
 // вдвое плотнее, около 2 символов. Поэтому оценка зависит от доли не-ASCII:
 // если она больше 30%, считаем символы / 2, иначе символы / 4.
@@ -474,10 +509,10 @@ function estimateMessagesTokens(messages, system) {
     for (const b of m.blocks || []) {
       if (b.type === 'text') n += estimateTokens(b.text);
       else if (b.type === 'tool_use') n += estimateTokens(JSON.stringify(b.input || {})) + 20;
-      else if (b.type === 'tool_result') n += estimateTokens(b.content || '') + 10 + (b.image?.data ? IMAGE_TOKENS : 0);
+      else if (b.type === 'tool_result') n += estimateTokens(b.content || '') + 10 + (b.image?.data ? imageTokens(b.image) : 0);
     }
   }
   return n;
 }
 
-module.exports = { runTurn, endpoint, estimateTokens, estimateMessagesTokens, toOpenAIMessages, toAnthropicMessages, normalizeUsage, IMAGE_TOKENS };
+module.exports = { runTurn, endpoint, estimateTokens, estimateMessagesTokens, toOpenAIMessages, toAnthropicMessages, normalizeUsage, imageTokens, noVision, IMAGE_TOKENS };

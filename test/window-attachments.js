@@ -498,6 +498,30 @@ async function main() {
         })()`);
         assert.strictEqual(bad.status, 'ошибка', `region за краем не дал ошибку: ${bad.out}`);
         assert.ok(/она 40×30 px/.test(bad.out), bad.out);
+
+        // 3) Страница скана PDF: canvas работает и внутри Electron.
+        const draw = 'q 612 0 0 792 0 0 cm /I Do Q';
+        fs.writeFileSync(path.join(WORK, 'scan.pdf'), [
+          '%PDF-1.4', '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj', '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj',
+          '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /I 5 0 R >> >> /Contents 4 0 R >>\nendobj',
+          `4 0 obj\n<< /Length ${draw.length} >>\nstream\n${draw}\nendstream\nendobj`,
+          '5 0 obj\n<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 7 >>\nstream\n0000DC>\nendstream\nendobj',
+          'trailer\n<< /Size 6 /Root 1 0 R >>\n%%EOF\n',
+        ].join('\n'));
+        await ask('вызови {"name": "view_image", "input": {"path": "scan.pdf", "page": 1}}');
+        const page = await evaluate(`(async () => {
+          const card = [...document.querySelectorAll('#transcript .tool')].pop();
+          const img = card.querySelector('.tool-image');
+          const out = card.querySelector('.tool-output').textContent;
+          if (!img) return { out };
+          if (!img.complete) await new Promise((r) => (img.onload = r));
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          c.getContext('2d').drawImage(img, 0, 0);
+          return { out, w: c.width, h: c.height, px: [...c.getContext('2d').getImageData(600, 800, 1, 1).data.slice(0, 3)] };
+        })()`);
+        assert.deepStrictEqual([page.w, page.h, page.px], [1236, 1600, [0, 0, 220]], page.out);
       } finally {
         await fake.close();
       }

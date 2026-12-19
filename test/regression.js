@@ -1816,6 +1816,14 @@ async function main() {
     const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
     const kids = [];
     for (const line of lines) {
+      if (line.hex) {
+        // Скан: на странице только картинка, текстового слоя нет.
+        const img = add(`<< /Type /XObject /Subtype /Image /Width ${line.w} /Height ${line.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length ${line.hex.length + 1} >>\nstream\n${line.hex}>\nendstream`);
+        const draw = 'q 612 0 0 792 0 0 cm /Im1 Do Q';
+        const content = add(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+        kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 ${img} 0 R >> >> /Contents ${content} 0 R >>`));
+        continue;
+      }
       const stream = `BT /F1 14 Tf 72 720 Td (${line}) Tj ET`;
       const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
       kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`));
@@ -1999,6 +2007,95 @@ async function main() {
     { role: 'assistant', blocks: [{ type: 'tool_use', id: 'c1', name: 'view_image', input: { path: 'pic.png' } }] },
     { role: 'user', blocks: [{ type: 'tool_result', id: 'c1', content: 'Картинка pic.png', image: { media_type: 'image/png', data: 'QUJD', path: 'pic.png' } }] },
   ];
+
+  /* ------------------------- скан PDF и предел картинок ------------------------ */
+
+  // Страница 1 — текст, страница 2 — скан: левая половина красная, правая синяя.
+  fs.writeFileSync(path.join(picDir, 'scan.pdf'), makePdf(['Enonce', { w: 2, h: 1, hex: 'DC00000000DC' }]));
+  const canvasLib = require('@napi-rs/canvas');
+  const pixelsOf = async (image) => {
+    const img = await canvasLib.loadImage(Buffer.from(image.data, 'base64'));
+    const c = canvasLib.createCanvas(img.width, img.height);
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    return { w: img.width, h: img.height, at: (x, y) => [...g.getImageData(x, y, 1, 1).data.slice(0, 3)] };
+  };
+  const isRed = ([r, g, b]) => r > 150 && g < 60 && b < 60;
+  const isBlue = ([r, g, b]) => b > 150 && g < 60 && r < 60;
+
+  await check('скан PDF: read_pdf называет страницу и вызов, view_image показывает её картинкой', async () => {
+    const text = await runTool('read_pdf', { path: 'scan.pdf' }, picCtx);
+    assert.ok(/Enonce/.test(text) && /view_image с этим же path и page: 2/.test(text), text);
+    const out = await runTool('view_image', { path: 'scan.pdf', page: 2 }, picCtx);
+    const px = await pixelsOf(out.image);
+    assert.deepStrictEqual([px.w, px.h, out.image.width, out.image.height], [1236, 1600, 1236, 1600]);
+    assert.ok(isRed(px.at(50, 800)) && isBlue(px.at(1180, 800)), 'на картинке не страница скана');
+    assert.ok(/страница 2 из 2/.test(out.text) && /1236×1600 px/.test(out.text), out.text);
+    assert.strictEqual(out.image.path, 'scan.pdf, стр. 2');
+  });
+
+  await check('страница PDF: region рисуется крупнее без окна; чужая страница и путь наружу — ошибка', async () => {
+    const out = await runTool('view_image', { path: 'scan.pdf', page: 2, region: [936, 0, 400, 300] }, picCtx);
+    const px = await pixelsOf(out.image);
+    assert.deepStrictEqual([px.w, px.h], [1200, 1200], 'фрагмент 300×300 не увеличен в 4 раза');
+    assert.ok(isBlue(px.at(5, 5)) && isBlue(px.at(1190, 1190)), 'вырезан не тот фрагмент');
+    assert.ok(/x=936, y=0, 300×300 из картинки 1236×1600/.test(out.text) && /обрезан по краю/.test(out.text), out.text);
+    await assert.rejects(() => runTool('view_image', { path: 'scan.pdf', page: 3 }, picCtx), /Страница 3 вне документа/);
+    await assert.rejects(() => runTool('view_image', { path: 'scan.pdf', page: 1, region: [5000, 0, 9, 9] }, picCtx), /за краем картинки: она 1236×1600/);
+    await assert.rejects(() => runTool('view_image', { path: path.join(TMP_ROOT, 'x.pdf') }, picCtx), /вне рабочей папки/);
+  });
+
+  await check('view_image в CLI: большая картинка уменьшается до 1600 px, размер файла назван', async () => {
+    const big = canvasLib.createCanvas(3200, 1000);
+    fs.writeFileSync(path.join(picDir, 'big.png'), await big.encode('png'));
+    const out = await runTool('view_image', { path: 'big.png' }, picCtx);
+    assert.deepStrictEqual([out.image.width, out.image.height], [1600, 500]);
+    assert.ok(/3200×1000 px, уменьшена до 1600×500/.test(out.text), out.text);
+  });
+
+  await check('картинки: размер из заголовка, токены по размеру, в 32 000 остаются только новые', async () => {
+    const { imageSize } = require('../src/core/vision');
+    const { imageTokens } = require('../src/core/providers');
+    const c = canvasLib.createCanvas(70, 40);
+    assert.deepStrictEqual(imageSize(await c.encode('jpeg')), { width: 70, height: 40 });
+    assert.deepStrictEqual(imageSize(await c.encode('png')), { width: 70, height: 40 });
+    assert.strictEqual(imageSize(Buffer.from('не картинка')), null);
+    assert.strictEqual(imageTokens({ width: 70, height: 40 }), 6);
+
+    const agent = new Agent({ config: { ...loadConfig(), workdir: picDir, contextBudget: 32000, maxTokens: 4096, mcpServers: {} }, session: new Session(), mcp: null });
+    agent.messages = [{ role: 'user', blocks: [{ type: 'text', text: 'прочитай скан' }] }];
+    for (let i = 1; i <= 8; i++) {
+      agent.messages.push({ role: 'assistant', blocks: [{ type: 'tool_use', id: `p${i}`, name: 'view_image', input: { path: 'scan.pdf', page: i } }] });
+      agent.messages.push({ role: 'user', blocks: [{ type: 'tool_result', id: `p${i}`, content: 'ок', image: { media_type: 'image/png', data: 'QUJD', path: `scan.pdf, стр. ${i}`, width: 1132, height: 1600 } }] });
+    }
+    const sent = agent.requestMessages().flatMap((m) => m.blocks).filter((b) => b.type === 'tool_result');
+    assert.deepStrictEqual(sent.map((b) => !!b.image.data), [false, false, false, false, true, true, true, true]);
+    assert.ok(/стр\. 1 убрана из запроса/.test(sent[0].content), sent[0].content);
+    assert.ok(agent.messages[2].blocks[0].image.data, 'исходная история изменилась');
+    const { limit } = agent.requestLimits();
+    assert.ok(agent.requestTokens() < limit, `запрос ${agent.requestTokens()} не влез в ${limit}`);
+    // Последняя картинка уходит, даже если одна больше всей доли.
+    const one = prepareForRequest(agent.messages, 0, { maxImageTokens: 10 }).flatMap((m) => m.blocks).filter((b) => b.image?.data);
+    assert.deepStrictEqual(one.map((b) => b.id), ['p8']);
+  });
+
+  await check('модель без зрения: понятное сообщение без повторов, следующий вопрос работает', async () => {
+    const config = { ...loadConfig(), provider: 'openai', baseUrl: llm.url('novision'), apiKey: '', model: 'text-model', workdir: picDir, permissionMode: 'ask', mcpServers: {}, retryDelayMs: 10 };
+    const events = [];
+    const agent = new Agent({ config, session: new Session(), mcp: null, emit: (ev) => events.push(ev) });
+    const before = llm.requests.length;
+    await agent.send('посмотри на картинку');
+    assert.strictEqual(llm.requests.length - before, 2, 'отказ «нет зрения» повторялся');
+    const err = events.filter((e) => e.type === 'error').map((e) => e.message).join('\n');
+    assert.ok(/Модель «text-model» не принимает картинки/.test(err) && !/API 500/.test(err), err);
+    events.length = 0;
+    await agent.send('привет');
+    assert.ok(!events.some((e) => e.type === 'error'), 'чат сломан после отказа');
+
+    const { noVision } = require('../src/core/providers');
+    for (const s of ['this server was started without the vision encoder (run setup again), so it cannot read images', 'this model does not support image input', 'deepseek: unknown variant `image_url`, expected `text`', 'model is not a multimodal model', 'No endpoints found that support image input']) assert.ok(noVision(s), s);
+    for (const s of ['the image could not be read (truncated)', 'unsupported image format: webp', 'context length exceeded', 'stream is not supported']) assert.ok(!noVision(s), s);
+  });
 
   await check('картинка → OpenAI: ответ инструмента текстом, картинка следующим сообщением user', () => {
     const msgs = toOpenAIMessages('sys', imgHistory());

@@ -112,9 +112,10 @@ flowchart TB
 | `src/core/resilience.js` | ожидание первого байта и тишины в стриме, повтор при 429/5xx и сбое сети, переход на запасную модель | `runWithRetry()` |
 | `src/core/console-encoding.js` | вывод команд → текст: UTF-8 или OEM-кодировка консоли Windows | `decodeOutput()` |
 | `src/core/tools.js` | встроенные инструменты: `read_file`, `write_file`, `edit_file`, `list_dir`, `glob_search`, `grep_search`, `run_command`, `read_pdf`, `view_image`; проверка, что путь внутри рабочей папки | `toolSchemas()`, `runTool()`, `resolvePath()` |
+| `src/core/vision.js` | зрение без окна: страница PDF или её фрагмент картинкой (`pdfjs-dist` + `@napi-rs/canvas`), уменьшение картинок в CLI, размер по заголовку файла | `renderPdfPage()`, `shrinkImage()`, `imageSize()` |
 | `src/core/grep-worker.js` | поток, в котором `grep_search` сверяет строки с шаблоном; `tools.js` обрывает его по времени или по «Стопу» | — |
 | `src/core/mcp.js` | запуск MCP-серверов по stdio, список инструментов с префиксом `mcp__<server>__`, белый и чёрный списки, тайм-аут запуска | `McpManager`, `describePlugins()` |
-| `src/core/context.js` | что из истории реально уходит в модель: старые результаты инструментов обрезаются, старые картинки не отправляются | `prepareForRequest()` |
+| `src/core/context.js` | что из истории реально уходит в модель: старые результаты инструментов обрезаются, старые картинки не отправляются, картинкам текущего хода — не больше четверти окна | `prepareForRequest()` |
 | `src/core/permissions.js` | правила «Разрешать всегда» (инструмент целиком или программа для `run_command`) | `isAlwaysAllowed()`, `suggestRule()` |
 | `src/core/rules.js` | правила проекта `agent.permissions.json` и единая точка проверки каждого действия (жёсткие запреты → deny → вопросы → allow → режим) | `checkAction()`, `loadRules()`, `readDenied()` |
 | `src/core/dangerous.js` | вызовы, которые спрашивают подтверждение в любом режиме, даже в `yolo`: любое удаление файлов командой (`del`, `rm`, `Remove-Item`, `git clean`…), потеря правок в git (`reset --hard`, `checkout -- файл`, `restore`), `-EncodedCommand`, `Start-Process` / `start`, скачать-и-запустить, запись в системные папки | `isDangerous()` |
