@@ -7,7 +7,7 @@
 </p>
 <p align="center">
   <b>Агент для работы с кодом на своём компьютере: облачные или локальные модели, доступ — по правилам проекта.</b><br>
-  <a href="https://d3m3nk0.github.io/d3m3nk0/showcase.html">Витрина проекта</a> (исходник — <a href="docs/showcase.html"><code>docs/showcase.html</code></a>, скриншоты — <a href="docs/screenshots/"><code>docs/screenshots/</code></a>)
+  <a href="https://d3m3nk0.github.io/d3m3nk0/showcase.html">Витрина проекта</a> · <a href="https://d3m3nk0.github.io/d3m3nk0/showcase.en.html">English</a> · <a href="https://d3m3nk0.github.io/d3m3nk0/showcase.fr.html">Français</a> (исходник — <a href="docs/showcase.html"><code>docs/showcase.html</code></a>, скриншоты — <a href="docs/screenshots/"><code>docs/screenshots/</code></a>)
 </p>
 
 **Требования:** Node.js 22+ и git; Windows 10/11 (окно), ядро и CLI — также Linux и macOS.

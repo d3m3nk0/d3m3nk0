@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>d3m3nk0 — showcase</title>
+<meta name="description" content="d3m3nk0 is a desktop coding agent built with Node.js and Electron: cloud and local models, access rules in a project file, summaries of long sessions.">
+<link rel="alternate" hreflang="ru" href="showcase.html">
+<link rel="alternate" hreflang="en" href="showcase.en.html">
+<link rel="alternate" hreflang="fr" href="showcase.fr.html">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (19.12.2026). */
+:root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,4vw,42px);font-weight:600}
+h3{font-size:19px;font-weight:600}
+p{margin:0}
+a{color:var(--rose)}
+code{font:.92em ui-monospace,Consolas,monospace;background:var(--bg2);border:1px solid var(--line);border-radius:5px;padding:0 .3em}
+.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--mute);max-width:64ch;margin-top:12px;font-size:17px}
+.alt{background:var(--bg2)}
+.band:not(.alt) .feat{background:var(--bg2)}
+.alt code{background:var(--bg)}
+/* небо */
+.sky{position:relative;min-height:min(92svh,760px);display:grid;align-items:end;overflow:hidden;background:radial-gradient(120% 90% at 70% 110%,#232646 0%,var(--bg) 62%)}
+.sky canvas{position:absolute;inset:0;width:100%;height:100%}
+.langs{position:absolute;top:18px;right:max(5vw,16px);z-index:2;display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;letter-spacing:.04em;color:var(--mute)}
+.langs a,.langs b{padding:4px 8px;border-radius:999px;text-decoration:none}
+.langs a{color:var(--mute)}
+.langs a:hover,.langs a:focus-visible{color:var(--ink);outline:1px solid var(--rose)}
+.langs b{color:var(--ink);border:1px solid var(--line)}
+.hero{position:relative;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:end;max-width:1240px;width:100%;margin:0 auto;padding:0 max(5vw,16px)}
+.hero h1{font-size:clamp(56px,9vw,112px);font-weight:300}
+.hero .lead{color:#cfd2e6}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:12px 20px;border-radius:999px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:rgba(24,26,43,.7)}
+.btn svg{width:20px;height:20px;fill:currentColor}
+.btn.main{background:var(--rose);border-color:var(--rose);color:#1a1020}
+.btn:hover,.btn:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:18px 28px;margin:30px 0 0;padding:22px 0 34px;border-top:1px solid var(--line)}
+.stats div{display:flex;flex-direction:column}
+.stats b{font-family:"Inter Tight",sans-serif;font-size:clamp(30px,3.6vw,42px);font-weight:500;line-height:1;white-space:nowrap}
+.stats span{color:var(--mute);font-size:14px;margin-top:6px}
+.catbox{position:relative;align-self:end;display:flex;justify-content:center}
+.cat{width:min(100%,360px);height:auto;color:#fff;filter:drop-shadow(0 0 40px rgba(157,139,192,.25));display:block}
+.ground{position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,var(--bg))}
+.tail{transform-box:view-box;transform-origin:23.6px 49.6px;animation:tail 3.4s ease-in-out infinite alternate}
+.lid{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0);animation:blink 5.5s infinite}
+@keyframes tail{from{transform:rotate(-7deg)}to{transform:rotate(9deg)}}
+@keyframes blink{0%,90%,100%{transform:scaleY(0)}93%,95%{transform:scaleY(1)}}
+/* скриншоты */
+.shots{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:26px 0 10px;scrollbar-color:var(--line) transparent}
+.shot{flex:0 0 min(86%,760px);scroll-snap-align:start;margin:0}
+.shot img{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line);background:var(--bg2)}
+.shot figcaption{color:var(--mute);font-size:14.5px;margin-top:10px}
+.shot figcaption b{color:var(--ink);font-weight:600}
+.nav{display:flex;gap:10px;margin-top:8px}
+.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font-size:18px;cursor:pointer}
+.nav button:hover,.nav button:focus-visible{border-color:var(--rose);outline:none}
+/* новое: два крупных блока */
+.new{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:34px}
+.feat{display:flex;flex-direction:column;gap:14px;padding:26px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+.feat .tag{align-self:flex-start;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--rose);border:1px solid var(--rose);border-radius:999px;padding:2px 10px}
+.feat p{color:var(--mute)}
+.feat img{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);margin-top:auto}
+.feat .lim{font-size:14px;border-top:1px dashed var(--line);padding-top:12px}
+/* маршрут */
+.route{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-top:34px}
+.route::before{content:"";position:absolute;left:4%;right:4%;top:27px;height:2px;background:linear-gradient(90deg,var(--dusk),var(--rose))}
+.token{position:absolute;top:21px;left:4%;width:14px;height:14px;border-radius:50%;background:var(--rose);box-shadow:0 0 16px var(--rose);animation:travel 7s linear infinite}
+@keyframes travel{0%{left:4%}70%{left:calc(96% - 14px)}100%{left:calc(96% - 14px);opacity:0}}
+.st{position:relative;display:flex;flex-direction:column;gap:8px}
+.st i{width:56px;height:56px;border-radius:50%;background:var(--bg);border:2px solid var(--dusk);display:grid;place-items:center}
+.st:last-child i{border-color:var(--rose)}
+.st svg{width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.st p{color:var(--mute);font-size:14.5px}
+/* умения */
+.caps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 40px;margin-top:34px}
+.cap{display:flex;gap:14px;align-items:flex-start}
+.cap div{display:flex;flex-direction:column;gap:4px}
+.cap svg{flex:none;width:30px;height:30px;fill:none;stroke:var(--rose);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cap p{color:var(--mute);font-size:15px}
+/* лента */
+.time{position:relative;height:220px;margin:44px 0 10px}
+.axis{position:absolute;left:0;right:0;bottom:30px;height:2px;background:var(--line)}
+.alt .gap{background:var(--bg2)}
+.alt .st i{background:var(--bg2)}
+.day{position:absolute;bottom:0;transform:translateX(-50%);color:var(--mute);font-size:13px;white-space:nowrap}
+.star{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:4px}
+.gap{position:absolute;bottom:22px;width:22%;transform:translateX(-50%);height:18px;background:var(--bg);border-left:2px dotted var(--dusk);border-right:2px dotted var(--dusk)}
+.star svg{width:18px;height:18px;fill:var(--ink)}
+.star.now svg{fill:var(--rose);width:24px;height:24px}
+.star span{font-size:13px;color:var(--mute);white-space:nowrap}
+.vers{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:26px 32px;margin-top:30px}
+.ver h3 span{color:var(--mute);font-weight:400;font-size:14px;margin-left:8px;font-family:Inter,sans-serif}
+.ver.now h3{color:var(--rose)}
+.ver ul{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:15px}
+.ver li{margin:3px 0}
+/* тесты */
+.tests{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:40px;margin-top:34px;align-items:start}
+.big{font-family:"Inter Tight",sans-serif;font-size:clamp(64px,10vw,120px);font-weight:300;line-height:.9}
+.big small{display:block;font-size:17px;color:var(--mute);font-family:Inter,sans-serif;margin-top:14px;line-height:1.5}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.n b{color:var(--ok);font-weight:600}
+td small{color:var(--mute);display:block;font-size:13.5px}
+/* чего нет */
+.nots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 40px;margin:30px 0 0;padding:0;list-style:none}
+.nots li{color:var(--mute);padding-left:22px;position:relative}
+.nots li::before{content:"";position:absolute;left:2px;top:.7em;width:10px;height:2px;background:var(--dusk)}
+.nots b{color:var(--ink);font-weight:600}
+.req{margin-top:30px;padding:18px 22px;border:1px solid var(--line);border-radius:12px;color:var(--mute)}
+.req b{color:var(--ink)}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;align-items:center}
+footer nav{display:flex;gap:20px;flex-wrap:wrap}
+.note{color:var(--mute);font-size:13px;margin-top:14px}
+@media(max-width:900px){.caps{grid-template-columns:repeat(2,minmax(0,1fr))}.new,.tests{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:30px}.route::before,.token{display:none}}
+@media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.catbox{order:-1;margin-top:40px}.cat{width:180px}.caps,.nots{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.st{flex-direction:row;align-items:flex-start}.st i{flex:none}.star span{font-size:12px}.gaptxt{display:none}.feat{padding:18px}thead{display:none}tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding:8px 0}td{border:0;padding:3px 0}td:nth-child(2){grid-column:1/-1;grid-row:2}}
+@media(prefers-reduced-motion:reduce){.tail,.lid,.token{animation:none}}
+</style>
+</head>
+<body>
+
+<header class="sky" id="top">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <nav class="langs" aria-label="Page language"><a href="showcase.html" hreflang="ru" lang="ru">RU</a><span aria-hidden="true">|</span><b aria-current="page">EN</b><span aria-hidden="true">|</span><a href="showcase.fr.html" hreflang="fr" lang="fr">FR</a></nav>
+  <div class="hero">
+    <div>
+      <h1>d3m3nk0</h1>
+      <p class="lead">A desktop agent for working with code: you describe the task in plain words, and it reads the project files, edits them, runs commands and tests, and shows every step. Written from scratch in Node.js and Electron, it works with cloud models and with local ones on your own graphics card. What the agent may do in a project is written in a file next to the code.</p>
+      <div class="cta">
+        <a class="btn main" href="https://github.com/d3m3nk0/d3m3nk0"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub repository</a>
+        <a class="btn" href="https://github.com/d3m3nk0/d3m3nk0#readme">README: install and setup (in Russian)</a>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="catbox">
+      <svg class="cat" viewBox="0 0 64 64" role="img" aria-label="Black cat, the d3m3nk0 logo">
+        <path fill="currentColor" fill-rule="evenodd" d="M20.8 19.6C20 14.6 20.6 9.6 22.2 5L28.8 10C30.9 9.4 33.1 9.4 35.2 10L41.8 5C43.4 9.6 44 14.6 43.2 19.6C42.3 25.4 37.8 28.6 32 28.6C26.2 28.6 21.7 25.4 20.8 19.6ZM24.6 18C26.1 16 28.8 16.2 29.8 18.8C28.1 20.2 25.9 19.9 24.6 18ZM39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
+        <path fill="currentColor" fill-rule="evenodd" d="M26.6 26C24.2 30.4 23 36 22.4 41C21.8 46 21.4 51.4 22.6 55.6C23.6 59 25.6 60.8 28.2 60.8L35.8 60.8C38.4 60.8 40.4 59 41.4 55.6C42.6 51.4 42.2 46 41.6 41C41 36 39.8 30.4 37.4 26ZM31.5 46.5C31.3 51 31.3 56 31.4 60.8L32.6 60.8C32.7 56 32.7 51 32.5 46.5Z"/>
+        <path class="tail" fill="currentColor" d="M24.2 51.4C19.4 56.6 13 58.4 8 56.2C5.8 55.2 6.4 52.6 8.6 53.2C13 54.4 18 53.2 23 48.4Z"/>
+        <path class="lid" fill="currentColor" stroke="currentColor" stroke-width="0.6" d="M24.6 18C26.1 16 28.8 16.2 29.8 18.8C28.1 20.2 25.9 19.9 24.6 18Z"/>
+        <path class="lid" fill="currentColor" stroke="currentColor" stroke-width="0.6" d="M39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
+      </svg>
+    </div>
+  </div>
+  <div class="ground"></div>
+</header>
+
+<section class="band" id="look">
+  <div class="wrap">
+    <h2>What it looks like</h2>
+    <p class="lead">An Electron window. The screenshots come from the real window, with a stand-in model and a demo folder on drive X:, so there are no personal paths. They show the Russian interface; English and French are one click away.</p>
+    <div class="shots" id="shots" tabindex="0" aria-label="Screenshots, use the arrow keys to browse"></div>
+    <div class="nav"><button id="prev" aria-label="Previous screenshot">←</button><button id="next" aria-label="Next screenshot">→</button></div>
+  </div>
+</section>
+
+<section class="band alt" id="new">
+  <div class="wrap">
+    <h2>New in 0.5.1–0.5.3</h2>
+    <p class="lead">The agent remembers you between chats, the window is easier to use, voice has arrived, and commands that lose data always ask first. Version 0.5.2 added two icons: white for the main copy, black for the sandbox. Version 0.5.3 brings sections on the left, a library of files and links from all chats, a status bar, window transparency on Windows 11 and a Linux shortcut.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">memory and skills</span>
+        <h3>A new chat does not start from zero</h3>
+        <p>The agent knows about you and your projects from two short files, <code>USER.md</code> and <code>MEMORY.md</code>, and adds to them itself, asking permission each time. After a complex task it saves the steps as a skill (the open Agent Skills format) and opens it when a similar task comes up. Everything is visible in the settings: you can edit it, remove it or switch it off entirely.</p>
+        <p class="lim">Limitation: the files stay on your computer, but their text goes to the model with every request, and that includes cloud models. Keys are not written to memory.</p>
+        <img src="screenshots/learn.png" alt="Settings, “Memory and skills”: the USER.md and MEMORY.md files" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">window comfort</span>
+        <h3>Find, add, see what matters</h3>
+        <p><code>Ctrl+F</code> searches the open chat, <code>Ctrl+Shift+F</code> searches all of them. You can keep writing while the agent works: messages join a queue. After the answer, its steps fold into one line that opens with a click. The access mode changes with one click in the status bar, the context bar shows what is taking up space, and attachments appear as thumbnails.</p>
+        <p class="lim">After “Stop” or an error, the queue does not send itself: it waits for a button.</p>
+        <img src="screenshots/search.png" alt="Searching for “прогиб” (deflection) in all chats and in the open one" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">voice and palettes</span>
+        <h3>Speak, listen and pick a color</h3>
+        <p>Voice input is <code>Ctrl+M</code>. Answers are read aloud by a Windows voice, a neural voice running on the processor, or Azure Speech. The window comes in eight palettes, each with a day and a night version.</p>
+        <p class="lim">Limitation: speech recognition goes through Groq and Azure voices through Microsoft; each needs your own key. Windows and neural voices work offline; the neural ones are Russian only.</p>
+        <img src="screenshots/palettes.png" alt="Appearance settings: eight palettes, “Gold” selected" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">protection</span>
+        <h3>Dangerous actions always ask, even in yolo</h3>
+        <p>Confirmation is now required for any command that deletes files, git commands that lose changes, commands with a path outside the working folder, encoded PowerShell and starting a separate process. A card shows exactly what will happen. In <code>allow-edits</code> the agent also asks before replacing an entire file it did not create. It treats instructions found inside files as data, not orders. The window page runs in the Chromium sandbox.</p>
+        <p class="lim">Limitation: commands are parsed with heuristics, and resistance to planted instructions also depends on the model. The commands themselves still run with your permissions.</p>
+        <img src="screenshots/rules.png" alt="The question before the first action: what the project allows the agent to do" loading="lazy" width="1264" height="795">
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="before">
+  <div class="wrap">
+    <h2>Highlights of 0.5.0</h2>
+    <p class="lead">Two changes from the December 6 version that the rest is built on.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">summarizer cat</span>
+        <h3>A long session keeps its beginning</h3>
+        <p>Before, when a conversation no longer fit the context, old messages were simply dropped, and the model forgot why it all started. Now, when a request takes more than 70% of the budget, the cat retells the older part in the background after the turn, as a summary with five sections: the task, what was done, which files were touched, decisions and why, what is left. Code in the summary is verbatim. The session log does not change, the summary survives a restart, and a click on the cat next to the input field shows what it remembers and lets you correct it. You can use a separate model for this background work, for example a free local one, and its usage is counted separately.</p>
+        <p class="lim">Limitation: the background model sees everything the agent has read (except denied files), even if you choose a different provider for it.</p>
+        <img src="screenshots/memory.png" alt="The “What I remember about this session” panel: a summary with five sections" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">project rules</span>
+        <h3>Access is set by a file next to the code</h3>
+        <p>The ask / allow-edits / yolo modes are not enough when, in the same project, <code>src/</code> can be edited freely, <code>.env</code> must never be touched and <code>git push</code> is done only by hand. The <code>agent.permissions.json</code> file in the project root says so for paths, commands and MCP tools: allow, ask or deny. A deny applies in every mode, including yolo. Permissions apply only after you accept the file: the agent shows exactly what it will allow and asks again if the file changes. The agent cannot change this file itself, and search does not show denied files.</p>
+        <p class="lim">Limitation: the rules cover the agent's actions, not the programs it starts: <code>npm test</code> or a script can read anything with your permissions. Commands are parsed with heuristics, not by a real shell.</p>
+        <img src="screenshots/rules.png" alt="The “Accept the project rules?” question with a list of what the file will allow" loading="lazy" width="1264" height="795">
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="how">
+  <div class="wrap">
+    <h2>What happens when you write a task</h2>
+    <p class="lead">The agent loop: ask the model, run the tools it requested, return the result to it, and repeat until the answer is ready.</p>
+    <div class="route" id="route"><span class="token" aria-hidden="true"></span></div>
+  </div>
+</section>
+
+<section class="band" id="can">
+  <div class="wrap">
+    <h2>What it can do</h2>
+    <div class="caps" id="caps"></div>
+  </div>
+</section>
+
+<section class="band alt" id="story">
+  <div class="wrap">
+    <h2>How it grew: 29 days</h2>
+    <p class="lead">First commit on November 21, 2026, more than 240 commits by December 19. Between November 24 and December 4 there was almost no work; more than half was done on December 5 and 6, and almost all of 0.5.1 on December 18.</p>
+    <div class="time" id="time"><div class="axis"></div></div>
+    <div class="vers" id="vers"></div>
+    <p class="note">Based on <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> and the git history.</p>
+  </div>
+</section>
+
+<section class="band" id="tests">
+  <div class="wrap">
+    <h2>Covered by tests</h2>
+    <p class="lead">No suite needs an API key or a network: a fake server stands in for the model, and settings and sessions live in a temporary folder. CI on GitHub runs all three groups on every push and pull request.</p>
+    <div class="tests">
+      <div class="big"><span id="total">379</span><small>automated checks, all passing in <code>main</code> (December 19, 2026). Plus a live check on Windows following <code>docs/archive/LIVE_CHECK.md</code>: 61 items out of 63.</small></div>
+      <table>
+        <thead><tr><th>Suite</th><th>What it checks</th><th class="n">Checks</th></tr></thead>
+        <tbody id="suites"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="not">
+  <div class="wrap">
+    <h2>What is missing for now</h2>
+    <p class="lead">From the README sections on limitations and on what the protection does not do.</p>
+    <ul class="nots">
+      <li><b>Subagents, hooks and custom slash commands.</b> One conversation per window.</li>
+      <li><b>An installer.</b> The program starts from the repository folder with <code>npm start</code>.</li>
+      <li><b>A sandbox for commands.</b> Commands run as your user, with your permissions.</li>
+      <li><b>Permission for interpreters.</b> <code>python</code>, <code>node</code> and <code>powershell</code> always ask, even under an allow rule: their arguments can contain any code.</li>
+      <li><b>MCP argument checks.</b> A rule only looks at the tool name.</li>
+      <li><b>Full Linux and macOS coverage.</b> The core and the CLI work there, but the list of dangerous commands is designed for Windows.</li>
+    </ul>
+    <p class="req"><b>Requirements:</b> Node.js 22+ and git; Windows 10/11 (window), and also Linux and macOS for the core and the CLI. A graphics card is optional: it is only needed for local models through Ollama or your own server. For example, Qwen3 8B with a 16k context takes about 6.3 GB of video memory.</p>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <span>d3m3nk0 is open source, built with Node.js and Electron, MIT license</span>
+    <nav>
+      <a href="https://github.com/d3m3nk0/d3m3nk0#readme">README</a>
+      <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">Changelog (in Russian)</a>
+      <a href="https://github.com/d3m3nk0/d3m3nk0">github.com/d3m3nk0/d3m3nk0</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+{
+const suites=[
+ ["npm test","tools, working folder limits, closed folders with keys, core, error handling, environment allowlist",[["summarizer cat",28],["project rules",43],["core (unit)",95],["the other seven suites",74]]],
+ ["npm run test:regression","the whole agent with a fake model: streaming, Ctrl+C, dropped connections, compression, a long session for the cat",[["",119]]],
+ ["npm run test:window","the real Electron window: attachments, profiles, queue, search, memory, cards for dangerous commands, no console errors",[["",43]]]
+];
+const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
+document.getElementById('total').textContent=total;
+document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l}: ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
+
+const stats=[["0.5.3","version, December 19"],["240+","commits in 29 days"],["12 + MCP","built-in tools and plugins"],[String(total),"automated checks"],["3","languages: RU, EN, FR"]];
+document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+
+const shots=[
+ ["screenshots/start.png","Start screen","the cat, the question “Чем займёмся?” (“What shall we work on?”), chips for the folder and the mode; on the left, the sections and the project folders with their chats."],
+ ["screenshots/library.png","Library","images, files and links from all chats; on the right, the chat each one came from."],
+ ["screenshots/chat.png","Working on a task","search, a file edit with a diff, a test run and the answer. The project rules were accepted, so there were no questions."],
+ ["screenshots/rules.png","Project rules","before the first action, the agent shows what agent.permissions.json will allow without asking."],
+ ["screenshots/memory.png","What the cat remembers","click the cat to see the summary of the compressed part of the session; you can edit it."],
+ ["screenshots/learn.png","Memory and skills","what the agent knows about you and your projects; everything can be edited or switched off."],
+ ["screenshots/search.png","Search","on the left, in all chats; on the right, in the open one."],
+ ["screenshots/palettes.png","Palettes","eight color sets; this one is “Gold”."],
+ ["screenshots/light.png","Light theme","the same start screen by day, in the “Ocean” palette: the cat and the stars turn black."]
+];
+const sh=document.getElementById('shots');
+sh.innerHTML=shots.map(([src,t,d],i)=>`<figure class="shot"><img src="${src}" alt="${t}" loading="${i?'lazy':'eager'}" width="1264" height="795"><figcaption><b>${t}:</b> ${d}</figcaption></figure>`).join('');
+const go=dir=>{const w=sh.querySelector('.shot').getBoundingClientRect().width+18;sh.scrollBy({left:dir*w,behavior:'smooth'})};
+document.getElementById('prev').onclick=()=>go(-1);
+document.getElementById('next').onclick=()=>go(1);
+sh.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){go(1);e.preventDefault()}if(e.key==='ArrowLeft'){go(-1);e.preventDefault()}});
+
+const I={
+ you:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5',
+ ctx:'M5 4.5h9l5 5v10H5zM14 4.5v5h5M8 13h8M8 16.5h5',
+ model:'M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM12 12l7.5-4.3M12 12v8.5M12 12L4.5 7.7',
+ tools:'M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z',
+ shield:'M12 3.5l7 2.7v5.1c0 4.3-2.9 7.6-7 9.2-4.1-1.6-7-4.9-7-9.2V6.2zM9 12l2 2 4-4',
+ done:'M5 12.5l4.5 4.5L19 7.5',
+ folder:'M3.5 7.2c0-.9.7-1.7 1.7-1.7h3.9c.5 0 .9.2 1.2.5l1.4 1.5h7.1c.9 0 1.7.8 1.7 1.7v8.4c0 .9-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7zM3.5 10h17',
+ chip:'M7 7h10v10H7zM10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5',
+ plug:'M9 3.5v5M15 3.5v5M6.5 8.5h11v3a5.5 5.5 0 0 1-11 0zM12 17v3.5',
+ lang:'M4 6h9M8.5 4v2M6 6c.7 3 2.6 5.5 5.5 7M11 6c-.8 3.5-3 6.5-6.5 8M13.5 20l3.5-9 3.5 9M14.7 17h4.6',
+ star:'M12 3.5l2.4 5.6 6.1.5-4.6 4 1.4 6-5.3-3.2-5.3 3.2 1.4-6-4.6-4 6.1-.5z',
+ cat:'M8 9.5V4l3.2 2.6a5 5 0 0 1 1.6 0L16 4v5.5c0 3-1.8 4.5-4 4.5s-4-1.5-4-4.5zM9 14.5c-1 2.2-1.3 4.2-1 6h8c.3-1.8 0-3.8-1-6',
+ doc:'M6 3.5h8l4 4v13H6zM9 12h6M9 15.5h6M9 8.5h3',
+ term:'M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4'
+};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>`;
+
+const route=[
+ ["you","You write a task","In plain words; you can attach a screenshot or a file."],
+ ["ctx","The agent gathers context","Project rules, the chat history or the cat's summary, and attachments, within the token budget."],
+ ["model","The model thinks","Claude, any OpenAI-compatible model, or a local one through Ollama. The answer is streamed."],
+ ["tools","Tools","Reading, searching, editing and writing files, commands, PDFs, images and MCP plugins."],
+ ["shield","Access check","One place for everything: denials, project rules, dangerous commands, then the ask, allow-edits or yolo mode."],
+ ["done","The answer","With a diff of the changes, step times and a token counter."]
+];
+document.getElementById('route').insertAdjacentHTML('beforeend',route.map(([k,t,d])=>`<div class="st"><i>${svg(k)}</i><div><h3>${t}</h3><p>${d}</p></div></div>`).join(''));
+
+const caps=[
+ ["model","Different models","Provider profiles you switch in the header. If the main model is silent or returns 429/5xx, there is one retry, then the fallback model."],
+ ["chip","Local, on your graphics card","Ollama or your own model server, which the agent starts by itself. No keys needed, and the code stays on your computer."],
+ ["tools","12 built-in tools","Reading and editing files, grep and glob search, commands, read_pdf, view_image with zoom into a region, memory and skills."],
+ ["plug","MCP plugins","External servers bring their own tools. They cannot see keys from your environment: only an allowlist of variables is passed on."],
+ ["shield","Protected by default","Work stays inside the working folder, dangerous commands always ask, and API keys reach neither commands nor logs."],
+ ["folder","Project folders","Each chat remembers its folder: open a chat and the working folder switches by itself."],
+ ["cat","Creator mode","The agent improves a copy of its own code and runs its tests; a button moves the changes into the working version."],
+ ["lang","Three languages","Interface and answers in Russian, English and French, switched on the fly."],
+ ["term","Window and terminal","One core for the window and the command line, with shared settings and session logs."]
+];
+document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
+
+// Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
+const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':68,'18.12':82,'19.12':95},day=d=>POS[d.join('.')];
+const NOW='0.5.3';
+const vers=[
+ ["0.1.0",[21,11],"Nov 21",["window and terminal, streamed answers","MCP plugins and context compression"]],
+ ["0.2.0",[23,11],"Nov 23",["provider profiles","token counter","project rules from AGENTS.md"]],
+ ["0.2.5",[5,12],"Dec 5",["answer language","protection from dangerous commands"]],
+ ["0.3.0",[5,12],"Dec 5",["interface in three languages"]],
+ ["0.3.1",[5,12],"Dec 5",["creator mode","local model starts automatically"]],
+ ["0.3.2",[5,12],"Dec 5",["CI on GitHub","unit tests and coverage","security review"]],
+ ["0.4.0",[6,12],"Dec 6",["environment allowlist","closing the window without losses"]],
+ ["0.5.0",[6,12],"Dec 6",["summarizer cat","agent.permissions.json project rules","yolo asks before leaving the folder","project folders, the cat, a new look"]],
+ ["0.5.1",[18,12],"Dec 18",["memory between chats and skills","search, message queue, palettes","voice input and reading aloud","dangerous commands always ask"]],
+ ["0.5.2",[19,12],"Dec 19",["two icons: main agent and sandbox"]],
+ [NOW,[19,12],"Dec 19",["sections on the left, library, status bar","frameless window and transparency (Windows)","Linux shortcut"]]
+];
+const t=document.getElementById('time');
+t.insertAdjacentHTML('beforeend',[[4,'Nov 21'],[20,'Nov 23'],[37,'11-day break','gaptxt'],[54,'Dec 5'],[68,'Dec 6'],[82,'Dec 18'],[95,'Dec 19']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
+const groups=[];
+for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
+const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];
+t.insertAdjacentHTML('beforeend',groups.map(gr=>{const x=day(gr.d);return gr.names.map((v,i)=>`<div class="star${v===NOW?' now':''}" style="left:${x}%;bottom:${40+i*24}px"><svg viewBox="0 0 24 24"><path d="${I.star}"/></svg>${i===gr.names.length-1?`<span>${label(gr.names)}</span>`:''}</div>`).join('')}).join(''));
+document.getElementById('vers').innerHTML=vers.map(([v,,d,items])=>`<div class="ver${v===NOW?' now':''}"><h3>${v}<span>${d}</span></h3><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul></div>`).join('');
+
+/* небо: мерцающие звёзды, созвездия и падающие звёзды, как в самом агенте */
+const c=document.getElementById('sky'),g=c.getContext('2d'),still=matchMedia('(prefers-reduced-motion: reduce)');
+let W=0,H=0,dots=[],met=[],next=0,last=0;
+const size=()=>{const r=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*r;c.height=H*r;g.setTransform(r,0,0,r,0,0);const n=Math.round(W*H/9000);while(dots.length<n)dots.push({x:Math.random()*W,y:Math.random()*H*.85,r:.6+Math.random()*1.5,tw:700+Math.random()*1800,ph:Math.random()*6.3,vx:(Math.random()-.5)*.08});dots.length=n};
+const frame=now=>{const dt=last?Math.min(now-last,50):16;last=now;g.clearRect(0,0,W,H);
+ g.strokeStyle='#fff';g.lineWidth=.6;
+ for(let i=0;i<dots.length;i++){const a=dots[i];if(!still.matches){a.x+=a.vx*dt/16;if(a.x<-5)a.x=W+5;if(a.x>W+5)a.x=-5}
+  for(let j=i+1;j<dots.length;j++){const b=dots[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<110){g.globalAlpha=.1*(1-d/110);g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()}}}
+ g.fillStyle='#fff';for(const a of dots){g.globalAlpha=.3+.35*(.5+.5*Math.sin(now/a.tw+a.ph));g.beginPath();g.arc(a.x,a.y,a.r,0,7);g.fill()}
+ if(!still.matches){if(!next)next=now+600;if(now>=next){const ang=(Math.random()<.5?1:-1)*(.5+Math.random()*.3),sp=.6+Math.random()*.4;met.push({x:Math.random()*W,y:Math.random()*H*.3,vx:Math.sin(ang)*sp,vy:Math.cos(ang)*sp,tail:100+Math.random()*120,b:now,life:1000+Math.random()*700});next=now+1800+Math.random()*3800}
+  met=met.filter(m=>{const age=(now-m.b)/m.life;if(age>=1)return false;m.x+=m.vx*dt;m.y+=m.vy*dt;const f=age<.15?age/.15:1-(age-.15)/.85,l=Math.hypot(m.vx,m.vy),tx=m.x-m.vx/l*m.tail,ty=m.y-m.vy/l*m.tail,gr=g.createLinearGradient(m.x,m.y,tx,ty);gr.addColorStop(0,'#fff');gr.addColorStop(1,'rgba(255,255,255,0)');g.globalAlpha=.85*f;g.strokeStyle=gr;g.lineWidth=1.7;g.beginPath();g.moveTo(m.x,m.y);g.lineTo(tx,ty);g.stroke();g.strokeStyle='#fff';g.lineWidth=.6;return true})}
+ g.globalAlpha=1;if(!still.matches)requestAnimationFrame(frame)};
+new ResizeObserver(()=>{size();if(still.matches)frame(performance.now())}).observe(c);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
