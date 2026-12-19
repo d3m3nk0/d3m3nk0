@@ -34,6 +34,9 @@ contextBridge.exposeInMainWorld('d3', {
   revealAttachment: (rel) => ipcRenderer.invoke('attach:reveal', rel),
   // Путь перетащенного файла (в Electron 32+ File.path больше нет).
   pathForFile: (file) => webUtils.getPathForFile(file),
+  library: () => ipcRenderer.invoke('library:list'),
+  viewLibrary: (id, big = false) => ipcRenderer.invoke('library:view', { id, big }),
+  revealLibrary: (id) => ipcRenderer.invoke('library:reveal', id),
   history: () => ipcRenderer.invoke('agent:history'),
   memory: () => ipcRenderer.invoke('memory:get'),
   saveMemory: (text) => ipcRenderer.invoke('memory:save', text),

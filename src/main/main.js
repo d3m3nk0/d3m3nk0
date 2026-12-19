@@ -21,6 +21,7 @@ const autostart = require('../core/autostart');
 const creator = require('../core/creator');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
+const { collectLibrary } = require('../core/library');
 const memory = require('../core/memory');
 const skills = require('../core/skills');
 const folders = require('../core/folders');
@@ -655,9 +656,9 @@ ipcMain.handle('attach:file', async (_e, src) => {
 // окна, поэтому только картинка и только внутри рабочей папки (findInside).
 const VIEW_SIDE = { small: 360, big: 2400 };
 const VIEW_RAW_MAX = 12 * 1048576; // gif и webp nativeImage не читает: отдаём как есть
-ipcMain.handle('attach:view', async (_e, { rel, big } = {}) => {
+async function viewImage(workdir, rel, big) {
   try {
-    const file = await attachments.findInside(config.workdir, rel);
+    const file = await attachments.findInside(workdir, rel);
     if (attachments.kindOf(file) !== 'image') throw new Error(tr('Не картинка'));
     const { size } = await fs.promises.stat(file);
     const side = big ? VIEW_SIDE.big : VIEW_SIDE.small;
@@ -673,12 +674,53 @@ ipcMain.handle('attach:view', async (_e, { rel, big } = {}) => {
   } catch (e) {
     return { ok: false, error: e.message };
   }
-});
+}
+ipcMain.handle('attach:view', (_e, { rel, big } = {}) => viewImage(config.workdir, rel, big));
 
 // Файл из сообщения — показать в проводнике. Не открываем: вложением может быть программа.
 ipcMain.handle('attach:reveal', async (_e, rel) => {
   try {
     shell.showItemInFolder(await attachments.findInside(config.workdir, rel));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+/* -------------------------------- библиотека ------------------------------- */
+
+// Окно получает пути только для показа, а просит файл по id: сам путь берётся
+// отсюда, из последнего чтения журналов.
+let library = new Map();
+const homeShort = (file) => (attachments.isInside(path.relative(os.homedir(), file)) ? `~${path.sep}${path.relative(os.homedir(), file)}` : file);
+
+ipcMain.handle('library:list', async () => {
+  const list = await collectLibrary(Session.list());
+  library = new Map(list.map((x) => [x.id, x]));
+  return list.map(({ abs, workdir, ...x }) => ({ ...x, path: abs ? homeShort(abs) : null, current: x.chat.id === session.id }));
+});
+
+const libraryFile = (id) => {
+  const x = library.get(id);
+  if (!x?.abs) throw new Error(tr('Файл не найден'));
+  return x;
+};
+
+ipcMain.handle('library:view', async (_e, { id, big } = {}) => {
+  try {
+    const { abs, workdir } = libraryFile(id);
+    return await viewImage(workdir || path.dirname(abs), abs, big);
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Как у вложений: показать в проводнике, а не открыть.
+ipcMain.handle('library:reveal', (_e, id) => {
+  try {
+    const { abs } = libraryFile(id);
+    if (!fs.existsSync(abs)) throw new Error(tr('Файл не найден'));
+    shell.showItemInFolder(abs);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e.message };

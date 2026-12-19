@@ -39,7 +39,7 @@ async function main() {
       await evaluate(`document.getElementById('settings').close()`);
     });
 
-    await check('режим доступа: в шапке, меняется без настроек, yolo красный, сохраняется', async () => {
+    await check('режим доступа: в строке состояния, меняется без настроек, yolo красный, сохраняется', async () => {
       assert.strictEqual(await evaluate(`document.getElementById('mode-badge').textContent`), 'ask');
       const before = await evaluate(`getComputedStyle(document.getElementById('mode-badge')).color`);
       await evaluate(`document.getElementById('mode-badge').click()`);
@@ -225,7 +225,7 @@ async function main() {
     await check('без рамок: за шапку и логотип окно тащится, кнопки и полоса панели — нет', async () => {
       const region = (sel) => evaluate(`[...document.querySelectorAll('${sel}')].map((n) => getComputedStyle(n).webkitAppRegion)`);
       assert.deepStrictEqual(await region('header, .brand'), ['drag', 'drag']);
-      const live = await region('header button, .brand button, header select, #mode-menu, #sidebar-resizer, #find-bar, dialog');
+      const live = await region('header button, .brand button, header select, .nav-head button, #sidebar-resizer, #find-bar, dialog');
       assert.ok(live.length >= 10 && live.every((r) => r === 'no-drag'), live.join());
       assert.strictEqual(await evaluate(`getComputedStyle(document.getElementById('settings'), '::before').webkitAppRegion`), 'drag', 'при открытых настройках окно не сдвинуть');
       assert.ok(await evaluate(`document.getElementById('sidebar-resizer').getBoundingClientRect().right <= document.querySelector('header').getBoundingClientRect().left`), 'шапка накрывает полосу');
@@ -254,6 +254,9 @@ async function main() {
         assert.deepStrictEqual(edges, [...edges].sort((a, b) => a - b), `панель ${w}: значки налезают`);
         assert.ok(edges.at(-1) <= free.x, `панель ${w}: язык под кнопками окна`);
       }
+      const bar = await evaluate(`[...document.querySelectorAll('#statusbar .badge')].map((n) => n.getBoundingClientRect()).flatMap((r) => [Math.round(r.left), Math.round(r.right)])`);
+      assert.deepStrictEqual(bar, [...bar].sort((a, b) => a - b), 'строка состояния: значки налезают');
+      assert.ok(bar.length === 8 && bar.at(-1) <= size.inner.width && (await box('#statusbar')).bottom <= size.inner.height);
       await snap('narrow');
       await evaluate(`setSidebarWidth(SIDEBAR.def); document.getElementById('mode-badge').textContent = ${JSON.stringify(mode)}; void refreshConfig()`);
       await evaluate(`openSettings('appearance')`);
@@ -298,7 +301,8 @@ async function main() {
       await evaluate(`setRail(true)`);
       const icons = await evaluate(`[...document.querySelectorAll('#sidebar button')].filter((b) => b.checkVisibility()).map((b) => {
         const r = b.getBoundingClientRect();
-        return { id: b.id, tip: !!b.title && !!b.ariaLabel, inside: r.left >= 0 && r.right <= 60, w: r.width, pic: !!b.querySelector('svg, .avatar')?.checkVisibility() };
+        const side = document.getElementById('sidebar').getBoundingClientRect();
+        return { id: b.id, tip: !!b.title && !!b.ariaLabel, inside: r.left >= side.left && r.right <= side.right, w: r.width, pic: !!b.querySelector('svg, .avatar')?.checkVisibility() };
       })`);
       assert.deepStrictEqual(icons.map((i) => i.id), ['agent-card', 'sidebar-toggle', 'new-session', 'new-folder', 'rail-search', 'rail-chats', 'profile']);
       for (const i of icons) assert.ok(i.tip && i.inside && i.pic && i.w === icons[0].w, JSON.stringify(i));
@@ -422,6 +426,87 @@ async function main() {
         await snap(`rail-${theme}-${glass}-${rail ? 'icons' : 'full'}`);
       }
       await evaluate(`window.Look.set('theme', 'dark'); window.Look.set('glass', 'off'); setRail(false)`);
+    });
+
+    const page = (name) => evaluate(`document.querySelector('#nav [data-page=${name}]').click()`);
+    const chord = (code, shift = false) => evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, shiftKey: ${shift}, code: '${code}', bubbles: true, cancelable: true }))`);
+
+    await check('разделы: сворачиваются до значков кнопкой и Ctrl+Shift+B, панель с чатами не трогают', async () => {
+      const side = await width('#sidebar');
+      await evaluate(`setNav(false)`);
+      assert.strictEqual(await width('#nav'), 190);
+      const chat = await width('main');
+      await chord('KeyB', true);
+      assert.deepStrictEqual([await width('#nav'), await width('#sidebar'), await width('main')], [56, side, chat + 134]);
+      assert.strictEqual(await evaluate(`document.getElementById('nav-toggle').getAttribute('aria-expanded')`), 'false');
+      const bad = await evaluate(`[...document.querySelectorAll('#nav button')].filter((b) => { const r = b.getBoundingClientRect(); return !b.title || !b.querySelector('svg').checkVisibility() || r.left < 0 || r.right > 56; }).map((b) => b.title)`);
+      assert.deepStrictEqual(bad, []);
+      assert.strictEqual(await evaluate(`localStorage.getItem('d3m3nk0.navCollapsed')`), '1');
+      await evaluate(`document.getElementById('nav-toggle').click()`);
+      assert.strictEqual(await width('#nav'), 190);
+    });
+
+    await check('библиотека: вложение, файл агента и ссылка; поиск, вкладки, просмотр картинки, переход в чат', async () => {
+      fs.mkdirSync(path.join(work, 'Вложения'), { recursive: true });
+      fs.writeFileSync(path.join(work, 'Вложения', 'схема.png'), pngBytes(120, 80, [200, 90, 40]));
+      const { attachmentNote } = require('../src/core/attachments');
+      await evaluate(`newChatIn(null)`);
+      await until(`!!document.querySelector('.start-chip')`);
+      await evaluate(say(`посмотри https://example.com/doc.${attachmentNote([{ rel: 'Вложения\\\\схема.png'.replace('\\\\', path.sep), kind: 'image' }])}`));
+      await until(`${IDLE} && document.querySelectorAll('#transcript > .msg.assistant').length > 0`);
+      await page('library');
+      const names = (sel) => evaluate(`[...document.querySelectorAll('${sel} .lib-name')].map((n) => n.textContent)`);
+      await until(`document.querySelector('.lib-pic img')?.naturalWidth === 120`);
+      assert.deepStrictEqual(await names('.lib-grid'), ['схема.png']);
+      assert.deepStrictEqual((await names('.lib-list')).sort(), ['a.txt', 'b.txt', 'example.com']);
+      assert.strictEqual(await evaluate(`document.querySelector('a.lib-main').href`), 'https://example.com/doc');
+      assert.ok(await evaluate(`document.getElementById('page').contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2)) && !document.getElementById('input').checkVisibility({ visibilityProperty: true })`), 'чат виден под страницей');
+      await snap('library');
+      await evaluate(`document.querySelector('[data-tab=file]').click()`);
+      assert.deepStrictEqual((await names('#page-body')).sort(), ['a.txt', 'b.txt']);
+      assert.strictEqual(await evaluate(`document.activeElement.dataset.tab`), 'file');
+      await evaluate(`document.querySelector('[data-tab=all]').click(); document.getElementById('page-search').value = 'СХЕМА'; document.getElementById('page-search').dispatchEvent(new Event('input'))`);
+      // Чат назван по первому сообщению: в нём есть и ссылка, поэтому смотрим картинку.
+      assert.deepStrictEqual(await names('.lib-grid'), ['схема.png']);
+      await until(`document.querySelector('.lib-pic img')`);
+      await evaluate(`document.querySelector('.lib-pic').click()`);
+      await until(`document.getElementById('lightbox').open && document.getElementById('lightbox-img').naturalWidth === 120`);
+      await evaluate(`document.getElementById('lightbox').close(); document.getElementById('page-search').value = ''; drawLibrary()`);
+      assert.strictEqual((await evaluate(`window.d3.revealLibrary('нет такого')`)).ok, false);
+      await evaluate(`[...document.querySelectorAll('.lib-row')].find((r) => r.textContent.includes('b.txt')).querySelector('.lib-chat').click()`);
+      await until(`currentPage === 'chats' && document.getElementById('page').hidden && !!document.querySelector('details.work')`);
+    });
+
+    await check('страницы: память карточками, Ctrl+1–3 и Esc, прокрутка чата цела, агент ждёт — видно и ведёт в чат', async () => {
+      await evaluate(`transcript.style.flex = '0 0 120px'; transcript.scrollTop = 40`);
+      const top = await evaluate(`transcript.scrollTop`);
+      assert.ok(top > 0);
+      await chord('Digit3');
+      await until(`document.querySelectorAll('.mem-card').length === 3`);
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('.mem-card')].map((n) => n.firstChild.textContent)`), ['Любит короткие ответы', 'Node 22, окно', 'make-pdf']);
+      assert.strictEqual(await evaluate(`document.querySelector('#nav [aria-current]').dataset.page`), 'memory');
+      await snap('page-memory');
+      await chord('KeyB');
+      assert.ok(!(await evaluate(RAIL)), 'Ctrl+B свернул невидимую панель');
+      await evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+      assert.strictEqual(await evaluate(`currentPage`), 'chats');
+      assert.strictEqual(await evaluate(`transcript.scrollTop`), top, 'чат потерял прокрутку');
+      await evaluate(`transcript.style.flex = ''`);
+
+      fs.writeFileSync(path.join(work, 'c.txt'), 'раз');
+      await evaluate(say('вызови {"name":"edit_file","input":{"path":"c.txt","old_string":"раз","new_string":"два"}}'));
+      await chord('Digit2');
+      await until(`document.getElementById('page-wait').checkVisibility() && document.getElementById('nav-state').checkVisibility()`);
+      await snap('page-wait');
+      // Меню режима — поверх страницы, целиком в окне.
+      await evaluate(`document.getElementById('mode-badge').click()`);
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#mode-menu .mode-item')].filter((b) => { const r = b.getBoundingClientRect(); return ![r.left + 4, r.right - 4].every((x) => b.contains(document.elementFromPoint(x, r.top + r.height / 2))); }).map((b) => b.dataset.mode)`), []);
+      await snap('page-mode');
+      await evaluate(`setModeMenu(false); document.getElementById('page-wait').click()`);
+      assert.ok(await evaluate(`document.querySelector('.perm').checkVisibility({ visibilityProperty: true })`));
+      await evaluate(`[...document.querySelectorAll('.perm button')].pop().click()`);
+      await until(`${IDLE} && !document.getElementById('nav-state').checkVisibility()`);
+      assert.strictEqual(await evaluate(`getComputedStyle(document.querySelector('.page-drag')).webkitAppRegion`), 'drag');
     });
 
     // --- следующие проверки ---

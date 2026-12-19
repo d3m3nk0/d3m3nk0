@@ -22,6 +22,24 @@
         <path class="cat-lid" fill="currentColor" stroke="currentColor" stroke-width="0.6" d="M39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
       </svg>
     </template>
+    <!-- Разделы окна (pages.js). Пункты с data-page — страницы, с data-open — готовые окна. -->
+    <nav id="nav" aria-label="Разделы">
+      <div class="nav-head">
+        <span class="nav-title nav-wide">d3m3nk0</span>
+        <button id="nav-toggle" class="side-btn" aria-expanded="true" aria-controls="nav"
+                title="Свернуть или развернуть разделы (Ctrl+Shift+B)" aria-label="Свернуть или развернуть разделы (Ctrl+Shift+B)"></button>
+      </div>
+      <button class="nav-item" data-page="chats" data-icon="chat" title="Чаты (Ctrl+1)"><span class="nav-label">Чаты</span><span id="nav-state" class="nav-state" role="img"></span></button>
+      <button class="nav-item" data-page="library" data-icon="library" title="Библиотека (Ctrl+2)"><span class="nav-label">Библиотека</span></button>
+      <button class="nav-item" data-page="memory" data-icon="book" title="Память и скиллы (Ctrl+3)"><span class="nav-label">Память и скиллы</span></button>
+      <div class="nav-sep"></div>
+      <button class="nav-item" data-open="plugins" data-icon="plug" title="Плагины"><span class="nav-label">Плагины</span></button>
+      <button class="nav-item" data-open="profiles" data-icon="chip" title="Модели"><span class="nav-label">Модели</span></button>
+      <button class="nav-item" data-open="appearance" data-icon="palette" title="Внешний вид"><span class="nav-label">Внешний вид</span></button>
+      <div class="nav-gap"></div>
+      <button class="nav-item" data-open="usage" data-icon="gauge" title="Использование"><span class="nav-label">Использование</span></button>
+      <button class="nav-item" data-open="profile" data-icon="gear" title="Настройки (Ctrl+,)"><span class="nav-label">Настройки</span></button>
+    </nav>
     <aside id="sidebar">
       <div class="brand">
         <div class="agent-wrap">
@@ -76,12 +94,6 @@
       <header>
         <div class="badges">
           <button id="model-badge" class="badge badge-btn" title="Сменить модель">—</button>
-          <span id="workdir-badge" class="badge path" title="Рабочая папка">—</span>
-          <span id="mcp-badge" class="badge">MCP: 0</span>
-          <span class="mode-wrap">
-            <button id="mode-badge" class="badge badge-btn" title="Режим доступа" aria-haspopup="menu" aria-expanded="false">ask</button>
-            <div id="mode-menu" class="popover" role="menu" hidden></div>
-          </span>
         </div>
         <button id="creator-toggle" class="badge creator-toggle" role="switch" aria-checked="false"
                 title="Режим создателя: агент правит копию d3m3nk0. Клик — включить или выключить">
@@ -121,6 +133,37 @@
         </div>
       </footer>
     </main>
+
+    <!-- Страница раздела поверх чата: чат под ней жив и не теряет прокрутку. -->
+    <section id="page" aria-labelledby="page-title" hidden>
+      <div class="page-drag"></div>
+      <button type="button" id="page-wait" class="page-wait"><span>Агент ждёт разрешения</span><b>Открыть чат</b></button>
+      <div class="page-col page-head">
+        <div>
+          <h1 id="page-title" tabindex="-1"></h1>
+          <p id="page-sub" class="page-sub"></p>
+        </div>
+        <div class="page-tools">
+          <input id="page-search" type="search" placeholder="Поиск в библиотеке" aria-label="Поиск в библиотеке" spellcheck="false" />
+          <button type="button" id="page-edit" class="ghost">Изменить</button>
+        </div>
+      </div>
+      <div id="page-tabs" class="page-col page-tabs" role="group" aria-label="Что показать"></div>
+      <div id="page-error" class="page-col field-error" role="alert" hidden></div>
+      <div id="page-body" class="page-body"></div>
+    </section>
+
+    <!-- Строка состояния: папка и режим доступа видны из любого раздела. -->
+    <div id="statusbar" role="group" aria-label="Строка состояния">
+      <span id="workdir-badge" class="badge path" title="Рабочая папка">—</span>
+      <span class="mode-wrap">
+        <button id="mode-badge" class="badge badge-btn" title="Режим доступа" aria-haspopup="menu" aria-expanded="false">ask</button>
+        <div id="mode-menu" class="popover" role="menu" hidden></div>
+      </span>
+      <span class="sb-gap"></span>
+      <button id="mcp-badge" class="badge sb-btn" title="Плагины">MCP: 0</button>
+      <button id="sb-version" class="badge sb-btn" title="О программе"></button>
+    </div>
 
     <dialog id="settings" class="settings-v2">
       <form method="dialog" class="sv2">
@@ -502,5 +545,6 @@
     <script src="app.js"></script>
     <script src="search.js"></script>
     <script src="learn.js"></script>
+    <script src="pages.js"></script>
   </body>
 </html>

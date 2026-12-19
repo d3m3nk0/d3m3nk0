@@ -834,6 +834,35 @@ async function main() {
     assert.deepStrictEqual(await searchSessions('расчет', { dir: path.join(dir, 'нет') }), []);
   });
 
+  await check('библиотека: вложения, успешные записи агента и ссылки; повторы, сетевые и неудачные — нет', async () => {
+    const { collectLibrary, linksOf } = require('../src/core/library');
+    const { attachmentNote } = require('../src/core/attachments');
+    const dir = fs.mkdtempSync(path.join(TMP_ROOT, 'library-'));
+    const work = fs.mkdtempSync(path.join(TMP_ROOT, 'library-work-'));
+    fs.writeFileSync(path.join(work, 'a.txt'), '1');
+    const rec = (ts, role, ...blocks) => JSON.stringify({ ts, entry: { kind: 'message', message: { role, blocks } } });
+    const call = (id, name, p) => ({ type: 'tool_use', id, name, input: { path: p } });
+    const result = (id, is_error = false) => ({ type: 'tool_result', id, content: '', is_error });
+    const note = attachmentNote([{ rel: 'Вложения\\20261218-101112-скрин.png', kind: 'image' }, { rel: '..\\чужое.txt', kind: 'file' }, { rel: '\\\\host\\share\\x.txt', kind: 'file' }]);
+    fs.writeFileSync(path.join(dir, 'one.jsonl'), [
+      rec(1, 'user', { type: 'text', text: `Смотри https://a.example/x.${note}` }),
+      'битая {',
+      rec(2, 'assistant', call('1', 'write_file', 'a.txt'), call('2', 'write_file', 'b.txt'), call('3', 'read_file', 'c.txt'), call('4', 'edit_file', '\\\\host\\share\\d.txt')),
+      rec(3, 'user', result('1'), result('2', true), result('3'), result('4')),
+    ].join('\n'));
+    fs.writeFileSync(path.join(dir, 'two.jsonl'), [
+      rec(8, 'assistant', { type: 'text', text: 'ещё раз https://a.example/x' }, call('1', 'edit_file', path.join(work, 'a.txt'))),
+      rec(9, 'user', result('1')),
+    ].join('\n'));
+    const list = await collectLibrary([{ id: 'one', name: 'Первый', workdir: work }, { id: 'two', workdir: work }, { id: 'нет' }], { dir });
+    assert.deepStrictEqual(list.map((x) => [x.type, x.name, x.chat.id, x.ts, x.exists]), [
+      ['file', 'a.txt', 'two', 9, true],
+      ['link', 'a.example', 'two', 8, undefined],
+      ['image', 'скрин.png', 'one', 1, false],
+    ]);
+    assert.deepStrictEqual(linksOf('(https://a.b/c), [x](https://ru.wikipedia.org/wiki/Foo_(bar)) **https://d.e** http://'), ['https://a.b/c', 'https://ru.wikipedia.org/wiki/Foo_(bar)', 'https://d.e']);
+  });
+
   /* ------------------------ вложения в чате ------------------------ */
 
   await check('вложения: текст для модели разбирается обратно на любом языке, чужой текст — нет', async () => {

@@ -97,16 +97,19 @@ async function revealAttachment(a) {
   if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error }));
 }
 
-/** Картинка крупно поверх окна: клик мимо, ✕ или Esc закрывают. */
-async function openImage(a, from) {
-  const res = await window.d3.viewAttachment(a.rel, true);
-  if (!res.ok) return addError(tr('Не удалось открыть: {error}', { error: res.error }));
+/**
+ * Картинка крупно поверх окна: клик мимо, ✕ или Esc закрывают.
+ * view, reveal, fail — откуда её брать и куда писать об ошибке (библиотека даёт свои).
+ */
+async function openImage(a, from, { view = () => window.d3.viewAttachment(a.rel, true), reveal = () => revealAttachment(a), fail = addError } = {}) {
+  const res = await view();
+  if (!res.ok) return fail(tr('Не удалось открыть: {error}', { error: res.error }));
   const box = $('lightbox');
   if (box.open) return;
   $('lightbox-img').src = res.data;
   $('lightbox-img').alt = a.name;
   $('lightbox-name').textContent = a.name;
-  $('lightbox-reveal').onclick = () => revealAttachment(a);
+  $('lightbox-reveal').onclick = reveal;
   box.onclose = () => {
     $('lightbox-img').removeAttribute('src');
     from?.focus();
@@ -715,7 +718,7 @@ function leaveStart() {
 // Фон рисуется, только когда он виден: настройка «Звёздный фон» (Look, data-bg).
 function syncBackground() {
   const mode = document.documentElement.dataset.bg || 'chats';
-  const on = mode === 'chats' || (mode === 'start' && document.body.classList.contains('starting'));
+  const on = !document.body.classList.contains('on-page') && (mode === 'chats' || (mode === 'start' && document.body.classList.contains('starting')));
   if (on) startBg.start();
   else startBg.stop();
 }
@@ -868,7 +871,7 @@ function renderAlways() {
   });
 }
 
-/* ------------------------ режим доступа в шапке ------------------------ */
+/* ------------------- режим доступа в строке состояния ------------------- */
 
 const modeBtn = $('mode-badge');
 const modeMenu = $('mode-menu');
@@ -909,7 +912,10 @@ function setModeMenu(open) {
 
 modeBtn.onclick = () => setModeMenu(modeMenu.hidden);
 
-// Всплывающие меню шапки и поля ввода: клик мимо и Esc закрывают.
+$('mcp-badge').onclick = () => openSettings('plugins');
+$('sb-version').onclick = () => showAbout();
+
+// Всплывающие меню строки состояния и поля ввода: клик мимо и Esc закрывают.
 document.addEventListener('click', (e) => {
   if (!modeMenu.hidden && !e.target.closest('.mode-wrap')) setModeMenu(false);
   if (!ctxMenu.hidden && !e.target.closest('.ctx-wrap')) setContextMenu(false);
@@ -982,6 +988,7 @@ async function rerenderForLanguage() {
   await refreshProfile();
   if (!busy) renderHistory(await window.d3.history());
   if ($('memory-dialog').open) renderMemory(await window.d3.memory());
+  await refreshPage(); // pages.js
   if ($('settings').open) {
     renderLook();
     if (!$('settings').querySelector('[data-pane="plugins"]').hidden) renderPlugins();
@@ -1121,6 +1128,7 @@ async function newChatIn(dir) {
     if (res.error) addError(res.error);
     return;
   }
+  showPage('chats');
   await afterFolderSwitch(res);
   renderHistory([]);
   refreshSessions();
@@ -1129,6 +1137,7 @@ async function newChatIn(dir) {
 /** Открыть чат в его папке. */
 async function openSession(id) {
   const res = await window.d3.loadSession(id);
+  showPage('chats');
   await afterFolderSwitch(res);
   renderHistory(res.messages);
   if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
@@ -1321,6 +1330,7 @@ window.d3.onEvent((ev) => {
       finishTurn();
       refreshSessions();
       refreshContext();
+      refreshPage(); // в библиотеке могли появиться новые файлы
       if (queue.length && !queuePaused && ev.outcome === 'done') lastAnswer = null; // дальше идёт следующее сообщение
       speakLastAnswer();
       continueQueue(ev.outcome);
@@ -1572,6 +1582,7 @@ async function dictate() {
   if (voiceState === 'recording') return recording.stop();
   if (voiceState !== 'idle') return;
   if (!voiceCfg().hasKey) return openSettings('voice');
+  showPage('chats'); // текст появится в поле ввода
   window.Voice.stopSpeaking();
   setVoiceState('starting');
   const epoch = chatEpoch;
@@ -2229,6 +2240,7 @@ const profileMenu = $('profile-menu');
 async function refreshProfile() {
   const info = await window.d3.appInfo();
   $('app-version').textContent = info.versionShort || ''; // из package.json, через главный процесс
+  $('sb-version').textContent = `v${info.version}`;
   $('pf-name').textContent = info.name;
   // Фото, если выбрано, иначе первая буква имени — внизу слева и в настройках.
   for (const node of [$('pf-avatar'), $('s-avatar')]) {
@@ -2315,31 +2327,34 @@ profileMenu.addEventListener('click', async (e) => {
   const act = item.dataset.act;
   if (act === 'settings') openSettings();
   else if (act === 'plugins') openSettings('plugins');
-  else if (act === 'usage') {
-    const u = await window.d3.usage();
-    const share = u.budget ? Math.min(100, Math.round((u.contextTokens / u.budget) * 100)) : 0;
-    const bar = el('div', 'meter');
-    const fill = el('div', 'meter-fill');
-    fill.style.width = `${share}%`;
-    bar.append(fill);
-    const ctx = el('div');
-    ctx.append(el('div', null, tr('~{used} из {budget} токенов ({share}%)', { used: fmt(u.contextTokens), budget: fmt(u.budget), share })), bar);
-    showInfo(
-      tr('Использование'),
-      [
-        [tr('Модель'), u.model],
-        [tr('Подключение'), u.provider],
-        [tr('Сессия'), u.sessionId],
-        [tr('Сообщений в истории'), fmt(u.messages)],
-        [tr('Контекст следующего запроса'), ctx],
-      ],
-      tr('Это оценка размера текущего разговора. Сколько запросов осталось на бесплатном ключе, смотрите в кабинете провайдера (для NVIDIA — build.nvidia.com).'),
-    );
-  } else if (act === 'workdir' || act === 'help') {
+  else if (act === 'usage') showUsage();
+  else if (act === 'workdir' || act === 'help') {
     const res = await window.d3.openPlace(act);
     if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error || act }));
   } else if (act === 'about') showAbout();
 });
+
+async function showUsage() {
+  const u = await window.d3.usage();
+  const share = u.budget ? Math.min(100, Math.round((u.contextTokens / u.budget) * 100)) : 0;
+  const bar = el('div', 'meter');
+  const fill = el('div', 'meter-fill');
+  fill.style.width = `${share}%`;
+  bar.append(fill);
+  const ctx = el('div');
+  ctx.append(el('div', null, tr('~{used} из {budget} токенов ({share}%)', { used: fmt(u.contextTokens), budget: fmt(u.budget), share })), bar);
+  showInfo(
+    tr('Использование'),
+    [
+      [tr('Модель'), u.model],
+      [tr('Подключение'), u.provider],
+      [tr('Сессия'), u.sessionId],
+      [tr('Сообщений в истории'), fmt(u.messages)],
+      [tr('Контекст следующего запроса'), ctx],
+    ],
+    tr('Это оценка размера текущего разговора. Сколько запросов осталось на бесплатном ключе, смотрите в кабинете провайдера (для NVIDIA — build.nvidia.com).'),
+  );
+}
 
 async function showAbout() {
   const info = await window.d3.appInfo();
@@ -2364,6 +2379,8 @@ function syncAgentCard() {
   const state = permissionArea.childElementCount ? 'wait' : busy ? 'busy' : 'ready';
   const text = { wait: tr('Ждёт разрешения'), busy: tr('Работает…'), ready: tr('Готов') }[state];
   agentCard.dataset.state = state;
+  document.body.dataset.agent = state; // точка у «Чатов» и плашка на страницах разделов
+  $('nav-state').setAttribute('aria-label', text);
   $('agent-name').textContent = name;
   $('agent-state').textContent = text;
   agentCard.title = `${name} · ${text}`;
@@ -2523,7 +2540,8 @@ const SIDEBAR = { def: 240, min: 170, maxShare: 0.45, key: 'd3m3nk0.sidebarWidth
 const resizer = $('sidebar-resizer');
 
 function clampSidebar(px) {
-  const max = Math.max(SIDEBAR.min, Math.floor(window.innerWidth * SIDEBAR.maxShare));
+  const room = window.innerWidth - $('nav').getBoundingClientRect().width; // разделы слева — не в счёт
+  const max = Math.max(SIDEBAR.min, Math.floor(room * SIDEBAR.maxShare));
   return Math.round(Math.min(Math.max(px, SIDEBAR.min), max));
 }
 
@@ -2605,7 +2623,7 @@ $('rail-chats').onclick = () => {
 };
 document.addEventListener('keydown', (e) => {
   // code, а не key: в русской раскладке key этой клавиши — «и».
-  if (!e.ctrlKey || e.shiftKey || e.altKey || e.code !== 'KeyB' || document.querySelector('dialog[open]')) return;
+  if (!e.ctrlKey || e.shiftKey || e.altKey || e.code !== 'KeyB' || document.querySelector('dialog[open]') || document.body.classList.contains('on-page')) return;
   e.preventDefault();
   if (!e.repeat) railBtn.click();
 });

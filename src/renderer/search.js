@@ -88,6 +88,7 @@ function stepFind(by) {
 }
 
 function openFind(query) {
+  showPage('chats');
   findBar.hidden = false;
   if (query != null) findInput.value = query;
   findInput.focus();
@@ -157,6 +158,7 @@ async function runChatSearch() {
 
 /** Поле поиска по чатам; из свёрнутой панели — сначала развернуть её. */
 function openChatSearch() {
+  showPage('chats');
   setRail(false);
   chatSearch.focus();
   chatSearch.select();
@@ -188,6 +190,8 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   if (e.shiftKey) {
     openChatSearch();
+  } else if (currentPage === 'library') {
+    $('page-search').select(); // на странице ищем по ней, а не по чату под ней
   } else {
     openFind();
   }

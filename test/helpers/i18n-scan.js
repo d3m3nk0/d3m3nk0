@@ -28,6 +28,7 @@ const FILES = [
   'src/renderer/learn.js',
   'src/renderer/look.js',
   'src/renderer/markdown.js',
+  'src/renderer/pages.js',
   'src/renderer/search.js',
   'src/renderer/voice.js',
   'src/renderer/work-fold.js',
