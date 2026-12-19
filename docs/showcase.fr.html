@@ -181,16 +181,16 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
       <article class="feat">
         <span class="tag">confort de la fenêtre</span>
         <h3>Retrouver, compléter, voir l'essentiel</h3>
-        <p><code>Ctrl+F</code> cherche dans la conversation ouverte, <code>Ctrl+Shift+F</code> dans toutes. On peut écrire pendant que l'agent travaille : les messages se mettent en file d'attente. Après la réponse, ses étapes se replient en une ligne, qu'un clic déplie. Le mode d'accès se change d'un clic dans l'en-tête, la barre de contexte montre ce qui l'occupe et les pièces jointes s'affichent en miniatures.</p>
+        <p><code>Ctrl+F</code> cherche dans la conversation ouverte, <code>Ctrl+Shift+F</code> dans toutes. On peut écrire pendant que l'agent travaille : les messages se mettent en file d'attente. Après la réponse, ses étapes se replient en une ligne, qu'un clic déplie. Le mode d'accès se change d'un clic dans la barre d'état, la barre de contexte montre ce qui l'occupe et les pièces jointes s'affichent en miniatures.</p>
         <p class="lim">Après un arrêt ou une erreur, la file ne part pas toute seule : elle attend qu'on clique sur le bouton.</p>
         <img src="screenshots/search.png" alt="Recherche du mot « прогиб » dans toutes les conversations et dans celle qui est ouverte" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">voix et palettes</span>
         <h3>Parler, écouter et choisir sa couleur</h3>
-        <p>Saisie vocale avec <code>Ctrl+M</code>. Les réponses sont lues par une voix Windows, par une voix neuronale directement sur le processeur ou par Azure Speech. La fenêtre prend l'une des sept palettes, chacune en version jour et nuit.</p>
+        <p>Saisie vocale avec <code>Ctrl+M</code>. Les réponses sont lues par une voix Windows, par une voix neuronale directement sur le processeur ou par Azure Speech. La fenêtre prend l'une des huit palettes, chacune en version jour et nuit.</p>
         <p class="lim">Limite : la reconnaissance passe par Groq et les voix Azure par Microsoft ; chacun demande sa propre clé. Les voix Windows et neuronales fonctionnent hors ligne ; les neuronales sont uniquement en russe.</p>
-        <img src="screenshots/palettes.png" alt="Réglages d'apparence : sept palettes, « Or » est choisie" loading="lazy" width="1264" height="795">
+        <img src="screenshots/palettes.png" alt="Réglages d'apparence : huit palettes, « Or » est choisie" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">protection</span>
@@ -307,13 +307,14 @@ const stats=[["0.5.3","version, 19 décembre"],["240+","commits en 29 jours"],["
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
- ["screenshots/start.png","Écran d'accueil","le chat, la question « Чем займёмся? » (« On s'occupe de quoi ? »), les puces du dossier et du mode ; à gauche, les dossiers-projets avec leurs conversations."],
+ ["screenshots/start.png","Écran d'accueil","le chat, la question « Чем займёмся? » (« On s'occupe de quoi ? »), les puces du dossier et du mode ; à gauche, les sections et les dossiers-projets avec leurs conversations."],
+ ["screenshots/library.png","Bibliothèque","images, fichiers et liens de toutes les conversations ; à droite, la conversation d'où ils viennent."],
  ["screenshots/chat.png","Travail sur une tâche","recherche, modification d'un fichier avec diff, lancement des tests et réponse. Les règles du projet sont acceptées, donc aucune question n'a été posée."],
  ["screenshots/rules.png","Règles du projet","avant la première action, l'agent montre ce que le fichier agent.permissions.json autorisera sans demander."],
  ["screenshots/memory.png","Ce dont se souvient le chat","clic sur le chat : le résumé de la partie compressée de la session, que l'on peut corriger."],
  ["screenshots/learn.png","Mémoire et skills","ce que l'agent sait de vous et des projets ; tout peut être corrigé ou désactivé."],
  ["screenshots/search.png","Recherche","à gauche dans toutes les conversations, à droite dans celle qui est ouverte."],
- ["screenshots/palettes.png","Palettes","sept jeux de couleurs ; ici « Or »."],
+ ["screenshots/palettes.png","Palettes","huit jeux de couleurs ; ici « Or »."],
  ["screenshots/light.png","Thème clair","le même écran d'accueil en journée, avec la palette « Océan » : le chat et les étoiles deviennent noirs."]
 ];
 const sh=document.getElementById('shots');
