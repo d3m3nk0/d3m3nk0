@@ -7,7 +7,8 @@
  *  - рабочая папка агента = папка копии, правила разработки берутся из её AGENTS.md;
  *  - yolo понижается до allow-edits: команды всегда с подтверждением;
  *  - закрыто: папки настроек с ключами (.d3m3nk0, D3M3NK0_HOME) и опасные
- *    git-команды (push, reset --hard, clean, удаление веток);
+ *    git-команды (push, reset --hard, clean, удаление веток, смена remote) —
+ *    сами запреты живут в creator-guard.js;
  *  - «Перенести в основную версию» — после тестов копии и с подтверждения
  *    пользователя: git pull --ff-only из копии в репозиторий запущенной программы.
  *
@@ -18,15 +19,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { tr } = require('../i18n/i18n');
-const { HOME } = require('./config');
+const { creatorBlock } = require('./creator-guard');
+const { isWithin, realPath } = require('./tools');
 
 const APP_ROOT = path.resolve(__dirname, '..', '..');
 
-const norm = (p) => path.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase();
-function within(dir, target) {
-  const rel = path.relative(norm(dir), norm(target));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
+/** Лежит ли target в dir по настоящим путям: ссылка на запущенную программу — не копия. */
+const within = (dir, target) => isWithin(realPath(path.resolve(dir)), realPath(path.resolve(target)));
 
 /** Папка копии для режима создателя. Пусто — можно (режим просто не включится). */
 function checkCreatorRepo(raw, appRoot = APP_ROOT) {
@@ -55,30 +54,6 @@ function creatorConfig(config) {
     permissionMode: config.permissionMode === 'yolo' ? 'allow-edits' : config.permissionMode,
     creatorActive: true,
   };
-}
-
-const PATH_TOOLS = new Set(['read_file', 'write_file', 'edit_file', 'list_dir', 'glob_search', 'grep_search', 'read_pdf', 'view_image']);
-const BLOCKED_GIT = /\bgit\b[^\r\n|;&]*\s(?:push|clean|reset\s+--hard|branch\s+(?:-[a-z]*d|--delete)|remote\s+(?:add|set-url|remove|rm))\b/i;
-
-/**
- * Запрет режима создателя для вызова инструмента: текст причины или null.
- * Срабатывает раньше вопроса пользователю — такие вызовы не выполняются вовсе.
- */
-function creatorBlock(toolName, input, repo, home = HOME) {
-  const secret = [path.join(repo, '.d3m3nk0'), home];
-  if (PATH_TOOLS.has(toolName)) {
-    const raw = input?.path ? String(input.path) : '.';
-    const abs = path.isAbsolute(raw) ? raw : path.resolve(repo, raw);
-    if (secret.some((d) => within(d, abs))) return tr('Режим создателя: папка настроек с ключами закрыта ({path})', { path: abs });
-  }
-  if (toolName === 'run_command') {
-    const cmd = String(input?.command || '');
-    if (/\.d3m3nk0/i.test(cmd) || secret.some((d) => cmd.toLowerCase().includes(norm(d)))) {
-      return tr('Режим создателя: папка настроек с ключами закрыта');
-    }
-    if (BLOCKED_GIT.test(cmd)) return tr('Режим создателя: эта git-команда запрещена (push, reset --hard, clean, удаление веток, смена remote) — её выполняет только пользователь');
-  }
-  return null;
 }
 
 /* ----------------------- запуск копии и перенос правок ----------------------- */

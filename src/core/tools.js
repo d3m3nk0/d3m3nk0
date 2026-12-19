@@ -823,4 +823,4 @@ async function runTool(name, input, ctx, extra = []) {
   return await tool.run(input, ctx);
 }
 
-module.exports = { tools, toolSchemas, runTool, killRunning, resolvePath, outsidePath, overwriteTarget, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };
+module.exports = { tools, toolSchemas, runTool, killRunning, resolvePath, isWithin, realPath, toGlobRegex, outsidePath, overwriteTarget, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };

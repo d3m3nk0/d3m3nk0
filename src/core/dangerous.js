@@ -176,6 +176,11 @@ function stripPrefixes(words) {
       w = assigned[1] ? [assigned[1], ...w.slice(1)] : w.slice(1);
       continue;
     }
+    // sh: A=1 B=2 программа
+    if (/^[a-z_]\w*=/i.test(w[0]) && w.length > 1) {
+      w = w.slice(1);
+      continue;
+    }
     if (!PREFIX_WORDS.has(head)) break;
     w = w.slice(1);
     // флаги и VAR=1 после префикса (xargs -0 -n 1, env A=1, sudo -u x)
@@ -304,7 +309,7 @@ function parseGit(words) {
   for (; k < words.length && words[k].startsWith('-'); k++) {
     if (words[k] === '-C') dir = path.join(dir, words[k + 1] || '');
     if (words[k] === '-c' && /^alias\./i.test(words[k + 1] || '')) alias = true;
-    if (/^(?:-C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env|--super-prefix)$/.test(words[k])) k++;
+    if (/^(?:-C|-c|--git-dir|--work-tree|--namespace|--exec-path|--config-env|--super-prefix|--attr-source)$/.test(words[k])) k++;
   }
   return { sub: (words[k] || '').toLowerCase(), args: words.slice(k + 1), dir, alias };
 }
@@ -528,4 +533,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, baseProgram, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
+module.exports = { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, baseProgram, parseGit, gitLosesWork, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };

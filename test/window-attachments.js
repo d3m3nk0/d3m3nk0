@@ -809,6 +809,29 @@ async function main() {
       }
     });
 
+    await check('режим создателя: вложение ложится в копию и видно и в нём, и после выключения', async () => {
+      const copy = path.join(TMP, 'creator-copy');
+      fs.mkdirSync(copy, { recursive: true });
+      fs.writeFileSync(path.join(copy, 'package.json'), JSON.stringify({ name: 'd3m3nk0' }));
+      const inCopy = path.join(copy, 'свой.txt');
+      fs.writeFileSync(inCopy, 'x');
+      const before = fs.readdirSync(path.join(WORK, 'Вложения')).length;
+      const res = await evaluate(`(async () => {
+        const on = await window.d3.setConfig({ creatorMode: true, creatorRepo: ${JSON.stringify(copy)} });
+        const shot = await window.d3.attachBytes('копия.png', Uint8Array.from(atob(${JSON.stringify(png.toString('base64'))}), (c) => c.charCodeAt(0)));
+        const own = await window.d3.attachFile(${JSON.stringify(inCopy)});
+        const seen = await window.d3.viewAttachment(shot.rel);
+        const off = await window.d3.setConfig({ creatorMode: false });
+        const later = await window.d3.viewAttachment(shot.rel);
+        const bad = await window.d3.viewAttachment('../home/config.json');
+        return { on: on.ok, off: off.ok, abs: shot.abs, own: own.rel, seen: seen.ok, later: later.ok, bad: bad.ok };
+      })()`);
+      assert.ok(res.abs?.startsWith(path.join(copy, 'Вложения')), `вложение не в копии: ${res.abs}`);
+      assert.ok(fs.existsSync(res.abs), 'файла нет на диске');
+      assert.deepStrictEqual({ ...res, abs: '' }, { on: true, off: true, abs: '', own: 'свой.txt', seen: true, later: true, bad: false });
+      assert.strictEqual(fs.readdirSync(path.join(WORK, 'Вложения')).length, before, 'файл попал и в обычную рабочую папку');
+    });
+
     await check('в консоли окна нет ошибок (CSP, обработчики)', async () => {
       const errors = cdp.events
         .filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'))
