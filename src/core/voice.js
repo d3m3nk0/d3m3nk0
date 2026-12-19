@@ -93,8 +93,12 @@ function httpError(status) {
   return tr('Распознавание не удалось: сервер ответил {status}', { status });
 }
 
-/** Распознать запись. Возвращает текст; пустая строка — речи не слышно. */
-async function transcribe({ config, data, mime, language = 'ru', timeoutMs = 60000, fetchImpl = fetch }) {
+/**
+ * Распознать запись. Возвращает текст; пустая строка — речи не слышно.
+ * speechOnly — без отрезков, которые сама модель считает не речью: на шуме Whisper
+ * выдумывает фразы, а в разговоре без рук их никто не проверит перед отправкой.
+ */
+async function transcribe({ config, data, mime, speechOnly = false, language = 'ru', timeoutMs = 60000, fetchImpl = fetch }) {
   const voice = voiceConfig(config);
   if (!voice.apiKey) throw new Error(tr('Для голосового ввода нужен ключ Groq: Настройки → Голос'));
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(0);
@@ -108,7 +112,7 @@ async function transcribe({ config, data, mime, language = 'ru', timeoutMs = 600
   form.append('file', new Blob([bytes], { type }), `speech.${ext}`);
   form.append('model', voice.model);
   form.append('language', language);
-  form.append('response_format', 'json');
+  form.append('response_format', speechOnly ? 'verbose_json' : 'json');
   form.append('temperature', '0');
   let res;
   let body;
@@ -126,6 +130,9 @@ async function transcribe({ config, data, mime, language = 'ru', timeoutMs = 600
     throw new Error(tr('Распознавание: нет связи с сервером'));
   }
   if (!res.ok) throw new Error(httpError(res.status));
+  if (speechOnly && Array.isArray(body?.segments)) {
+    return body.segments.filter((s) => !(s.no_speech_prob > 0.6)).map((s) => String(s.text || '').trim()).filter(Boolean).join(' ');
+  }
   return String(body?.text || '').trim();
 }
 

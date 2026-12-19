@@ -1038,9 +1038,9 @@ ipcMain.handle('voice:hermesKey', () => {
   }
 });
 
-ipcMain.handle('voice:transcribe', async (_e, { data, mime }) => {
+ipcMain.handle('voice:transcribe', async (_e, { data, mime, speechOnly }) => {
   try {
-    return { ok: true, text: await voice.transcribe({ config, data, mime, language: I18N.getLang() }) };
+    return { ok: true, text: await voice.transcribe({ config, data, mime, speechOnly, language: I18N.getLang() }) };
   } catch (e) {
     return { ok: false, error: e.message };
   }

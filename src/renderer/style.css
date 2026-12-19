@@ -757,6 +757,14 @@ button.danger { background: var(--danger-bg); border-color: var(--danger-border)
 .mic:hover:not(:disabled) { color: var(--text); background: var(--panel-2); }
 /* Запись: кольцо вокруг кнопки растёт с громкостью (--level 0…1 ставит app.js). */
 .mic.on { color: var(--err); border-color: var(--err); box-shadow: 0 0 0 calc(2px + var(--level, 0) * 7px) color-mix(in srgb, var(--err) 25%, transparent); }
+#talk.on { color: var(--accent); border-color: var(--accent); }
+/* Разговор без рук: полоса видна, пока режим включён; красная точка — микрофон слушает. */
+.talk-bar { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; }
+.talk-bar[hidden] { display: none; }
+.talk-bar button { margin-left: auto; padding: 3px 11px; font-size: 12px; }
+.talk-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.talk-bar[data-phase="listen"] .talk-dot { background: var(--err); }
+.talk-bar[data-phase="confirm"] #talk-state { color: var(--err); }
 #send { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; padding: 6px 18px; }
 #send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--strong)); }
 button { transition: background 0.15s, border-color 0.15s, color 0.15s; }
