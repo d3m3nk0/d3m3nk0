@@ -59,7 +59,7 @@
       <button class="nav-item" data-open="appearance" data-icon="palette" title="Внешний вид"><span class="nav-label">Внешний вид</span></button>
       <div class="nav-gap"></div>
       <button class="nav-item" data-open="usage" data-icon="gauge" title="Использование"><span class="nav-label">Использование</span></button>
-      <button class="nav-item" data-open="profile" data-icon="gear" title="Настройки (Ctrl+,)"><span class="nav-label">Настройки</span></button>
+      <button class="nav-item" data-open="" data-icon="gear" title="Настройки (Ctrl+,)"><span class="nav-label">Настройки</span></button>
     </nav>
     <aside id="sidebar">
       <div class="brand">
@@ -93,19 +93,13 @@
       <div id="chat-results" class="sessions" hidden></div>
       <div class="sidebar-foot">
         <div id="profile-menu" class="popover" role="menu" hidden>
-          <div id="pm-head" class="pop-head"></div>
-          <button class="pop-item" role="menuitem" data-act="settings"><span>Настройки</span><kbd>Ctrl+,</kbd></button>
-          <button class="pop-item" role="menuitem" data-act="plugins"><span>Плагины</span></button>
-          <button class="pop-item" role="menuitem" data-act="usage"><span>Использование</span></button>
-          <button class="pop-item" role="menuitem" data-act="workdir"><span>Открыть рабочую папку</span></button>
-          <div class="pop-sep"></div>
-          <button class="pop-item" role="menuitem" data-act="help"><span>Помощь (README)</span></button>
-          <button class="pop-item" role="menuitem" data-act="about"><span>О программе</span></button>
+          <span id="pm-avatar" class="avatar" aria-hidden="true">?</span>
+          <button class="pop-item" role="menuitem" data-act="pick"><span>Выбрать фото</span></button>
+          <button class="pop-item" role="menuitem" data-act="clear"><span>Убрать фото</span></button>
         </div>
         <button id="profile" class="profile" aria-haspopup="menu" aria-expanded="false">
           <span id="pf-avatar" class="avatar">?</span>
-          <span class="pf-text"><span id="pf-name">—</span><span id="pf-sub" class="pf-sub">—</span></span>
-          <span class="pf-chev" aria-hidden="true">⌃</span>
+          <span class="pf-text"><span id="pf-name">—</span><span id="pf-sub" class="pf-sub warn" hidden></span></span>
         </button>
       </div>
     </aside>
@@ -221,6 +215,13 @@
                 <button type="button" data-tab="plugins" data-icon="plug"><span class="nav-text"><span class="nav-title">Плагины</span><span class="pane-note">Новые инструменты через MCP-серверы</span></span></button>
                 <button type="button" data-tab="creator" data-icon="pencil"><span class="nav-text"><span class="nav-title">Режим создателя</span><span class="pane-note">Агент дорабатывает копию самого себя</span></span></button>
               </div>
+              <div class="sv2-group"><h3>Справка</h3><p class="pane-note">Расход, файлы и сведения о d3m3nk0.</p></div>
+              <div class="nav-card">
+                <button type="button" data-act="usage" data-icon="gauge"><span class="nav-text"><span class="nav-title">Использование</span><span class="pane-note">Сколько контекста занял этот чат</span></span></button>
+                <button type="button" data-act="workdir" data-icon="folder"><span class="nav-text"><span class="nav-title">Открыть рабочую папку</span><span class="pane-note">Файлы агента в проводнике</span></span></button>
+                <button type="button" data-act="help" data-icon="help"><span class="nav-text"><span class="nav-title">Помощь (README)</span><span class="pane-note">Как установить и чем пользоваться</span></span></button>
+                <button type="button" data-act="about" data-icon="info"><span class="nav-text"><span class="nav-title">О программе</span><span class="pane-note">Версия и где что хранится</span></span></button>
+              </div>
             </nav>
             <p id="settings-nothing" class="pane-note" role="status" hidden>Ничего не найдено.</p>
             <section data-pane="profile" hidden>
@@ -241,7 +242,7 @@
                   </div>
                 </div>
                 <div class="look-row">
-                  <div><label class="lr-title" for="s-name">Ваше имя</label><div class="pane-note">Для меню внизу слева. Пусто — имя пользователя компьютера.</div></div>
+                  <div><label class="lr-title" for="s-name">Ваше имя</label><div class="pane-note">Видно внизу слева. Пусто — имя пользователя компьютера.</div></div>
                   <input id="s-name" />
                 </div>
               </div>

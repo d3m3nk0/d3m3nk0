@@ -44,12 +44,14 @@ async function main() {
 
     await check('фото профиля: выбрать в настройках, видно внизу слева, убрать — снова буква', async () => {
       await inMain(`electron.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [${JSON.stringify(path.join(tmp, 'me.png'))}] });`);
-      await evaluate(`openSettings('profile')`);
-      await evaluate(`document.getElementById('avatar-pick').click()`);
+      await evaluate(`document.getElementById('profile').click()`);
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#profile-menu .pop-item')].filter((b) => b.checkVisibility()).map((b) => b.dataset.act)`), ['pick'], 'фото ещё нет — убирать нечего');
+      await evaluate(`document.querySelector('#profile-menu [data-act=pick]').click()`);
       await until(`document.querySelector('#pf-avatar img')?.naturalWidth === 256 && !!document.querySelector('#s-avatar img')`);
       assert.ok(fs.existsSync(path.join(home, 'avatar.png')));
+      await evaluate(`document.getElementById('profile').click()`);
       await snap('avatar');
-      await evaluate(`document.getElementById('avatar-clear').click()`);
+      await evaluate(`setProfileMenu(false); openSettings('profile'); document.getElementById('avatar-clear').click()`);
       await until(`!document.querySelector('#pf-avatar img') && document.getElementById('pf-avatar').textContent.length === 1`);
       assert.ok(!fs.existsSync(path.join(home, 'avatar.png')), 'файл фото остался');
       await evaluate(`document.getElementById('settings').close()`);
@@ -328,7 +330,7 @@ async function main() {
       assert.strictEqual(await evaluate(`getComputedStyle(document.querySelector('.brand')).webkitAppRegion`), 'drag');
       await evaluate(`document.getElementById('profile').click()`);
       // Каждый пункт меню — верхний элемент в своих углах: ни полоса, ни чат его не закрывают.
-      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#profile-menu .pop-item')].filter((b) => {
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#profile-menu .pop-item:not([hidden])')].filter((b) => {
         const r = b.getBoundingClientRect();
         return ![r.left + 4, r.right - 4].every((x) => b.contains(document.elementFromPoint(x, r.top + r.height / 2))) || b.scrollWidth > b.clientWidth;
       }).map((b) => b.dataset.act)`), []);

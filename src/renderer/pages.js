@@ -98,7 +98,7 @@ for (const b of document.querySelectorAll('#nav .nav-item')) {
   b.onclick = () => {
     if (b.dataset.page) showPage(b.dataset.page);
     else if (b.dataset.open === 'usage') showUsage();
-    else openSettings(b.dataset.open);
+    else openSettings(b.dataset.open || null); // «Настройки» — главная с группами
   };
 }
 navBtn.append(window.StartScreen.icon('panel'));

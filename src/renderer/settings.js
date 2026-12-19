@@ -333,6 +333,18 @@ function searchSettings(query) {
 document.getElementById('settings-back').onclick = () => settingsHome();
 document.getElementById('settings-crumb-home').onclick = () => settingsHome();
 document.getElementById('settings-search').addEventListener('input', (e) => searchSettings(e.target.value));
+/** Карточки «Справки»: не раздел, а действие. Ошибка — внизу окна: чат под ним не виден. */
+for (const b of settingsDlg.querySelectorAll('.sv2-nav [data-act]')) {
+  b.prepend(window.StartScreen.icon(b.dataset.icon));
+  b.onclick = async () => {
+    const act = b.dataset.act;
+    if (act === 'usage') return showUsage();
+    if (act === 'about') return showAbout();
+    const res = await window.d3.openPlace(act);
+    if (!res.ok) $('settings-state').textContent = tr('Не удалось открыть: {error}', { error: res.error || act });
+  };
+}
+
 for (const b of settingsNav) {
   b.prepend(window.StartScreen.icon(b.dataset.icon));
   b.onclick = () => {

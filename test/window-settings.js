@@ -32,6 +32,19 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
   };
 
+  await check('«Настройки» слева открывают главную, карточки «Справки» работают', async () => {
+    await evaluate(`document.querySelector('#nav [data-icon=gear]').click()`);
+    await until(`document.getElementById('settings').open`);
+    assert.deepStrictEqual(await evaluate(`[document.getElementById('settings-home').checkVisibility(), document.getElementById('settings-back').hidden]`), [true, true]);
+    for (const act of ['usage', 'about']) {
+      await evaluate(`document.querySelector('#settings-home [data-act=${act}]').click()`);
+      await until(`document.getElementById('info-dialog').open`);
+      await evaluate(`document.getElementById('info-dialog').close()`);
+    }
+    assert.strictEqual(await isOpen(), true);
+    await close();
+  });
+
   await check('новые поля сохраняются, в файл уходит только изменённое', async () => {
     await open('model');
     assert.strictEqual(await evaluate(`document.getElementById('save-settings').hidden`), true, '«Сохранить» без правок');

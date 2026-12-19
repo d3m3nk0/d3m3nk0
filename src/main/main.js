@@ -619,7 +619,7 @@ ipcMain.handle('avatar:clear', () => {
   return { ok: true };
 });
 
-// Меню профиля внизу слева: имя, через кого подключена модель, есть ли ключ.
+// Профиль внизу слева: имя, фото, через кого подключена модель, есть ли ключ.
 ipcMain.handle('app:info', () => ({
   name: (config.displayName || '').trim() || os.userInfo().username,
   avatar: avatarData(),

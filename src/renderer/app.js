@@ -2467,7 +2467,7 @@ function renderLook(look = window.Look.load()) {
 
 $('look-reset').onclick = () => renderLook(window.Look.reset());
 
-/* ------------------------------ меню профиля ------------------------------ */
+/* ------------------------------ фото профиля ------------------------------ */
 
 const profileBtn = $('profile');
 const profileMenu = $('profile-menu');
@@ -2478,7 +2478,7 @@ async function refreshProfile() {
   $('sb-version').textContent = `v${info.version}`;
   $('pf-name').textContent = info.name;
   // Фото, если выбрано, иначе первая буква имени — внизу слева и в настройках.
-  for (const node of [$('pf-avatar'), $('s-avatar')]) {
+  for (const node of [$('pf-avatar'), $('pm-avatar'), $('s-avatar')]) {
     node.classList.toggle('photo', !!info.avatar);
     if (info.avatar) {
       const img = el('img');
@@ -2490,12 +2490,13 @@ async function refreshProfile() {
     }
   }
   $('avatar-clear').hidden = !info.avatar;
-  $('pf-sub').textContent = info.hasKey ? info.provider : `${info.provider} · ${tr('нет ключа')}`;
-  $('pf-sub').classList.toggle('warn', !info.hasKey);
+  profileMenu.querySelector('[data-act=clear]').hidden = !info.avatar;
+  // Модель видна в шапке; здесь — только предупреждение, что ключа нет.
+  $('pf-sub').textContent = info.hasKey ? '' : `${info.provider} · ${tr('нет ключа')}`;
+  $('pf-sub').hidden = info.hasKey;
   // В узкой полосе от кнопки остаётся одна аватарка: остальное — в подсказке.
-  profileBtn.title = `${tr('Профиль')}: ${info.name} · ${$('pf-sub').textContent}`;
+  profileBtn.title = [`${tr('Фото профиля')}: ${info.name}`, $('pf-sub').textContent].filter(Boolean).join(' · ');
   profileBtn.setAttribute('aria-label', profileBtn.title);
-  $('pm-head').textContent = info.hasKey ? tr('Модель через {provider} по API-ключу', { provider: info.provider }) : tr('API-ключ не задан');
   return info;
 }
 
@@ -2504,6 +2505,7 @@ async function changeAvatar(promise) {
   $('avatar-error').textContent = res.error || '';
   $('avatar-error').hidden = !res.error;
   if (res.ok) await refreshProfile();
+  return res;
 }
 $('avatar-pick').onclick = () => changeAvatar(window.d3.pickAvatar());
 $('avatar-clear').onclick = () => changeAvatar(window.d3.clearAvatar());
@@ -2559,14 +2561,9 @@ profileMenu.addEventListener('click', async (e) => {
   const item = e.target.closest('.pop-item');
   if (!item) return;
   setProfileMenu(false);
-  const act = item.dataset.act;
-  if (act === 'settings') openSettings();
-  else if (act === 'plugins') openSettings('plugins');
-  else if (act === 'usage') showUsage();
-  else if (act === 'workdir' || act === 'help') {
-    const res = await window.d3.openPlace(act);
-    if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error || act }));
-  } else if (act === 'about') showAbout();
+  const res = await changeAvatar(item.dataset.act === 'pick' ? window.d3.pickAvatar() : window.d3.clearAvatar());
+  if (res.error) addError(res.error);
+  profileBtn.focus();
 });
 
 async function showUsage() {

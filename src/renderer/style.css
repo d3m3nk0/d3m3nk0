@@ -338,7 +338,10 @@ body.resizing #sidebar-resizer::after { background: var(--accent); }
 #pf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .pf-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-sub.warn { color: var(--warn); }
-.pf-chev { color: var(--muted); font-size: 11px; }
+.pf-sub[hidden] { display: none; }
+#profile-menu { text-align: center; }
+#profile-menu .pop-item[hidden] { display: none; }
+#pm-avatar { width: 88px; height: 88px; margin: 10px auto; font-size: 36px; }
 
 .popover {
   position: absolute;
@@ -1305,7 +1308,7 @@ svg.ico.solid path:not(.ico-body) { stroke: var(--panel); }
 /* Панель, свёрнутая до иконок (app.js, setRail). --sidebar-w хранит ширину развёрнутой. */
 body:not(.rail) .rail-only { display: none; }
 body.rail { grid-template-columns: var(--nav-w) 60px minmax(0, 1fr); }
-body.rail :is(.wide-only, .chat-search, .sessions, #sidebar-resizer, .pf-text, .pf-chev) { display: none; }
+body.rail :is(.wide-only, .chat-search, .sessions, #sidebar-resizer, .pf-text) { display: none; }
 body.rail :is(.brand, .side-actions) { flex-direction: column; }
 body.rail .agent-wrap { flex: none; width: 100%; }
 body.rail .agent-card { padding: 0; border-color: transparent; justify-content: center; }
