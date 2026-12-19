@@ -177,28 +177,28 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
         <h3>Une nouvelle conversation ne repart pas de zéro</h3>
         <p>L'agent vous connaît, vous et vos projets, grâce à deux petits fichiers, <code>USER.md</code> et <code>MEMORY.md</code>, qu'il complète lui-même en demandant chaque fois l'autorisation. Après une tâche complexe, il enregistre la marche à suivre sous forme de skill (format ouvert Agent Skills) et la rouvre quand une tâche y ressemble. Tout est visible dans les réglages : on peut corriger, supprimer ou tout désactiver.</p>
         <p class="lim">Limite : les fichiers restent sur l'ordinateur, mais leur texte part au modèle avec chaque requête, y compris vers un modèle dans le cloud. Les clés ne sont pas enregistrées en mémoire.</p>
-        <img src="screenshots/learn.png" alt="Réglages, « Mémoire et skills » : fichiers USER.md et MEMORY.md" loading="lazy" width="1264" height="795">
+        <img src="screenshots/fr/learn.png" alt="Réglages, « Mémoire et skills » : fichiers USER.md et MEMORY.md" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">confort de la fenêtre</span>
         <h3>Retrouver, compléter, voir l'essentiel</h3>
         <p><code>Ctrl+F</code> cherche dans la conversation ouverte, <code>Ctrl+Shift+F</code> dans toutes. On peut écrire pendant que l'agent travaille : les messages se mettent en file d'attente. Après la réponse, ses étapes se replient en une ligne, qu'un clic déplie. Le mode d'accès se change d'un clic dans la barre d'état, la barre de contexte montre ce qui l'occupe et les pièces jointes s'affichent en miniatures.</p>
         <p class="lim">Après un arrêt ou une erreur, la file ne part pas toute seule : elle attend qu'on clique sur le bouton.</p>
-        <img src="screenshots/search.png" alt="Recherche du mot « прогиб » dans toutes les conversations et dans celle qui est ouverte" loading="lazy" width="1264" height="795">
+        <img src="screenshots/fr/search.png" alt="Recherche du mot « flèche » dans toutes les conversations et dans celle qui est ouverte" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">voix et palettes</span>
         <h3>Parler, écouter et choisir sa couleur</h3>
         <p>Saisie vocale avec <code>Ctrl+M</code>. Les réponses sont lues par une voix Windows, par une voix neuronale directement sur le processeur ou par Azure Speech. La fenêtre prend l'une des huit palettes, chacune en version jour et nuit.</p>
         <p class="lim">Limite : la reconnaissance passe par Groq et les voix Azure par Microsoft ; chacun demande sa propre clé. Les voix Windows et neuronales fonctionnent hors ligne ; les neuronales sont uniquement en russe.</p>
-        <img src="screenshots/palettes.png" alt="Réglages d'apparence : huit palettes, « Or » est choisie" loading="lazy" width="1264" height="795">
+        <img src="screenshots/fr/palettes.png" alt="Réglages d'apparence : huit palettes, « Or » est choisie" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">protection</span>
         <h3>Ce qui est dangereux demande toujours, même en yolo</h3>
         <p>Il faut désormais confirmer toute suppression de fichiers par une commande, les commandes git qui font perdre des modifications, les commandes avec un chemin hors du dossier de travail, le PowerShell encodé et le lancement d'un processus séparé. La carte montre ce qui va se passer. En <code>allow-edits</code>, l'agent demande aussi avant de remplacer entièrement un fichier qu'il n'a pas écrit. Les consignes trouvées dans les fichiers sont pour lui des données, pas des ordres. La page de la fenêtre tourne dans le bac à sable de Chromium.</p>
         <p class="lim">Limite : les commandes sont analysées par une heuristique, et la résistance aux consignes étrangères dépend aussi du modèle. Les commandes elles-mêmes s'exécutent toujours avec vos droits.</p>
-        <img src="screenshots/rules.png" alt="Question avant la première action : ce que le projet autorise à l'agent" loading="lazy" width="1264" height="795">
+        <img src="screenshots/fr/rules.png" alt="Question avant la première action : ce que le projet autorise à l'agent" loading="lazy" width="1264" height="795">
       </article>
     </div>
   </div>
@@ -214,14 +214,14 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
         <h3>Une longue session ne perd pas son début</h3>
         <p>Auparavant, quand la conversation ne tenait plus dans le contexte, les anciens messages étaient simplement supprimés et le modèle oubliait pourquoi tout avait commencé. Désormais, quand la requête dépasse 70&nbsp;% du budget, le chat, après le tour, résume en arrière-plan la partie ancienne en cinq rubriques : la tâche, ce qui est fait, les fichiers touchés, les décisions et leurs raisons, ce qui reste. Le code y est repris mot pour mot. Le journal de la session n'est pas modifié, le résumé survit à un redémarrage, et un clic sur le chat près du champ de saisie montre ce dont il se souvient et permet de le corriger. Pour ce travail en arrière-plan, on peut choisir un modèle distinct, par exemple un modèle local gratuit, dont la consommation est comptée à part.</p>
         <p class="lim">Limite : le modèle d'arrière-plan voit tout ce que l'agent a lu (sauf les fichiers interdits), y compris si un autre fournisseur est choisi pour ce travail.</p>
-        <img src="screenshots/memory.png" alt="Panneau « Ce dont je me souviens de la session » : résumé en cinq rubriques" loading="lazy" width="1264" height="795">
+        <img src="screenshots/fr/memory.png" alt="Panneau « Ce dont je me souviens de la session » : résumé en cinq rubriques" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">règles du projet</span>
         <h3>L'accès est défini par un fichier à côté du code</h3>
         <p>Les modes ask / allow-edits / yolo ne suffisent pas quand, dans un même projet, <code>src/</code> peut être modifié librement, <code>.env</code> ne doit jamais être touché et <code>git push</code> ne se fait qu'à la main. Le fichier <code>agent.permissions.json</code> à la racine du projet l'exprime par chemins, commandes et outils MCP : allow, ask ou deny. Une interdiction s'applique dans tous les modes, yolo compris. Les autorisations ne valent qu'une fois le fichier accepté : l'agent montre exactement ce qu'il autorisera et redemande si le fichier change. L'agent lui-même ne peut pas modifier ce fichier, et la recherche n'affiche pas les fichiers interdits.</p>
         <p class="lim">Limite : les règles portent sur les actions de l'agent, pas sur les programmes lancés — <code>npm test</code> ou un script peuvent lire n'importe quoi avec vos droits. Les commandes sont analysées par une heuristique, pas par un vrai shell.</p>
-        <img src="screenshots/rules.png" alt="Question « Accepter les règles du projet ? » avec la liste de ce que le fichier autorisera" loading="lazy" width="1264" height="795">
+        <img src="screenshots/fr/rules.png" alt="Question « Accepter les règles du projet ? » avec la liste de ce que le fichier autorisera" loading="lazy" width="1264" height="795">
       </article>
     </div>
   </div>
@@ -308,15 +308,15 @@ const stats=[["0.5.3","version, 19 décembre"],["240+","commits en 29 jours"],["
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
- ["screenshots/start.png","Écran d'accueil","le chat, la question « Чем займёмся? » (« On s'occupe de quoi ? »), les puces du dossier et du mode ; à gauche, les sections et les dossiers-projets avec leurs conversations."],
- ["screenshots/library.png","Bibliothèque","images, fichiers et liens de toutes les conversations ; à droite, la conversation d'où ils viennent."],
- ["screenshots/chat.png","Travail sur une tâche","recherche, modification d'un fichier avec diff, lancement des tests et réponse. Les règles du projet sont acceptées, donc aucune question n'a été posée."],
- ["screenshots/rules.png","Règles du projet","avant la première action, l'agent montre ce que le fichier agent.permissions.json autorisera sans demander."],
- ["screenshots/memory.png","Ce dont se souvient le chat","clic sur le chat : le résumé de la partie compressée de la session, que l'on peut corriger."],
- ["screenshots/learn.png","Mémoire et skills","ce que l'agent sait de vous et des projets ; tout peut être corrigé ou désactivé."],
- ["screenshots/search.png","Recherche","à gauche dans toutes les conversations, à droite dans celle qui est ouverte."],
- ["screenshots/palettes.png","Palettes","huit jeux de couleurs ; ici « Or »."],
- ["screenshots/light.png","Thème clair","le même écran d'accueil en journée, avec la palette « Océan » : le chat et les étoiles deviennent noirs."]
+ ["screenshots/fr/start.png","Écran d'accueil","le chat, la question « On s'attaque à quoi ? », les puces du dossier et du mode ; à gauche, les sections et les dossiers-projets avec leurs conversations."],
+ ["screenshots/fr/library.png","Bibliothèque","images, fichiers et liens de toutes les conversations ; à droite, la conversation d'où ils viennent."],
+ ["screenshots/fr/chat.png","Travail sur une tâche","recherche, modification d'un fichier avec diff, lancement des tests et réponse. Les règles du projet sont acceptées, donc aucune question n'a été posée."],
+ ["screenshots/fr/rules.png","Règles du projet","avant la première action, l'agent montre ce que le fichier agent.permissions.json autorisera sans demander."],
+ ["screenshots/fr/memory.png","Ce dont se souvient le chat","clic sur le chat : le résumé de la partie compressée de la session, que l'on peut corriger."],
+ ["screenshots/fr/learn.png","Mémoire et skills","ce que l'agent sait de vous et des projets ; tout peut être corrigé ou désactivé."],
+ ["screenshots/fr/search.png","Recherche","à gauche dans toutes les conversations, à droite dans celle qui est ouverte."],
+ ["screenshots/fr/palettes.png","Palettes","huit jeux de couleurs ; ici « Or »."],
+ ["screenshots/fr/light.png","Thème clair","le même écran d'accueil en journée, avec la palette « Océan » : le chat et les étoiles deviennent noirs."]
 ];
 const sh=document.getElementById('shots');
 sh.innerHTML=shots.map(([src,t,d],i)=>`<figure class="shot"><img src="${src}" alt="${t}" loading="${i?'lazy':'eager'}" width="1264" height="795"><figcaption><b>${t}:</b> ${d}</figcaption></figure>`).join('');

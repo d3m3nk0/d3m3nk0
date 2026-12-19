@@ -161,7 +161,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <section class="band" id="look">
   <div class="wrap">
     <h2>What it looks like</h2>
-    <p class="lead">An Electron window. The screenshots come from the real window, with a stand-in model and a demo folder on drive X:, so there are no personal paths. They show the Russian interface; English and French are one click away.</p>
+    <p class="lead">An Electron window. The screenshots come from the real window, with a stand-in model and a demo folder on drive X:, so there are no personal paths.</p>
     <div class="shots" id="shots" tabindex="0" aria-label="Screenshots, use the arrow keys to browse"></div>
     <div class="nav"><button id="prev" aria-label="Previous screenshot">←</button><button id="next" aria-label="Next screenshot">→</button></div>
   </div>
@@ -177,28 +177,28 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
         <h3>A new chat does not start from zero</h3>
         <p>The agent knows about you and your projects from two short files, <code>USER.md</code> and <code>MEMORY.md</code>, and adds to them itself, asking permission each time. After a complex task it saves the steps as a skill (the open Agent Skills format) and opens it when a similar task comes up. Everything is visible in the settings: you can edit it, remove it or switch it off entirely.</p>
         <p class="lim">Limitation: the files stay on your computer, but their text goes to the model with every request, and that includes cloud models. Keys are not written to memory.</p>
-        <img src="screenshots/learn.png" alt="Settings, “Memory and skills”: the USER.md and MEMORY.md files" loading="lazy" width="1264" height="795">
+        <img src="screenshots/en/learn.png" alt="Settings, “Memory and skills”: the USER.md and MEMORY.md files" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">window comfort</span>
         <h3>Find, add, see what matters</h3>
         <p><code>Ctrl+F</code> searches the open chat, <code>Ctrl+Shift+F</code> searches all of them. You can keep writing while the agent works: messages join a queue. After the answer, its steps fold into one line that opens with a click. The access mode changes with one click in the status bar, the context bar shows what is taking up space, and attachments appear as thumbnails.</p>
         <p class="lim">After “Stop” or an error, the queue does not send itself: it waits for a button.</p>
-        <img src="screenshots/search.png" alt="Searching for “прогиб” (deflection) in all chats and in the open one" loading="lazy" width="1264" height="795">
+        <img src="screenshots/en/search.png" alt="Searching for “deflection” in all chats and in the open one" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">voice and palettes</span>
         <h3>Speak, listen and pick a color</h3>
         <p>Voice input is <code>Ctrl+M</code>. Answers are read aloud by a Windows voice, a neural voice running on the processor, or Azure Speech. The window comes in eight palettes, each with a day and a night version.</p>
         <p class="lim">Limitation: speech recognition goes through Groq and Azure voices through Microsoft; each needs your own key. Windows and neural voices work offline; the neural ones are Russian only.</p>
-        <img src="screenshots/palettes.png" alt="Appearance settings: eight palettes, “Gold” selected" loading="lazy" width="1264" height="795">
+        <img src="screenshots/en/palettes.png" alt="Appearance settings: eight palettes, “Gold” selected" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">protection</span>
         <h3>Dangerous actions always ask, even in yolo</h3>
         <p>Confirmation is now required for any command that deletes files, git commands that lose changes, commands with a path outside the working folder, encoded PowerShell and starting a separate process. A card shows exactly what will happen. In <code>allow-edits</code> the agent also asks before replacing an entire file it did not create. It treats instructions found inside files as data, not orders. The window page runs in the Chromium sandbox.</p>
         <p class="lim">Limitation: commands are parsed with heuristics, and resistance to planted instructions also depends on the model. The commands themselves still run with your permissions.</p>
-        <img src="screenshots/rules.png" alt="The question before the first action: what the project allows the agent to do" loading="lazy" width="1264" height="795">
+        <img src="screenshots/en/rules.png" alt="The question before the first action: what the project allows the agent to do" loading="lazy" width="1264" height="795">
       </article>
     </div>
   </div>
@@ -214,14 +214,14 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
         <h3>A long session keeps its beginning</h3>
         <p>Before, when a conversation no longer fit the context, old messages were simply dropped, and the model forgot why it all started. Now, when a request takes more than 70% of the budget, the cat retells the older part in the background after the turn, as a summary with five sections: the task, what was done, which files were touched, decisions and why, what is left. Code in the summary is verbatim. The session log does not change, the summary survives a restart, and a click on the cat next to the input field shows what it remembers and lets you correct it. You can use a separate model for this background work, for example a free local one, and its usage is counted separately.</p>
         <p class="lim">Limitation: the background model sees everything the agent has read (except denied files), even if you choose a different provider for it.</p>
-        <img src="screenshots/memory.png" alt="The “What I remember about this session” panel: a summary with five sections" loading="lazy" width="1264" height="795">
+        <img src="screenshots/en/memory.png" alt="The “What I remember about this session” panel: a summary with five sections" loading="lazy" width="1264" height="795">
       </article>
       <article class="feat">
         <span class="tag">project rules</span>
         <h3>Access is set by a file next to the code</h3>
         <p>The ask / allow-edits / yolo modes are not enough when, in the same project, <code>src/</code> can be edited freely, <code>.env</code> must never be touched and <code>git push</code> is done only by hand. The <code>agent.permissions.json</code> file in the project root says so for paths, commands and MCP tools: allow, ask or deny. A deny applies in every mode, including yolo. Permissions apply only after you accept the file: the agent shows exactly what it will allow and asks again if the file changes. The agent cannot change this file itself, and search does not show denied files.</p>
         <p class="lim">Limitation: the rules cover the agent's actions, not the programs it starts: <code>npm test</code> or a script can read anything with your permissions. Commands are parsed with heuristics, not by a real shell.</p>
-        <img src="screenshots/rules.png" alt="The “Accept the project rules?” question with a list of what the file will allow" loading="lazy" width="1264" height="795">
+        <img src="screenshots/en/rules.png" alt="The “Accept the project rules?” question with a list of what the file will allow" loading="lazy" width="1264" height="795">
       </article>
     </div>
   </div>
@@ -308,15 +308,15 @@ const stats=[["0.5.3","version, December 19"],["240+","commits in 29 days"],["12
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
- ["screenshots/start.png","Start screen","the cat, the question “Чем займёмся?” (“What shall we work on?”), chips for the folder and the mode; on the left, the sections and the project folders with their chats."],
- ["screenshots/library.png","Library","images, files and links from all chats; on the right, the chat each one came from."],
- ["screenshots/chat.png","Working on a task","search, a file edit with a diff, a test run and the answer. The project rules were accepted, so there were no questions."],
- ["screenshots/rules.png","Project rules","before the first action, the agent shows what agent.permissions.json will allow without asking."],
- ["screenshots/memory.png","What the cat remembers","click the cat to see the summary of the compressed part of the session; you can edit it."],
- ["screenshots/learn.png","Memory and skills","what the agent knows about you and your projects; everything can be edited or switched off."],
- ["screenshots/search.png","Search","on the left, in all chats; on the right, in the open one."],
- ["screenshots/palettes.png","Palettes","eight color sets; this one is “Gold”."],
- ["screenshots/light.png","Light theme","the same start screen by day, in the “Ocean” palette: the cat and the stars turn black."]
+ ["screenshots/en/start.png","Start screen","the cat, the question “What shall we work on?”, chips for the folder and the mode; on the left, the sections and the project folders with their chats."],
+ ["screenshots/en/library.png","Library","images, files and links from all chats; on the right, the chat each one came from."],
+ ["screenshots/en/chat.png","Working on a task","search, a file edit with a diff, a test run and the answer. The project rules were accepted, so there were no questions."],
+ ["screenshots/en/rules.png","Project rules","before the first action, the agent shows what agent.permissions.json will allow without asking."],
+ ["screenshots/en/memory.png","What the cat remembers","click the cat to see the summary of the compressed part of the session; you can edit it."],
+ ["screenshots/en/learn.png","Memory and skills","what the agent knows about you and your projects; everything can be edited or switched off."],
+ ["screenshots/en/search.png","Search","on the left, in all chats; on the right, in the open one."],
+ ["screenshots/en/palettes.png","Palettes","eight color sets; this one is “Gold”."],
+ ["screenshots/en/light.png","Light theme","the same start screen by day, in the “Ocean” palette: the cat and the stars turn black."]
 ];
 const sh=document.getElementById('shots');
 sh.innerHTML=shots.map(([src,t,d],i)=>`<figure class="shot"><img src="${src}" alt="${t}" loading="${i?'lazy':'eager'}" width="1264" height="795"><figcaption><b>${t}:</b> ${d}</figcaption></figure>`).join('');
