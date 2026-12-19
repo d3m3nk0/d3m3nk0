@@ -155,6 +155,18 @@ async function runChatSearch() {
   showChatResults(true);
 }
 
+/** Поле поиска по чатам; из свёрнутой панели — сначала развернуть её. */
+function openChatSearch() {
+  setRail(false);
+  chatSearch.focus();
+  chatSearch.select();
+}
+
+function closeChatSearch() {
+  chatSearch.value = '';
+  runChatSearch();
+}
+
 chatSearch.addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(runChatSearch, 200);
@@ -162,8 +174,7 @@ chatSearch.addEventListener('input', () => {
 chatSearch.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.stopPropagation();
-    chatSearch.value = '';
-    runChatSearch();
+    closeChatSearch();
     input.focus();
   } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
     e.preventDefault();
@@ -176,8 +187,7 @@ document.addEventListener('keydown', (e) => {
   if (!e.ctrlKey || e.altKey || e.code !== 'KeyF' || document.querySelector('dialog[open]')) return;
   e.preventDefault();
   if (e.shiftKey) {
-    chatSearch.focus();
-    chatSearch.select();
+    openChatSearch();
   } else {
     openFind();
   }

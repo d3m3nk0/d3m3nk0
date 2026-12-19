@@ -150,7 +150,7 @@ async function main() {
         if (!shown) await sleep(150);
       }
       assert.strictEqual(shown, short, `в сайдбаре «${shown}», а в package.json ${short}`);
-      assert.strictEqual(await evaluate(`document.querySelector('.brand').textContent`), `d3m3nk0${short}`);
+      assert.strictEqual(await evaluate(`document.querySelector('.brand-name').textContent`), `d3m3nk0${short}`);
     });
 
     // 1. Ctrl+V картинки: как настоящий скриншот — File без пути, только байты.

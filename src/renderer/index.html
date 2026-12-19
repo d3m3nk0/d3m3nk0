@@ -23,12 +23,17 @@
       </svg>
     </template>
     <aside id="sidebar">
-      <div class="brand"><span id="brand-cat" class="brand-cat"></span>d3m3nk0<span class="ver" id="app-version"></span></div>
+      <div class="brand"><span id="brand-cat" class="brand-cat"></span><span class="brand-name">d3m3nk0<span class="ver" id="app-version"></span></span>
+        <button id="sidebar-toggle" class="side-btn" aria-expanded="true" aria-controls="sidebar"
+                title="Свернуть или развернуть панель (Ctrl+B)" aria-label="Боковая панель"></button>
+      </div>
       <div id="sidebar-resizer" role="separator" aria-orientation="vertical" tabindex="0"
            title="Потяните, чтобы изменить ширину. Двойной клик — исходная ширина"></div>
       <div class="side-actions">
-        <button id="new-session" class="ghost">+ Новая сессия</button>
+        <button id="new-session" class="ghost" title="Новая сессия" aria-label="Новая сессия"><span class="wide-only">+ Новая сессия</span></button>
         <button id="new-folder" class="ghost" title="Новая папка: выбрать папку проекта, в ней начнётся новый чат" aria-label="Новая папка">+</button>
+        <button id="rail-search" class="ghost rail-only" title="Поиск по всем чатам (Ctrl+Shift+F)" aria-label="Поиск по чатам"></button>
+        <button id="rail-chats" class="ghost rail-only" title="Показать чаты" aria-label="Показать чаты"></button>
       </div>
       <input id="chat-search" class="chat-search" type="search" placeholder="Поиск по чатам" title="Поиск по всем чатам (Ctrl+Shift+F)" aria-label="Поиск по чатам" spellcheck="false" />
       <div id="sessions" class="sessions"></div>

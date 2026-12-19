@@ -2243,6 +2243,10 @@ async function refreshProfile() {
   $('avatar-clear').hidden = !info.avatar;
   $('pf-sub').textContent = info.hasKey ? info.provider : `${info.provider} · ${tr('нет ключа')}`;
   $('pf-sub').classList.toggle('warn', !info.hasKey);
+  // В узкой полосе от кнопки остаётся одна аватарка: остальное — в подсказке.
+  profileBtn.title = `${tr('Профиль')}: ${info.name} · ${$('pf-sub').textContent}`;
+  profileBtn.setAttribute('aria-label', profileBtn.title);
+  $('brand-cat').title = `d3m3nk0 ${info.versionShort || ''}`.trim();
   $('pm-head').textContent = info.hasKey ? tr('Модель через {provider} по API-ключу', { provider: info.provider }) : tr('API-ключ не задан');
   return info;
 }
@@ -2493,6 +2497,44 @@ const savedSidebar = () => Number(localStorage.getItem(SIDEBAR.key)) || SIDEBAR.
 window.addEventListener('resize', () => setSidebarWidth(savedSidebar(), false));
 
 setSidebarWidth(savedSidebar(), false);
+
+/* ------------------------- панель, свёрнутая до иконок ------------------------- */
+
+// Ширина полосы — в style.css (body.rail). --sidebar-w при этом не трогаем:
+// после разворачивания панель возвращается к прежней ширине.
+const RAIL_KEY = 'd3m3nk0.sidebarCollapsed';
+const railBtn = $('sidebar-toggle');
+
+function setRail(on) {
+  if (document.body.classList.contains('resizing')) return; // ширину ещё тянут мышью
+  const focused = document.activeElement;
+  document.body.classList.toggle('rail', on);
+  railBtn.setAttribute('aria-expanded', String(!on));
+  localStorage.setItem(RAIL_KEY, on ? '1' : '0');
+  window.dispatchEvent(new Event('resize')); // звёздный фон подгоняет холст под новую ширину чата
+  // То, где стоял фокус, спряталось: клавиатура остаётся в панели, а не теряется.
+  if ($('sidebar').contains(focused) && !focused.checkVisibility()) railBtn.focus();
+}
+
+railBtn.onclick = () => setRail(!document.body.classList.contains('rail'));
+$('rail-search').onclick = () => openChatSearch(); // search.js
+$('rail-chats').onclick = () => {
+  setRail(false);
+  closeChatSearch(); // вместо чатов могли остаться результаты поиска
+  ($('sessions').querySelector('.session.active') || $('sessions').querySelector('button') || railBtn).focus();
+};
+document.addEventListener('keydown', (e) => {
+  // code, а не key: в русской раскладке key этой клавиши — «и».
+  if (!e.ctrlKey || e.shiftKey || e.altKey || e.code !== 'KeyB' || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  if (!e.repeat) railBtn.click();
+});
+
+setRail(localStorage.getItem(RAIL_KEY) === '1');
+railBtn.append(window.StartScreen.icon('panel'));
+$('new-session').prepend(window.StartScreen.icon('chat-plus', 'rail-only'));
+$('rail-search').append(window.StartScreen.icon('search'));
+$('rail-chats').append(window.StartScreen.icon('chat'));
 
 // Логотип-кот у названия: белый на тёмной теме, чёрный на светлой (currentColor).
 $('brand-cat').append(window.StartScreen.catLogo());

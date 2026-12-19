@@ -225,8 +225,8 @@ async function main() {
     await check('без рамок: за шапку и логотип окно тащится, кнопки и полоса панели — нет', async () => {
       const region = (sel) => evaluate(`[...document.querySelectorAll('${sel}')].map((n) => getComputedStyle(n).webkitAppRegion)`);
       assert.deepStrictEqual(await region('header, .brand'), ['drag', 'drag']);
-      const live = await region('header button, header select, #mode-menu, #sidebar-resizer, #find-bar, dialog');
-      assert.ok(live.length >= 9 && live.every((r) => r === 'no-drag'), live.join());
+      const live = await region('header button, .brand button, header select, #mode-menu, #sidebar-resizer, #find-bar, dialog');
+      assert.ok(live.length >= 10 && live.every((r) => r === 'no-drag'), live.join());
       assert.strictEqual(await evaluate(`getComputedStyle(document.getElementById('settings'), '::before').webkitAppRegion`), 'drag', 'при открытых настройках окно не сдвинуть');
       assert.ok(await evaluate(`document.getElementById('sidebar-resizer').getBoundingClientRect().right <= document.querySelector('header').getBoundingClientRect().left`), 'шапка накрывает полосу');
     });
@@ -267,6 +267,87 @@ async function main() {
       assert.strictEqual((await evaluate(`window.d3.setTitleBar({ bg: '#101010', text: 'red' })`)).ok, false);
       assert.strictEqual((await evaluate(`window.d3.setTitleBar({ bg: '#101010', text: '#eeeeee' })`)).ok, true);
       await evaluate(`void window.Look.apply()`);
+    });
+
+    const RAIL = `document.body.classList.contains('rail')`;
+    const width = (sel) => evaluate(`document.querySelector('${sel}').getBoundingClientRect().width`);
+    const ctrlB = `document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, code: 'KeyB', key: 'и', bubbles: true, cancelable: true }))`;
+
+    await check('полоса иконок: кнопка и Ctrl+B сворачивают, чат шире, прежняя ширина возвращается', async () => {
+      await evaluate(`setSidebarWidth(300); document.getElementById('chat-search').focus()`);
+      const chat = await width('main');
+      await evaluate(ctrlB);
+      assert.ok(await evaluate(RAIL));
+      assert.strictEqual(await width('#sidebar'), 60);
+      assert.strictEqual(await width('main'), chat + 240);
+      assert.strictEqual(await evaluate(`document.activeElement.id`), 'sidebar-toggle', 'фокус остался в спрятанном поле');
+      assert.strictEqual(await evaluate(`document.activeElement.getAttribute('aria-expanded')`), 'false');
+      assert.strictEqual(await width('#sidebar-resizer'), 0, 'полоса ширины мешает');
+      await evaluate(`window.dispatchEvent(new Event('resize'))`);
+      assert.strictEqual(await width('#sidebar'), 60);
+      await evaluate(`document.getElementById('sidebar-toggle').click()`);
+      assert.strictEqual(await width('#sidebar'), 300);
+      assert.strictEqual(await evaluate(`document.getElementById('sidebar-toggle').getAttribute('aria-expanded')`), 'true');
+      await evaluate(`openSettings('profile')`);
+      await evaluate(ctrlB);
+      assert.ok(!(await evaluate(RAIL)), 'сочетание сработало под диалогом');
+      await evaluate(`document.getElementById('settings').close()`);
+    });
+
+    await check('полоса иконок: все значки видны, с подсказками и одной ширины; меню профиля не обрезано', async () => {
+      await evaluate(`setRail(true)`);
+      const icons = await evaluate(`[...document.querySelectorAll('#sidebar button')].filter((b) => b.checkVisibility()).map((b) => {
+        const r = b.getBoundingClientRect();
+        return { id: b.id, tip: !!b.title && !!b.ariaLabel, inside: r.left >= 0 && r.right <= 60, w: r.width, pic: !!b.querySelector('svg, .avatar')?.checkVisibility() };
+      })`);
+      assert.deepStrictEqual(icons.map((i) => i.id), ['sidebar-toggle', 'new-session', 'new-folder', 'rail-search', 'rail-chats', 'profile']);
+      for (const i of icons) assert.ok(i.tip && i.inside && i.pic && i.w === icons[0].w, JSON.stringify(i));
+      assert.match(await evaluate(`document.getElementById('brand-cat').title`), /^d3m3nk0 \d/);
+      assert.strictEqual(await evaluate(`getComputedStyle(document.querySelector('.brand')).webkitAppRegion`), 'drag');
+      await evaluate(`document.getElementById('profile').click()`);
+      // Каждый пункт меню — верхний элемент в своих углах: ни полоса, ни чат его не закрывают.
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#profile-menu .pop-item')].filter((b) => {
+        const r = b.getBoundingClientRect();
+        return ![r.left + 4, r.right - 4].every((x) => b.contains(document.elementFromPoint(x, r.top + r.height / 2))) || b.scrollWidth > b.clientWidth;
+      }).map((b) => b.dataset.act)`), []);
+      await snap('rail-menu');
+      await evaluate(`setProfileMenu(false)`);
+    });
+
+    await check('полоса иконок: поиск (и Ctrl+Shift+F) и чаты разворачивают панель', async () => {
+      const at = () => evaluate(`[${RAIL}, document.activeElement.id]`);
+      await evaluate(`document.getElementById('rail-search').click()`);
+      assert.deepStrictEqual(await at(), [false, 'chat-search']);
+      await evaluate(`setRail(true); document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, shiftKey: true, code: 'KeyF', bubbles: true, cancelable: true }))`);
+      assert.deepStrictEqual(await at(), [false, 'chat-search']);
+      await evaluate(`chatSearch.value = 'нет такого'; runChatSearch()`);
+      await evaluate(`setRail(true); document.getElementById('rail-chats').click()`);
+      assert.ok(await evaluate(`!${RAIL} && !document.getElementById('sessions').hidden && chatSearch.value === ''`));
+      assert.ok(await evaluate(`document.getElementById('sessions').contains(document.activeElement)`));
+    });
+
+    await check('полоса иконок: состояние переживает перезапуск окна, ширина — тоже', async () => {
+      await evaluate(`setRail(true)`);
+      await evaluate(`setTimeout(() => location.reload(), 50); window.stale = true`);
+      await until(`!window.stale && !!document.querySelector('.start-chip') && !!document.getElementById('app-version').textContent`);
+      assert.strictEqual(await width('#sidebar'), 60);
+      await evaluate(`setRail(false)`);
+      assert.strictEqual(await width('#sidebar'), 300);
+      // Самая узкая панель: название и кнопка в верхней строке не налезают друг на друга.
+      await evaluate(`setSidebarWidth(0)`);
+      assert.ok(await evaluate(`document.querySelector('.brand-name').getBoundingClientRect().right <= document.getElementById('sidebar-toggle').getBoundingClientRect().left && document.getElementById('sidebar-toggle').getBoundingClientRect().right <= document.getElementById('sidebar').getBoundingClientRect().right`));
+      await evaluate(`setSidebarWidth(SIDEBAR.def)`);
+    });
+
+    if (SHOTS) await check('полоса иконок: снимки в двух темах, со стеклом и без, 900×600', async () => {
+      await inMain(`const win = electron.BrowserWindow.getAllWindows()[0]; win.setSize(900, 600);`);
+      await until(`innerWidth <= 900`);
+      for (const theme of ['dark', 'light']) for (const glass of ['off', 'strong']) for (const rail of [false, true]) {
+        await evaluate(`window.Look.set('theme', '${theme}'); window.Look.set('glass', '${glass}'); setRail(${rail})`);
+        await new Promise((r) => setTimeout(r, 400));
+        await snap(`rail-${theme}-${glass}-${rail ? 'icons' : 'full'}`);
+      }
+      await evaluate(`window.Look.set('theme', 'dark'); window.Look.set('glass', 'off'); setRail(false)`);
     });
 
     // --- следующие проверки ---
