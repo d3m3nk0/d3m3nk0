@@ -39,7 +39,7 @@ async function main() {
     config: { baseUrl: fake.url('stream'), voice: { apiKey: 'test', baseUrl: `http://127.0.0.1:${whisper.address().port}/v1` } },
     prepare: ({ tmp }) => fs.writeFileSync(path.join(tmp, 'me.png'), pngBytes(90, 60, [40, 120, 200])),
   };
-  return withWindow(opts, async ({ evaluate, inMain, until, check, shot, tmp, home, work }) => {
+  return withWindow(opts, async ({ evaluate, inMain, until, check, shot, tmp, home, work, page: cdp }) => {
     const snap = (name) => (SHOTS ? shot(path.join(SHOTS, `${name}.png`)) : null);
 
     await check('фото профиля: выбрать в настройках, видно внизу слева, убрать — снова буква', async () => {
@@ -559,6 +559,24 @@ async function main() {
       await evaluate(`window.d3.appInfo()`);
       assert.strictEqual(await count(), 0);
       await inMain(`delete electron.BrowserWindow.getAllWindows()[0].isFocused;`);
+    });
+
+    await check('аура создателя: светится у всех котов, пока режим включён; без движения — неподвижна', async () => {
+      const copy = path.join(tmp, 'creator-copy');
+      fs.mkdirSync(copy);
+      fs.writeFileSync(path.join(copy, 'package.json'), JSON.stringify({ name: 'd3m3nk0' }));
+      const auras = `[...document.querySelectorAll('#brand-cat .cat-aura, .companion .cat-aura')].map((g) => getComputedStyle(g).display !== 'none')`;
+      assert.deepStrictEqual(await evaluate(auras), [false, false], 'аура без режима создателя');
+      assert.strictEqual((await evaluate(`window.d3.setConfig({ creatorMode: true, creatorRepo: ${JSON.stringify(copy)} })`)).ok, true);
+      await evaluate('refreshConfig()');
+      assert.deepStrictEqual(await evaluate(auras), [true, true]);
+      const moving = `getComputedStyle(document.querySelector('.companion .cat-glow')).animationName`;
+      assert.strictEqual(await evaluate(moving), 'aura-breathe');
+      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      assert.strictEqual(await evaluate(moving), 'none');
+      await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+      await evaluate(`window.d3.setConfig({ creatorMode: false }).then(refreshConfig)`);
+      assert.deepStrictEqual(await evaluate(auras), [false, false], 'аура осталась после выключения');
     });
 
     await check('/compact: команда и кнопка сжимают, чат цел, сообщение ждёт в очереди, «Стоп» отменяет', async () => {

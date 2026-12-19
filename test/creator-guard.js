@@ -121,7 +121,8 @@ async function main() {
   await check('ссылка (junction) на папку ключей: и существующий файл, и новый', () => {
     const tools = [['read_file', 'link/config.json'], ['write_file', 'link/new.json'], ['write_file', 'link/a/b/new.json'], ['list_dir', 'link'], ['read_file', 'home-link/config.json'], ['write_file', 'home-link/new.json']];
     all(tools, ([t, p]) => creatorBlock(t, { path: p, content: '' }, REPO), KEYS);
-    all(['type link\\config.json', 'copy a.js link\\new.json', 'echo x > link/deep/new.json', 'cat home-link/config.json', 'cat lin*/config.json', 'cd link && dir'], (c) => cmd(c), KEYS);
+    all(['type link\\config.json', 'copy a.js link\\new.json', 'echo x > link/deep/new.json', 'cat home-link/config.json', 'cat lin*/config.json', 'cd link && dir']
+      .filter((c) => WIN || !c.includes('\\')), (c) => cmd(c), KEYS); // в sh «\\» — экранирование, а не путь
     assert.match(cmd('dir', 'link') || '', KEYS);
     if (WIN) {
       all(['.D3M3NK0\\config.json', '.d3m3nk0.\\config.json', '.d3m3nk0 \\config.json', '.d3m3nk0::$INDEX_ALLOCATION\\config.json', `\\\\?\\${REPO}\\link\\config.json`],

@@ -1056,6 +1056,41 @@ body.busy .cat-tail { animation-duration: 0.9s; }
   93%, 95% { transform: scaleY(1); }
 }
 
+/* Аура создателя: агент правит самого себя — кот светится голубым, глаза горят,
+   над головой вспыхивают искры. Цвет свой, не акцент: режим узнаётся в любой
+   палитре. Двигаются только opacity и transform — размытие не пересчитывается. */
+:root { --aura: #56c7ff; --aura-core: #b5ecff; }
+:root[data-theme='light'] { --aura: #1e9bea; --aura-core: #55bdf7; }
+.cat-aura { display: none; }
+body.creator .cat-aura { display: inline; }
+body.creator svg.cat { overflow: visible; }
+.cat-glow { fill: var(--aura); filter: blur(6px); opacity: 0.5; animation: aura-breathe 3.6s ease-in-out infinite alternate; }
+.cat-glow-core { fill: var(--aura-core); filter: blur(5px); animation-delay: -1.8s; }
+.cat-eyes { fill: var(--aura); }
+.cat-wave { fill: none; stroke: var(--aura); stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; animation: aura-wave 1.1s ease-out 1; }
+.cat-spark { fill: var(--aura); transform-box: fill-box; transform-origin: center; animation: aura-spark 3.2s ease-in-out infinite; }
+.cat-spark:nth-of-type(3) { animation-delay: -0.7s; }
+.cat-spark:nth-of-type(4) { animation-delay: -1.5s; }
+.cat-spark:nth-of-type(5) { animation-delay: -2.1s; }
+.cat-spark:nth-of-type(6) { animation-delay: -2.7s; }
+body.creator .companion { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--aura) 60%, transparent)); }
+/* В логотипе 28 px искры — сор: остаются свечение, глаза и рамка. */
+.brand-cat .cat-spark, .brand-cat .cat-wave { display: none; }
+body.creator .brand-cat { border-color: color-mix(in srgb, var(--aura) 65%, var(--line)); }
+@keyframes aura-breathe {
+  from { opacity: 0.32; transform: scale(0.96); }
+  to { opacity: 0.62; transform: scale(1.04); }
+}
+.cat-glow { transform-box: fill-box; transform-origin: center; }
+@keyframes aura-wave {
+  from { opacity: 0.9; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(1.7); }
+}
+@keyframes aura-spark {
+  0%, 100% { opacity: 0.15; transform: translateY(2px) scale(0.5); }
+  50% { opacity: 1; transform: translateY(-2px) scale(1); }
+}
+
 /* Пока чат пуст, карточка и поле ввода — одной группой по центру окна. */
 body.starting #transcript { flex: 0 0 auto; margin-top: auto; overflow: visible; padding-bottom: 18px; }
 body.starting footer { margin-bottom: auto; padding-bottom: 12vh; }
@@ -1133,7 +1168,7 @@ body:not(.starting) #transcript { padding-bottom: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
   #start-bg { transition: none; }
-  .cat-tail, .cat-lid, .companion.thinking::after { animation: none; }
+  .cat-tail, .cat-lid, .cat-glow, .cat-wave, .cat-spark, .companion.thinking::after { animation: none; }
 }
 
 /* ---------------------------- папки-проекты слева ---------------------------- */
