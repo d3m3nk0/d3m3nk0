@@ -35,7 +35,8 @@
    npm start
    ```
 
-   После `npm ci` и после `npm install` с другой версией Electron шаги повторить.
+   После `npm ci` и после `npm install` с другой версией Electron шаги повторить. Кнопка
+   «Проверить обновление» делает это сама, если установлен `unzip`.
    Нужный архив может уже лежать в `~/.cache/electron`; сумма sha256 для сверки —
    в `node_modules/electron/checksums.json`. Без окна
    (`npm run cli`) Electron не нужен вовсе.

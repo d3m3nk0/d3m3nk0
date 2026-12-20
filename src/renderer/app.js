@@ -2638,6 +2638,22 @@ async function showAbout() {
   ], tr('Десктопный агент для работы с кодом. Аккаунта нет: модель подключена по API-ключу из настроек.'));
 }
 
+/**
+ * «Проверить обновление». Окошко показывает ход и итог; вопрос «обновить?» задаёт
+ * главный процесс системным окном, а после согласия программа перезапускается.
+ */
+async function checkUpdate() {
+  const dialog = $('info-dialog');
+  if (dialog.open) return;
+  showInfo(tr('Обновление d3m3nk0'), [], tr('Смотрю на GitHub, есть ли новая версия…'));
+  const res = await window.d3.checkUpdate();
+  const text = res.message || res.error;
+  if (!text) return dialog.close(); // всё сказано в системном окне
+  if (!dialog.open) dialog.showModal(); // успели закрыть — итог всё равно показать
+  $('info-title').textContent = tr('Обновление d3m3nk0');
+  $('info-body').replaceChildren(el('p', 'info-note', text));
+}
+
 /* ------------------------------ карточка агента ------------------------------ */
 
 // Вверху панели — агент: кот, имя, чем занят. Имя — только подпись в окне (как
@@ -2704,7 +2720,7 @@ agentMenu.addEventListener('click', (e) => {
   const act = e.target.closest('.pop-item')?.dataset.act;
   if (!act) return;
   setAgentMenu(false);
-  ({ rename: renameAgent, memory: openMemory, learn: () => openSettings('learn'), about: showAbout })[act]();
+  ({ rename: renameAgent, memory: openMemory, learn: () => openSettings('learn'), update: checkUpdate, about: showAbout })[act]();
 });
 // Захват: кнопка профиля останавливает всплытие клика, а меню должно закрыться и от неё.
 document.addEventListener('click', (e) => {
@@ -2866,6 +2882,8 @@ $('new-folder').replaceChildren(window.StartScreen.icon('folder-plus'));
   await refreshSessions();
   showEmptyState();
   input.focus();
+  const updated = await window.d3.updateResult(); // программу только что обновили?
+  if (updated) (updated.ok ? addInfo : addError)(updated.message || updated.error);
 })();
 
 /* --------------------------- внешние ссылки ---------------------------- */

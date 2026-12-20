@@ -343,6 +343,7 @@ for (const b of settingsDlg.querySelectorAll('.sv2-nav [data-act]')) {
   b.onclick = async () => {
     const act = b.dataset.act;
     if (act === 'usage') return showUsage();
+    if (act === 'update') return checkUpdate();
     if (act === 'about') return showAbout();
     const res = await window.d3.openPlace(act);
     if (!res.ok) $('settings-state').textContent = tr('Не удалось открыть: {error}', { error: res.error || act });

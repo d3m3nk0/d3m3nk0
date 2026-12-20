@@ -57,6 +57,7 @@ const FILES = [
   'src/core/file-check.js',
   'src/core/network-check.js',
   'src/core/settings.js',
+  'src/core/updater.js',
 ];
 
 // Русские литералы, которые намеренно не переводятся.

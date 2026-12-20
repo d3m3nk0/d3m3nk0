@@ -141,6 +141,7 @@ flowchart TB
 | `src/core/attachments.js` | вставленные и перетащенные файлы копируются в подпапку `Вложения` рабочей папки | `saveBytes()`, `attachFile()` |
 | `src/core/creator.js` | режим создателя (см. раздел 8) | `creatorConfig()`, `transfer()` |
 | `src/core/creator-guard.js` | запреты режима создателя: папки с ключами (маски, ссылки, рекурсивное чтение, аргументы MCP) и git-команды (алиасы, обёртки); пути и команды разбирают `rules.js`, `outside-paths.js`, `dangerous.js` | `creatorBlock()` |
+| `src/core/updater.js` | обновление с GitHub: проверка (`git fetch`, сравнение версий, что нового из CHANGELOG), установка `git merge --ff-only`; библиотеки ставит `scripts/launch.js`, пока окно закрыто, сбой возвращает прежнюю версию; состояние — `.git/d3m3nk0-update.json` | `checkUpdate()`, `applyUpdate()`, `finishUpdate()` |
 | `src/core/defender.js` | режим «Защитник»: доступ `ask` поверх профиля, не вместе с режимом создателя (см. раздел 8); кому, кроме этого компьютера, уйдёт история | `defenderConfig()`, `cloudReceivers()` |
 | `src/core/security-scan.js` | осмотр компьютера, инструмент `security_scan`: постоянные команды PowerShell по разделам параллельно, подписи файлов, пометки, итог для модели и отчёт в `security/` папки настроек | `runScan()`, `analyze()`, `summaryText()`, `reportText()` |
 | `src/core/scan-compare.js` | что изменилось с прошлого осмотра: снимки в `security/`, сравнение (чистая функция), список «это моё» — инструмент `security_known` | `compare()`, `baseOf()`, `knownQuestion()`, `editKnown()` |
@@ -165,7 +166,7 @@ flowchart TB
 | `src/main/preload.js` | единственный мост окна к главному процессу (`window.d3`) | — |
 | `src/renderer/` | интерфейс: `app.js` (чат, сессии, разделы настроек со своей логикой), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `work-fold.js` (работа агента одной строкой после ответа), `search.js` (поиск по чату и по всем чатам), `settings.js` (окно настроек: поля, черновик, сохранение, поиск), `learn.js` (настройки памяти и скиллов), `pages.js` (разделы слева, страницы «Библиотека» и «Память и скиллы»), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка, паузы в речи для разговора без рук; сам цикл разговора — в `app.js`), `start.js` (стартовый экран: кот и звёздный фон, переход между разделами), `splash.js` (заставка запуска: кот из точек и этапы сервера модели; этапы шлёт `setStartup()` из `main.js` событием `startup`) | — |
 | `cli.js` | тот же агент в терминале, подтверждения через readline | — |
-| `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
+| `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`, перезапуск окна и конец обновления), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
 
 ## 3. Канонический формат истории
 

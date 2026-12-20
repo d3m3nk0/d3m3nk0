@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('d3', {
   activateProfile: (id) => ipcRenderer.invoke('profiles:activate', id),
   modelMenu: () => ipcRenderer.invoke('model:menu'),
   openExternal: (url) => ipcRenderer.invoke('shell:open', url),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  updateResult: () => ipcRenderer.invoke('update:result'),
   appInfo: () => ipcRenderer.invoke('app:info'),
   pickAvatar: () => ipcRenderer.invoke('avatar:pick'),
   clearAvatar: () => ipcRenderer.invoke('avatar:clear'),

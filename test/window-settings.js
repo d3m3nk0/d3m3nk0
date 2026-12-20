@@ -19,7 +19,7 @@ const PROFILE = { id: 'p1', name: 'Запасной', provider: 'openai', baseUr
 
 withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, async ({ evaluate, until, check, home, page, inMain }) => {
   const saved = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
-  const open = (tab) => evaluate(`openSettings('${tab}')`);
+  const open = (tab) => evaluate(`openSettings(${tab ? `'${tab}'` : ''})`);
   const close = () => evaluate(`document.getElementById('settings').close()`);
   const type = (id, value) => evaluate(`(() => { const f = document.getElementById('${id}'); f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const value = (id) => evaluate(`document.getElementById('${id}').value`);
@@ -42,6 +42,24 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
       await evaluate(`document.getElementById('info-dialog').close()`);
     }
     assert.strictEqual(await isOpen(), true);
+    await close();
+  });
+
+  await check('«Проверить обновление»: из меню агента и из настроек, итог — в окошке, вопрос — без него', async () => {
+    const answer = (res) => inMain(`electron.ipcMain.removeHandler('update:check'); electron.ipcMain.handle('update:check', () => (${JSON.stringify(res)}));`);
+    const shown = `document.getElementById('info-dialog').open && document.getElementById('info-body').textContent`;
+    await answer({ ok: true, message: 'Последняя' });
+    await evaluate(`document.querySelector('#agent-menu [data-act=update]').click()`);
+    await until(`(${shown}) === 'Последняя'`);
+    await evaluate(`document.getElementById('info-dialog').close()`);
+    await answer({ ok: false, error: 'Нет связи' });
+    await open();
+    await evaluate(`document.querySelector('#settings-home [data-act=update]').click()`);
+    await until(`(${shown}) === 'Нет связи'`);
+    await evaluate(`document.getElementById('info-dialog').close()`);
+    await answer({ ok: true, message: '' });
+    await evaluate(`checkUpdate()`);
+    assert.strictEqual(await evaluate(shown), false);
     await close();
   });
 

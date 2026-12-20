@@ -19,6 +19,7 @@ const tr = I18N.tr;
 const profiles = require('../core/profiles');
 const autostart = require('../core/autostart');
 const creator = require('../core/creator');
+const updater = require('../core/updater');
 const { defenderConfig } = require('../core/defender');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
@@ -461,6 +462,82 @@ app.on('will-quit', () => {
   // Команды агента (cmd.exe и потомки) иначе переживают закрытие окна.
   killRunning();
   speaker.stop();
+});
+
+/* -------------------------------- обновление -------------------------------- */
+
+let updating = false;
+let restartAfterQuit = false;
+
+/** Закрыть окно и открыть заново — через launch.js: он поставит библиотеки, пока окна нет. */
+function restartApp() {
+  restartAfterQuit = true;
+  app.quit();
+}
+// Последним из will-quit: app.exit() выходит сразу, остальная уборка уже сделана выше.
+app.on('will-quit', () => {
+  if (restartAfterQuit) app.exit(updater.RESTART_CODE);
+});
+
+/** «Проверить обновление»: проверить, показать, что нового, и после согласия поставить. */
+async function updateFlow() {
+  const ask = async (options) => (await dialog.showMessageBox(win, { noLink: true, title: tr('Обновление d3m3nk0'), ...options })).response;
+  const r = await updater.checkUpdate({ running: VERSION });
+  if (!r.ok) return r;
+  if (r.state === 'latest') return { ok: true, message: tr('Установлена последняя версия: {version}', { version: r.current }) };
+  if (r.state === 'ahead') return { ok: true, message: tr('Обновлений нет: здесь версия {version}, на GitHub — {latest}', { version: r.current, latest: r.latest }) };
+
+  const launched = process.env.D3M3NK0_LAUNCHER === '1';
+  const byHand = tr('Закройте окно и запустите d3m3nk0 командой npm start: запущенное иначе окно не может перезапустить себя');
+  if (r.state === 'restart') {
+    const message = tr('Версия {latest} уже скачана, а открыта {version}', { latest: r.latest, version: r.current });
+    if (!launched) return { ok: true, message: `${message}. ${byHand}` };
+    if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — обновите после ответа') };
+    const yes = await ask({ type: 'question', buttons: [tr('Перезапустить'), tr('Позже')], defaultId: 0, cancelId: 1, message, detail: tr('Чаты и настройки сохранятся.') });
+    if (yes === 0) restartApp();
+    return { ok: true, message: '' };
+  }
+
+  const message = tr('Есть новая версия: {latest}. Сейчас — {version}', { latest: r.latest, version: r.current });
+  const news = [
+    ...r.changes.map((c) => `• ${c.length > 160 ? `${c.slice(0, 159)}…` : c}`),
+    ...(r.more ? [tr('…и ещё {n}', { n: r.more })] : []),
+  ].join('\n');
+  const stop = r.blocked || (launched ? '' : byHand);
+  if (stop) {
+    await ask({ type: 'info', buttons: [tr('Закрыть')], message, detail: [stop, news].filter(Boolean).join('\n\n') });
+    return { ok: true, message: '' };
+  }
+  const how = r.deps
+    ? tr('Окно закроется, скачаются новые библиотеки, и оно откроется само — это может занять несколько минут. Чаты и настройки сохранятся.')
+    : tr('Окно закроется и сразу откроется снова. Чаты и настройки сохранятся.');
+  const yes = await ask({ type: 'question', buttons: [tr('Обновить и перезапустить'), tr('Позже')], defaultId: 0, cancelId: 1, message, detail: [news, how].filter(Boolean).join('\n\n') });
+  if (yes !== 0) return { ok: true, message: '' };
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — обновите после ответа') };
+  const done = await updater.applyUpdate(r);
+  if (done.ok) restartApp();
+  return done.ok ? { ok: true, message: '' } : done;
+}
+
+ipcMain.handle('update:check', async () => {
+  if (updating) return { ok: true, message: '' }; // второй клик, пока идёт первый
+  updating = true;
+  try {
+    return await updateFlow();
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally {
+    updating = false;
+  }
+});
+
+// Чем кончилось прошлое обновление: окно спрашивает при запуске, ответ — один раз.
+ipcMain.handle('update:result', () => {
+  const r = updater.takeResult();
+  if (!r) return null;
+  return r.ok
+    ? { ok: true, message: tr('d3m3nk0 обновлён до версии {version}', { version: r.version }) }
+    : { ok: false, error: tr('Версия {latest} не установилась, возвращена {version}: {error}', r) };
 });
 
 /* ------------------------- профили провайдеров (Пункт 11) ------------------------ */
