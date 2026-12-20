@@ -41,8 +41,9 @@ const REVERSE = {
   list_procedures: [tool('list_procedures', { detail: str }), () => evidence([row('EXTERNAL:0x1', 'KERNEL32.DLL::CreateFileW', true), row('0x1000', 'main')])],
   xrefs: [tool('xrefs', { address: str }), () => evidence(['0x10d1'])],
   procedure_pseudo_code: [tool('procedure_pseudo_code', { procedure: str, analysis: str, detail: str }, ['procedure']), () => evidence('\r\nint main(void)\r\n{\r\n  return 0;\r\n}\r\n')],
+  read_bytes: [tool('read_bytes', { address: str, length: { type: 'integer' } }, ['address']), (a) => evidence({ address: a.address, bytes_hex: '31352e3677686a686c00000000000000004142', complete: true })],
   // Сервер сам говорит, что инструмент что-то портит: имя из набора не помогает.
-  read_bytes: [tool('read_bytes', { address: str }, ['address'], { destructiveHint: true }), () => 'не должен вызываться'],
+  procedure_assembly: [tool('procedure_assembly', { procedure: str }, ['procedure'], { destructiveHint: true }), () => 'не должен вызываться'],
   close_binary: [tool('close_binary', { snapshot_path: str }), () => 'ok'],
   set_comment: [tool('set_comment', { address: str }), () => 'ok'],
   gdb_console: [tool('gdb_console', { command: str }), () => 'ok'],

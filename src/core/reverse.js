@@ -15,6 +15,7 @@
  *    параметра нет: разбирается ровно тот файл, о котором спросили пользователя;
  *  - поэтому чтение открытого файла идёт без новых вопросов (checkAction в rules.js),
  *    пока модель не сменили на облачную;
+ *  - байты под XOR расшифровывает showBytes(), а не модель: в уме она ошибается;
  *  - ответ плагина урезается до RESULT_TOKENS: окно модели — 32 000 токенов.
  */
 
@@ -30,6 +31,7 @@ const ANALYSIS_MS = 15 * 60000;
 const CALL_MS = 120000;
 const RESULT_TOKENS = 1500; // по оценке; адреса и hex настоящая модель считает дороже
 const LINE_MAX = 400;
+const BYTES_MAX = 1024;
 
 /**
  * Короткий набор: имя у плагина → параметры, которые видит модель. Имена — из
@@ -60,7 +62,7 @@ const HINTS = {
   procedure_pseudo_code: 'Декомпилировать одну функцию: имя или любой адрес внутри неё.',
   procedure_callers: 'Кто вызывает функцию.',
   procedure_assembly: 'Ассемблер одной функции: когда декомпиляции мало.',
-  read_bytes: 'Байты по адресу, в hex.',
+  read_bytes: 'Байты по адресу: hex и символы. Адрес бери из кода функции (DAT_140003260 → 0x140003260), а не из списка строк: там начало бывает сдвинуто.',
 };
 const PAGED = new Set(Object.keys(SHORT_SET).filter((n) => n !== 'read_bytes'));
 
@@ -123,6 +125,36 @@ function shrink(text, { from = 1, paged = true } = {}) {
   return `${head}\n${out.join('\n')}${more}`;
 }
 
+/** Ключ XOR из hex: «0x5A», «5a 1f». */
+function xorKey(raw) {
+  const hex = String(raw).replace(/0x|[\s,]/gi, '');
+  if (!/^(?:[0-9a-f]{2}){1,64}$/i.test(hex)) throw new Error(tr('xor — ключ в hex, по две цифры на байт: 5A или 5A1F'));
+  return Buffer.from(hex, 'hex');
+}
+
+/** Ответ read_bytes таблицей: адрес, hex, символы. С ключом — исходные и после XOR. Не тот вид ответа — null. */
+function showBytes(text, key) {
+  const r = parse(text)?.normalized_result;
+  if (typeof r?.bytes_hex !== 'string' || !/^0x[0-9a-f]+$/i.test(r.address)) return null;
+  const table = (data) => {
+    const rows = [];
+    for (let i = 0; i < data.length; i += 16) {
+      const part = [...data.subarray(i, i + 16)];
+      const chars = part.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : '.')).join('');
+      rows.push(`0x${(BigInt(r.address) + BigInt(i)).toString(16)}: ${part.map((b) => b.toString(16).padStart(2, '0')).join(' ')}  |${chars}|`);
+    }
+    return rows;
+  };
+  const data = Buffer.from(r.bytes_hex, 'hex');
+  if (!key) return table(data).join('\n');
+  return [
+    tr('Байты после XOR с ключом {key}, посчитано программой:', { key: key.toString('hex') }),
+    ...table(data.map((b, i) => b ^ key[i % key.length])),
+    tr('Исходные байты:'),
+    ...table(data),
+  ].join('\n');
+}
+
 /** Ошибка плагина — страница JSON; модели и пользователю нужна причина. */
 function shortError(e) {
   const err = parse(e?.message)?.error;
@@ -149,6 +181,7 @@ function adapt(tool) {
   const properties = {};
   for (const key of SHORT_SET[tool.name]) if (schema.properties?.[key]) properties[key] = schema.properties[key];
   if (PAGED.has(tool.name)) properties.from = { type: 'integer', description: 'С какой строки ответа продолжить' };
+  if (tool.name === 'read_bytes') properties.xor = { type: 'string', description: 'Ключ в hex: показать байты после XOR с ним. Сам XOR не считай' };
   return {
     description: HINTS[tool.name],
     input_schema: { type: 'object', properties, required: (schema.required || []).filter((k) => properties[k]) },
@@ -243,8 +276,12 @@ class Reverse {
     const args = {};
     for (const key of SHORT_SET[tool.rawName]) if (input?.[key] !== undefined) args[key] = input[key];
     if (tool.rawName === 'inspect_pe_imports') args.path = this.active.file;
+    const bytes = tool.rawName === 'read_bytes';
+    const key = bytes && input?.xor !== undefined ? xorKey(input.xor) : null;
+    if (bytes && args.length !== undefined) args.length = Math.min(Math.max(1, Math.floor(Number(args.length)) || 16), BYTES_MAX);
     try {
-      return shrink(await this.raw(tool.rawName, args, { signal, timeoutMs: CALL_MS }), { from: input?.from, paged: PAGED.has(tool.rawName) });
+      const answer = await this.raw(tool.rawName, args, { signal, timeoutMs: CALL_MS });
+      return shrink((bytes && showBytes(answer, key)) || answer, { from: input?.from, paged: PAGED.has(tool.rawName) });
     } catch (e) {
       throw new Error(shortError(e));
     }

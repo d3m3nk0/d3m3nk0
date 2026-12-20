@@ -122,7 +122,7 @@ async function main() {
     assert.ok(ended[0].ok, ended[0].output);
     assert.match(ended[0].output, /procedure_count.*2/);
     const got = names(agent).filter((n) => n.startsWith('mcp__'));
-    assert.deepStrictEqual(got.sort(), ['inspect_pe_imports', 'list_procedures', 'list_strings', 'procedure_pseudo_code', 'search_strings', 'xrefs'].map((n) => `mcp__lab__${n}`).sort());
+    assert.deepStrictEqual(got.sort(), ['inspect_pe_imports', 'list_procedures', 'list_strings', 'procedure_pseudo_code', 'read_bytes', 'search_strings', 'xrefs'].map((n) => `mcp__lab__${n}`).sort());
     assert.ok(!JSON.stringify(agent.toolDefs.filter((d) => d.name.startsWith('mcp__'))).match(/"(path|document|detail|analysis|max_dlls)"/), 'лишние параметры модели не показываем');
     assert.deepStrictEqual(calls().map(([n]) => n), ['open_binary', 'binary_overview']);
     assert.strictEqual(fs.realpathSync(calls()[0][1].path), fs.realpathSync(APP));
@@ -137,7 +137,7 @@ async function main() {
 
     // Инструмент плагина вне набора не выполняется, даже если модель знает имя.
     const n = calls().length;
-    for (const bad of ['gdb_console', 'set_comment', 'read_bytes', 'open_binary']) await agent.send(call(`mcp__lab__${bad}`, { command: 'run' }));
+    for (const bad of ['gdb_console', 'set_comment', 'procedure_assembly', 'open_binary']) await agent.send(call(`mcp__lab__${bad}`, { command: 'run' }));
     assert.strictEqual(calls().length, n);
     assert.ok(ended.slice(2).every((e) => !e.ok));
     assert.strictEqual(JSON.stringify(agent.config.mcpServers), before);
@@ -209,6 +209,24 @@ async function main() {
     assert.match(shrink('просто текст'), /просто текст/);
     assert.match(shrink(JSON.stringify({ normalized_result: [] })), /ничего не найдено/);
     assert.ok(shrink('x'.repeat(50000)).length < 8000, 'одна длинная строка тоже режется');
+  });
+
+  await check('байты: таблица с адресами, XOR считает программа, а не модель', async () => {
+    const { agent } = makeAgent();
+    await agent.reverse.open({ path: 'app.exe' }, { workdir: WORK });
+    const read = (input) => agent.reverse.call('mcp__lab__read_bytes', { address: '0x140003260', length: 19, ...input });
+    const plain = await read();
+    assert.match(plain, /^0x140003260: 31 35 2e 36 77 68 6a 68 6c 00 .*15\.6whjhl/m);
+    assert.match(plain, /^0x140003270: 00 41 42 .*\.AB/m);
+    const solved = await read({ xor: '0x5A' });
+    assert.match(solved, /^0x140003260: 6b 6f 74 6c 2d 32 30 32 36 5a .*kotl-2026Z/m);
+    assert.match(solved, /^0x140003260: 31 35 2e 36 /m, 'исходные байты тоже видны: иначе модель их выдумывает');
+    assert.ok(!('xor' in calls().at(-1)[1]), 'xor плагину не уходит');
+    // Ключ из нескольких байтов идёт по кругу от начала.
+    assert.match(await read({ xor: '31 35' }), /^0x140003260: 00 00 1f 03 46 5d/m);
+    for (const bad of ['', 'пароль', '5', 'zz']) await assert.rejects(read({ xor: bad }), /xor/, bad);
+    await read({ length: 1e9 });
+    assert.ok(calls().at(-1)[1].length <= 1024);
   });
 
   await check('инструкция и скилл — только в режиме', async () => {
