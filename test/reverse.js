@@ -229,6 +229,26 @@ async function main() {
     assert.ok(calls().at(-1)[1].length <= 1024);
   });
 
+  await check('адрес, сдвинутый списком строк, исправляется по прочитанному коду', async () => {
+    const { agent } = makeAgent();
+    await agent.reverse.open({ path: 'app.exe' }, { workdir: WORK });
+    const read = (address) => agent.reverse.call('mcp__lab__read_bytes', { address, length: 9, xor: '5a' });
+    const sent = () => calls().at(-1)[1];
+    await read('0x140003261');
+    assert.strictEqual(sent().address, '0x140003261', 'код ещё не читали — исправлять не по чему');
+    await agent.reverse.call('mcp__lab__procedure_pseudo_code', { procedure: 'check' });
+    const fixed = await read('0x140003261');
+    assert.deepStrictEqual(sent(), { address: '0x140003260', length: 9 });
+    assert.match(fixed, /0x140003260, а не 0x140003261/);
+    // Нужен именно этот адрес — повторный вызов его и прочитает.
+    await read('0x140003261');
+    assert.strictEqual(sent().address, '0x140003261');
+    for (const far of ['0x140003260', '0x140003270', '0x14000325f', 'main']) {
+      await read(far);
+      assert.strictEqual(sent().address, far);
+    }
+  });
+
   await check('инструкция и скилл — только в режиме', async () => {
     assert.match(buildSystemPrompt(base), /reverse_open.*defender-reverse|defender-reverse.*reverse_open/);
     const { agent } = makeAgent({ config: { defenderActive: false } });

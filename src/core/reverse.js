@@ -32,6 +32,7 @@ const CALL_MS = 120000;
 const RESULT_TOKENS = 1500; // по оценке; адреса и hex настоящая модель считает дороже
 const LINE_MAX = 400;
 const BYTES_MAX = 1024;
+const SHIFT_MAX = 8; // на сколько байт список строк может сдвинуть начало данных
 
 /**
  * Короткий набор: имя у плагина → параметры, которые видит модель. Имена — из
@@ -155,6 +156,11 @@ function showBytes(text, key) {
   ].join('\n');
 }
 
+/** Адреса данных, к которым обращается показанный код: DAT_140003260, s_Wrong_140003290, [0x140003270]. */
+function dataRefs(text) {
+  return [...String(text).matchAll(/\b(?:DAT|PTR|UNK|s|u)_(?:\w*_)?([0-9a-f]{6,16})\b|\[0x([0-9a-f]{6,16})\]/g)].map((m) => BigInt(`0x${m[1] || m[2]}`));
+}
+
 /** Ошибка плагина — страница JSON; модели и пользователю нужна причина. */
 function shortError(e) {
   const err = parse(e?.message)?.error;
@@ -240,7 +246,7 @@ class Reverse {
     // Переподключаем и для второго файла: от прошлого разбора ничего не остаётся.
     await this.close();
     const restore = this.mcp.status.some((s) => s.name === name) ? cfg : null;
-    this.active = { name, file, cloud: this.receivers(config), restore };
+    this.active = { name, file, cloud: this.receivers(config), restore, refs: new Set(), asked: new Set() };
     try {
       const raw = new Set();
       await this.mcp.connect(name, { ...cfg, tools: undefined }, {
@@ -268,6 +274,25 @@ class Reverse {
     return this.mcp.call(`mcp__${this.active.name}__${tool}`, args, opts);
   }
 
+  /**
+   * Список строк бывает сдвинут: первый байт данных, к которому обращается код, в строку
+   * не попадает, и модель читает таблицу со второго. Если прочитанный код называет адрес
+   * чуть раньше, берём его. Повторный вызов с тем же адресом выполняется как есть.
+   */
+  startOf(address) {
+    const raw = String(address);
+    const { refs, asked } = this.active;
+    if (!/^0x[0-9a-f]{1,16}$/i.test(raw)) return raw;
+    const at = BigInt(raw);
+    if (refs.has(at) || asked.has(at)) return raw;
+    for (let shift = 1n; shift <= SHIFT_MAX; shift++) {
+      if (!refs.has(at - shift)) continue;
+      asked.add(at);
+      return `0x${(at - shift).toString(16)}`;
+    }
+    return raw;
+  }
+
   /** Вызов модели: лишние параметры отбрасываются, путь — наш. */
   async call(fullName, input, { signal } = {}) {
     const verdict = this.decide(fullName);
@@ -279,9 +304,18 @@ class Reverse {
     const bytes = tool.rawName === 'read_bytes';
     const key = bytes && input?.xor !== undefined ? xorKey(input.xor) : null;
     if (bytes && args.length !== undefined) args.length = Math.min(Math.max(1, Math.floor(Number(args.length)) || 16), BYTES_MAX);
+    let note = '';
+    if (bytes && args.address !== undefined) {
+      const start = this.startOf(args.address);
+      if (start !== String(args.address)) {
+        note = `${tr('Адрес исправлен: код обращается к {right}, а не {wrong} — в списке строк начало сдвинуто. Нужен именно {wrong} — повтори вызов.', { right: start, wrong: clean(args.address, 40) })}\n`;
+        args.address = start;
+      }
+    }
     try {
       const answer = await this.raw(tool.rawName, args, { signal, timeoutMs: CALL_MS });
-      return shrink((bytes && showBytes(answer, key)) || answer, { from: input?.from, paged: PAGED.has(tool.rawName) });
+      if (/^procedure_(?:pseudo_code|assembly)$/.test(tool.rawName)) for (const ref of dataRefs(answer)) this.active?.refs.add(ref);
+      return note + shrink((bytes && showBytes(answer, key)) || answer, { from: input?.from, paged: PAGED.has(tool.rawName) });
     } catch (e) {
       throw new Error(shortError(e));
     }

@@ -40,7 +40,7 @@ const REVERSE = {
   search_strings: [tool('search_strings', { pattern: str, detail: str }, ['pattern']), () => evidence([row('0x3000', 'Access granted')])],
   list_procedures: [tool('list_procedures', { detail: str }), () => evidence([row('EXTERNAL:0x1', 'KERNEL32.DLL::CreateFileW', true), row('0x1000', 'main')])],
   xrefs: [tool('xrefs', { address: str }), () => evidence(['0x10d1'])],
-  procedure_pseudo_code: [tool('procedure_pseudo_code', { procedure: str, analysis: str, detail: str }, ['procedure']), () => evidence('\r\nint main(void)\r\n{\r\n  return 0;\r\n}\r\n')],
+  procedure_pseudo_code: [tool('procedure_pseudo_code', { procedure: str, analysis: str, detail: str }, ['procedure']), (a) => evidence(a.procedure === 'check' ? 'if (x != (&DAT_140003260)[i]) return 0;' : '\r\nint main(void)\r\n{\r\n  return 0;\r\n}\r\n')],
   read_bytes: [tool('read_bytes', { address: str, length: { type: 'integer' } }, ['address']), (a) => evidence({ address: a.address, bytes_hex: '31352e3677686a686c00000000000000004142', complete: true })],
   // Сервер сам говорит, что инструмент что-то портит: имя из набора не помогает.
   procedure_assembly: [tool('procedure_assembly', { procedure: str }, ['procedure'], { destructiveHint: true }), () => 'не должен вызываться'],
