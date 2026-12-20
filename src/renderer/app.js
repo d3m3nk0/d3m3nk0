@@ -969,7 +969,8 @@ function setModeMenu(open) {
 modeBtn.onclick = () => setModeMenu(modeMenu.hidden);
 
 $('mcp-badge').onclick = () => openSettings('plugins');
-$('sb-version').onclick = () => showAbout();
+let newVersion = null; // есть на GitHub, но ещё не поставлена
+$('sb-version').onclick = () => (newVersion ? checkUpdate() : showAbout());
 
 // Всплывающие меню строки состояния и поля ввода: клик мимо и Esc закрывают.
 document.addEventListener('click', (e) => {
@@ -1415,6 +1416,21 @@ window.d3.onPermission((req) => {
   showPermission(req);
   if (talking) speakText(tr('Нужно ваше решение: посмотрите на экран.')); // голосом не подтверждается
 });
+
+// Звук уведомления. В разговоре без рук его услышал бы микрофон, а вслух прочитанный
+// ответ и так слышно.
+window.d3.onSound((kind) => {
+  if (talking || (kind === 'ready' && voiceCfg().speak)) return;
+  window.Sounds.play(kind);
+});
+for (const b of document.querySelectorAll('[data-sound]')) b.onclick = () => window.Sounds.play(b.dataset.sound);
+
+// Вышла новая версия: пометка у номера внизу остаётся, пока не обновят.
+window.d3.onUpdateAvailable((version) => {
+  newVersion = version;
+  refreshProfile();
+});
+window.d3.onUpdateOpen(() => checkUpdate());
 
 // Клик по уведомлению «ответ готов». Пока агент занят другим чатом, чат не меняем:
 // загрузка чата прервала бы ответ.
@@ -2515,7 +2531,7 @@ const profileMenu = $('profile-menu');
 async function refreshProfile() {
   const info = await window.d3.appInfo();
   $('app-version').textContent = info.versionShort || ''; // из package.json, через главный процесс
-  $('sb-version').textContent = `v${info.version}`;
+  $('sb-version').textContent = newVersion ? tr('v{version} → {latest}: обновить', { version: info.version, latest: newVersion }) : `v${info.version}`;
   $('pf-name').textContent = info.name;
   // Фото, если выбрано, иначе первая буква имени — внизу слева и в настройках.
   for (const node of [$('pf-avatar'), $('pm-avatar'), $('s-avatar')]) {

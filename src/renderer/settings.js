@@ -41,6 +41,7 @@ const SETTING_FIELDS = [
   { id: 's-permission', key: 'permissionMode' },
   { id: 's-language', key: 'language' },
   { id: 's-notify', key: 'notify', ...YES },
+  { id: 's-notify-sound', key: 'notifySound', ...YES },
   { id: 's-creator', key: 'creatorMode', ...YES },
   { id: 's-creator-repo', key: 'creatorRepo' },
   { id: 's-defender', key: 'defenderMode', ...YES },

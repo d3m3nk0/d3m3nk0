@@ -114,13 +114,17 @@ const notifier = createNotifier({
   getWindow: () => win,
   tr,
   onOpen: (id) => win.webContents.send('chat:open', { id, current: id === session.id }),
+  onUpdate: () => win.webContents.send('update:open'),
+  onSound: (kind) => config.notifySound !== false && win.webContents.send('sound', kind),
 });
+const chatName = () => Session.list().find((s) => s.id === session.id)?.name;
 
 function askPermission(req) {
   return new Promise((resolve) => {
     pendingPermissions.set(req.id, resolve);
-    if (win && !win.isDestroyed()) win.webContents.send('permission:request', req);
-    else resolve(false);
+    if (!win || win.isDestroyed()) return resolve(false);
+    win.webContents.send('permission:request', req);
+    if (config.notify !== false) notifier.question({ sessionId: session.id, chat: chatName() });
   });
 }
 
@@ -403,7 +407,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   }
   config = saveConfig(clean);
   // Имя и уведомление агента не касаются: пересборка прервала бы ответ.
-  if (Object.keys(clean).every((k) => ['displayName', 'notify'].includes(k))) return { ok: true };
+  if (Object.keys(clean).every((k) => ['displayName', 'notify', 'notifySound'].includes(k))) return { ok: true };
   I18N.setLang(config.language);
   await buildAgent(journalHistory());
   const cur = live();
@@ -530,6 +534,24 @@ ipcMain.handle('update:check', async () => {
     updating = false;
   }
 });
+
+/**
+ * Проверка без вопроса: вскоре после запуска и раз в 6 часов. Ничего не ставит, только
+ * сообщает; о каждой версии уведомление одно. Папку, которую обновить нельзя (своя
+ * ветка, правки), не беспокоит. Выключается вместе с уведомлениями.
+ */
+async function lookForUpdate() {
+  if (updating || config.notify === false) return;
+  const r = await updater.checkUpdate({ running: VERSION }).catch(() => null);
+  if (!r?.ok || r.state !== 'available' || r.blocked || !win || win.isDestroyed()) return;
+  win.webContents.send('update:available', r.latest);
+  if (config.updateNotified !== r.latest && notifier.updateFound(r.latest)) config = saveConfig({ updateNotified: r.latest });
+}
+// Только у обычного запуска: тесты и снимки окна в сеть не ходят.
+if (process.env.D3M3NK0_LAUNCHER === '1' && !process.env.D3M3NK0_SCREENSHOT && !process.env.D3M3NK0_SMOKE) {
+  setTimeout(lookForUpdate, 20 * 1000);
+  setInterval(lookForUpdate, 6 * 3600 * 1000);
+}
 
 // Чем кончилось прошлое обновление: окно спрашивает при запуске, ответ — один раз.
 ipcMain.handle('update:result', () => {
@@ -1066,8 +1088,7 @@ ipcMain.handle('agent:compact', async () => {
 // Ход окончен и очередь пуста: уведомить, если на окно не смотрят.
 ipcMain.handle('turn:done', (_e, outcome) => {
   if (config.notify === false) return false; // выключено в настройках
-  const chat = Session.list().find((s) => s.id === session.id)?.name;
-  return notifier.turnDone({ outcome, sessionId: session.id, chat });
+  return notifier.turnDone({ outcome, sessionId: session.id, chat: chatName() });
 });
 
 ipcMain.handle('agent:abort', () => {

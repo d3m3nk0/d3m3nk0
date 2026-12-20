@@ -1,11 +1,14 @@
 'use strict';
 
 /**
- * Уведомление системы «ответ готов»: когда ход окончен, а окно свёрнуто или не
- * в фокусе. Когда ход окончен совсем (очередь сообщений пуста), решает страница.
+ * Уведомления системы. «Ответ готов» и «агент ждёт решения» — когда окно свёрнуто
+ * или не в фокусе; «вышла новая версия» — всегда. Когда ход окончен совсем
+ * (очередь сообщений пуста), решает страница.
  *
  * Живёт не больше одного уведомления: новое заменяет старое, а когда человек
  * вернулся в окно, оно убирается и из центра уведомлений.
+ *
+ * Звук — свой (src/renderer/sounds.js), поэтому системный выключен.
  */
 
 const TITLES = {
@@ -21,9 +24,11 @@ const isWatched = (win) => win.isVisible() && !win.isMinimized() && win.isFocuse
  * @param Notification класс Electron (в тестах — подмена)
  * @param getWindow    () => BrowserWindow | null
  * @param tr           перевод
- * @param onOpen       (sessionId) => void: по уведомлению кликнули, окно уже показано
+ * @param onOpen       (sessionId) => void: по уведомлению о чате кликнули, окно уже показано
+ * @param onUpdate     () => void: кликнули по уведомлению о новой версии
+ * @param onSound      ('ready' | 'ask' | 'update') => void: уведомление показано, нужен звук
  */
-function createNotifier({ Notification, getWindow, tr, onOpen }) {
+function createNotifier({ Notification, getWindow, tr, onOpen, onUpdate = () => {}, onSound = () => {} }) {
   let current = null; // ссылка нужна и для того, чтобы сборщик мусора не унёс обработчик клика
 
   function clear() {
@@ -32,12 +37,11 @@ function createNotifier({ Notification, getWindow, tr, onOpen }) {
     n?.close();
   }
 
-  /** Ход окончен. true — уведомление показано. «Стоп» нажал сам человек — молчим. */
-  function turnDone({ outcome, sessionId, chat }) {
+  function show({ title, body, sound, onClick, always = false }) {
     const win = getWindow();
-    if (!Object.hasOwn(TITLES, outcome) || !win || win.isDestroyed() || isWatched(win) || !Notification.isSupported()) return false;
+    if (!win || win.isDestroyed() || (!always && isWatched(win)) || !Notification.isSupported()) return false;
     clear();
-    const n = new Notification({ title: tr(TITLES[outcome]), body: chat || '' });
+    const n = new Notification({ title, body, silent: true });
     current = n;
     n.on('click', () => {
       if (current === n) current = null;
@@ -46,13 +50,28 @@ function createNotifier({ Notification, getWindow, tr, onOpen }) {
       if (w.isMinimized()) w.restore();
       w.show();
       w.focus();
-      onOpen(sessionId);
+      onClick();
     });
     n.show();
+    onSound(sound);
     return true;
   }
 
-  return { turnDone, clear };
+  /** Ход окончен. true — уведомление показано. «Стоп» нажал сам человек — молчим. */
+  function turnDone({ outcome, sessionId, chat }) {
+    if (!Object.hasOwn(TITLES, outcome)) return false;
+    return show({ title: tr(TITLES[outcome]), body: chat || '', sound: outcome === 'done' ? 'ready' : 'ask', onClick: () => onOpen(sessionId) });
+  }
+
+  /** Агент спрашивает разрешение и дальше без ответа не пойдёт. */
+  const question = ({ sessionId, chat }) =>
+    show({ title: tr('d3m3nk0: нужно ваше решение'), body: chat || '', sound: 'ask', onClick: () => onOpen(sessionId) });
+
+  /** На GitHub новая версия. */
+  const updateFound = (version) =>
+    show({ title: tr('d3m3nk0: вышла версия {version}', { version }), body: tr('Нажмите, чтобы посмотреть, что нового, и обновить'), sound: 'update', onClick: onUpdate, always: true });
+
+  return { turnDone, question, updateFound, clear };
 }
 
 module.exports = { createNotifier, TITLES };

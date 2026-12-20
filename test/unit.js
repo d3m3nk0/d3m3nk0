@@ -1474,6 +1474,7 @@ async function testNotify() {
   const { createNotifier } = require('../src/main/notify');
   const setup = ({ visible = true, minimized = false, focused = false, supported = true } = {}) => {
     const log = [];
+    const sounds = [];
     const shown = [];
     class Notification {
       static isSupported() { return supported; }
@@ -1486,8 +1487,8 @@ async function testNotify() {
       isDestroyed: () => false, isVisible: () => visible, isMinimized: () => minimized, isFocused: () => focused,
       restore: () => log.push('restore'), show: () => log.push('show'), focus: () => log.push('focus'),
     };
-    const notifier = createNotifier({ Notification, getWindow: () => win, tr: (s) => s, onOpen: (id) => log.push(id) });
-    return { notifier, shown, log };
+    const notifier = createNotifier({ Notification, getWindow: () => win, tr: (s) => s, onOpen: (id) => log.push(id), onUpdate: () => log.push('update'), onSound: (k) => sounds.push(k) });
+    return { notifier, shown, log, sounds };
   };
   const turn = { outcome: 'done', sessionId: 's1', chat: 'Мой чат' };
 
@@ -1499,7 +1500,7 @@ async function testNotify() {
     assert.strictEqual(setup({ focused: true, minimized: true }).notifier.turnDone(turn), true);
     const { notifier, shown } = setup();
     assert.strictEqual(notifier.turnDone(turn), true);
-    assert.deepStrictEqual(shown.map((n) => n.opts), [{ title: 'd3m3nk0: ответ готов', body: 'Мой чат' }]);
+    assert.deepStrictEqual(shown.map((n) => n.opts), [{ title: 'd3m3nk0: ответ готов', body: 'Мой чат', silent: true }]);
   });
 
   await check('уведомление: новое заменяет старое, возврат в окно убирает, клик открывает чат', () => {
@@ -1512,6 +1513,19 @@ async function testNotify() {
     notifier.turnDone(turn);
     notifier.clear();
     assert.strictEqual(shown[2].closed, true);
+  });
+
+  await check('уведомление: вопрос — когда не смотрят, новая версия — всегда; у каждого свой звук', () => {
+    const watched = setup({ focused: true });
+    assert.strictEqual(watched.notifier.question({ sessionId: 's1' }), false);
+    assert.strictEqual(watched.notifier.updateFound('1.2'), true);
+    watched.shown[0].click();
+    assert.deepStrictEqual([watched.sounds, watched.log], [['update'], ['show', 'focus', 'update']]);
+    const { notifier, sounds } = setup();
+    notifier.turnDone(turn);
+    notifier.turnDone({ ...turn, outcome: 'error' });
+    notifier.question({ sessionId: 's1', chat: 'Мой чат' });
+    assert.deepStrictEqual(sounds, ['ready', 'ask', 'ask']);
   });
 }
 

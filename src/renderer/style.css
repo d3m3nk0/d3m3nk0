@@ -1471,3 +1471,6 @@ dialog.settings-v2[open] { animation: dialog-in 0.22s cubic-bezier(.2, .8, .25, 
   #splash.leaving, #splash-bar span { transition: none; }
   dialog.settings-v2[open] { animation: none; }
 }
+
+/* Кнопка внутри текста: послушать звук уведомления. */
+.link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }

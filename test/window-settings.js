@@ -68,7 +68,7 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     assert.strictEqual(await evaluate(`document.getElementById('save-settings').hidden`), true, '«Сохранить» без правок');
     for (const [id, v] of [['s-maxtokens', '4096'], ['s-budget', '32000'], ['s-temperature', '0.7'], ['s-idle', '45'], ['s-truncate', '0']]) await type(id, v);
     await evaluate(`document.getElementById('s-notify').click()`);
-    assert.match(await text('settings-state'), /Длина ответа.*Уведомление/);
+    assert.match(await text('settings-state'), /Длина ответа.*Уведомления/);
     assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('.sv2-nav .dirty')].map((b) => b.dataset.tab)`), ['model', 'work']);
     await evaluate(`document.getElementById('save-settings').click()`);
     await until(`!document.getElementById('settings').open`);
@@ -82,6 +82,39 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     assert.strictEqual(await evaluate(`window.d3.turnDone('done')`), false);
     await evaluate(`window.d3.setConfig({ notify: true })`);
     assert.strictEqual(await evaluate(`window.d3.turnDone('done')`), true);
+  });
+
+  await check('звуки: три разных, слышны и не хрипят; с уведомлением, выключаются отдельно', async () => {
+    const heard = await evaluate(`Promise.all(Sounds.KINDS.map(async (kind) => {
+      const ctx = new OfflineAudioContext(1, 48000 * 1.5, 48000);
+      Sounds.build(ctx, kind, 0);
+      const data = (await ctx.startRendering()).getChannelData(0);
+      let peak = 0, sum = 0, last = 0, cross = 0;
+      data.forEach((v, i) => { const a = Math.abs(v); peak = Math.max(peak, a); sum += v * v; if (a > 0.01) last = i; if (i && (v > 0) !== (data[i - 1] > 0)) cross++; });
+      return { kind, peak, rms: Math.sqrt(sum / last), sec: last / 48000, cross };
+    }))`);
+    if (process.env.D3M3NK0_TEST_VERBOSE) console.log(heard);
+    for (const h of heard) assert.ok(h.peak > 0.1 && h.peak < 1 && h.sec > 0.4 && h.sec < 1.3, JSON.stringify(h));
+    await evaluate(`globalThis.played = []; Sounds.play = (kind) => played.push(kind); 0`);
+    await evaluate(`window.d3.turnDone('done')`);
+    await until(`played.length === 1`);
+    await evaluate(`window.d3.setConfig({ notifySound: false })`);
+    assert.strictEqual(await evaluate(`window.d3.turnDone('guard')`), true);
+    await evaluate(`window.d3.setConfig({ notifySound: true })`);
+    await evaluate(`window.d3.turnDone('guard')`);
+    await until(`played.length > 1`);
+    assert.deepStrictEqual(await evaluate(`played`), ['ready', 'ask']);
+  });
+
+  await check('новая версия: пометка у номера внизу, клик по ней и по уведомлению — проверка', async () => {
+    await inMain(`globalThis.asked = 0; electron.ipcMain.removeHandler('update:check'); electron.ipcMain.handle('update:check', () => { globalThis.asked++; return { ok: true, message: '' }; });
+      electron.BrowserWindow.getAllWindows()[0].webContents.send('update:available', '9.9');`);
+    await until(`/→ 9\\.9/.test(document.getElementById('sb-version').textContent)`);
+    await evaluate(`document.getElementById('sb-version').click()`);
+    await until(`!document.getElementById('info-dialog').open`);
+    await inMain(`electron.BrowserWindow.getAllWindows()[0].webContents.send('update:open');`);
+    for (let i = 0; i < 50 && (await inMain(`return globalThis.asked`)) < 2; i++) await new Promise((r) => setTimeout(r, 60));
+    assert.strictEqual(await inMain(`return globalThis.asked`), 2);
   });
 
   await check('неверное число: окно открыто, ошибка у поля, в файле прежнее', async () => {
