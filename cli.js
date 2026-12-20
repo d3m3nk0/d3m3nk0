@@ -172,6 +172,7 @@ async function main() {
     if (text === '/exit' || text === '/quit') break;
     if (text === '/new') {
       agent.loadHistory([]);
+      await agent.reverse.close(); // плагин разбора — только на один чат
       console.log(tr('История очищена'));
       continue;
     }

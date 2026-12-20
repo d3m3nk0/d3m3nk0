@@ -72,6 +72,7 @@ const WIN_BASE = {
   DriverData: 'C:\\Windows\\System32\\Drivers\\DriverData',
   CUDA_PATH: 'C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.0',
   CUDA_PATH_V13_0: 'C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.0',
+  JAVA_HOME: 'C:\\Program Files\\Java',
   OLLAMA_FLASH_ATTENTION: '1',
   ANTHROPIC_API_KEY: FAKE,
   OPENAI_API_KEY: FAKE,
@@ -94,7 +95,7 @@ const WIN_BASE = {
 
   await check('childEnv: видеокарта — DriverData и CUDA_PATH* проходят, OLLAMA_* только через envPassthrough', () => {
     const env = childEnv({ base: WIN_BASE, platform: 'win32' });
-    for (const k of ['DriverData', 'CUDA_PATH', 'CUDA_PATH_V13_0']) assert.strictEqual(env[k], WIN_BASE[k], `нет ${k}`);
+    for (const k of ['DriverData', 'CUDA_PATH', 'CUDA_PATH_V13_0', 'JAVA_HOME']) assert.strictEqual(env[k], WIN_BASE[k], `нет ${k}`);
     assert.ok(!('OLLAMA_FLASH_ATTENTION' in env), 'личная настройка прошла без envPassthrough');
     const withPass = childEnv({ base: WIN_BASE, platform: 'win32', passthrough: ['OLLAMA_FLASH_ATTENTION'] });
     assert.strictEqual(withPass.OLLAMA_FLASH_ATTENTION, '1');

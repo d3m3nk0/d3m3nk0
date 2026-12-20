@@ -70,6 +70,11 @@ class McpManager {
     }
   }
 
+  /**
+   * opts.signal — «Стоп»: сервер не останется подключённым.
+   * opts.adapt(tool) → { description, input_schema } | null — чем инструмент будет
+   * для модели; null — не показывать (разбор программ, reverse.js).
+   */
   async connect(name, cfg, opts = {}) {
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
     const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
@@ -93,6 +98,13 @@ class McpManager {
     // окно ждало бы «Сохранить» без конца. Предел — startupTimeoutMs в конфиге.
     const limitMs = Number(cfg.startupTimeoutMs) > 0 ? Number(cfg.startupTimeoutMs) : STARTUP_TIMEOUT_MS;
     let timer;
+    let onAbort;
+    const stopped = new Promise((_, reject) => {
+      if (!opts.signal) return;
+      onAbort = () => reject(new Error(tr('прервано')));
+      if (opts.signal.aborted) onAbort();
+      else opts.signal.addEventListener('abort', onAbort, { once: true });
+    });
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(
         () => reject(new Error(tr('не ответил за {sec} с (проверьте команду запуска)', { sec: Math.round(limitMs / 1000) }))),
@@ -107,6 +119,7 @@ class McpManager {
           return client.listTools();
         })(),
         timeout,
+        stopped,
       ]);
     } catch (e) {
       // Процесс сервера мог уже запуститься. В servers он ещё не попал,
@@ -118,6 +131,7 @@ class McpManager {
       throw e;
     } finally {
       clearTimeout(timer);
+      if (onAbort) opts.signal.removeEventListener('abort', onAbort);
     }
 
     // Сервер может отдавать сотни инструментов, а они уходят в каждый запрос
@@ -128,12 +142,12 @@ class McpManager {
 
     const tools = (listed.tools || [])
       .filter((t) => (!allow || allow.has(t.name)) && !deny.has(t.name))
-      .map((t) => ({
-        name: `mcp__${name}__${t.name}`,
-        rawName: t.name,
-        description: t.description || '',
-        input_schema: t.inputSchema || { type: 'object', properties: {} },
-      }));
+      .map((t) => {
+        const own = { description: t.description || '', input_schema: t.inputSchema || { type: 'object', properties: {} } };
+        const shown = opts.adapt ? opts.adapt(t) : own;
+        return shown && { name: `mcp__${name}__${t.name}`, rawName: t.name, ...shown };
+      })
+      .filter(Boolean);
     this.servers.set(name, { client, tools, total: (listed.tools || []).length, stderr });
     return tools;
   }
@@ -188,10 +202,14 @@ class McpManager {
     return { serverName, entry: null, tool: null };
   }
 
-  async call(fullName, input) {
+  /** Без timeoutMs действует предел SDK — минута. */
+  async call(fullName, input, { signal, timeoutMs } = {}) {
     const { serverName, entry, tool } = this.route(fullName);
     if (!entry) throw new Error(tr('MCP-сервер не подключён: {name}', { name: serverName }));
-    const res = await entry.client.callTool({ name: tool.rawName, arguments: input || {} });
+    const res = await entry.client.callTool({ name: tool.rawName, arguments: input || {} }, undefined, {
+      ...(signal ? { signal } : {}),
+      ...(timeoutMs ? { timeout: timeoutMs } : {}),
+    });
     const parts = (res.content || [])
       .map((c) => (c.type === 'text' ? c.text : `[${c.type}]`))
       .filter(Boolean);

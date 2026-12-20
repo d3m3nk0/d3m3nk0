@@ -22,6 +22,7 @@ const { isDangerous } = require('./dangerous');
 const rulesMod = require('./rules');
 const { toolSchemas, defenderTools, runTool, outsidePath, overwriteTarget } = require('./tools');
 const { cloudReceivers } = require('./defender');
+const { Reverse } = require('./reverse');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
 const summarizer = require('./summarizer');
 const memory = require('./memory');
@@ -150,6 +151,7 @@ function buildSystemPrompt(config) {
       t('- Проверить компьютер — security_scan. Перед ним открой скилл defender-scan через skill_read: порядок, что обычно безобидно, чем подтвердить подозрение.'),
       t('- Проверить файл, письмо, ссылку или расширение браузера — скилл defender-file; сам файл смотрит file_check.'),
       t('- Проверить Wi-Fi и домашнюю сеть — network_check, перед ним скилл defender-network. Другими командами сеть не сканируй.'),
+      t('- Разобрать программу без запуска — скилл defender-reverse, затем reverse_open. Только свои, открытые, учебные программы и подозрительные файлы.'),
       t('- Осмотр ничего не меняет. Завершить процесс, удалить, отключить, отправить в карантин или поменять настройку — только после согласия пользователя на это действие.'),
       t('- Подозрительный файл не запускай: смотри подпись, хеш, строки и код.'),
       t('- Не подбирай пароли, не пиши эксплойты, не трогай чужие сети и устройства: предложи безопасный способ достичь той же цели.'),
@@ -279,6 +281,8 @@ class Agent {
     this.session = session;
     this.mcp = mcp;
     this.emit = emit || (() => {});
+    // Разбор программ в «Защитнике»: плагин подключается после вопроса и живёт, пока жив этот чат.
+    this.reverse = new Reverse({ mcp, getConfig: () => this.config, receivers: cloudReceivers, emit: this.emit });
     // Спросить некого (нет окна и терминала) — это отказ, а не «разрешено».
     this.askPermission = askPermission || (async () => false);
     this.rulesNoticed = null; // хэш файла правил, о котором уже сказали в чате
@@ -339,6 +343,7 @@ class Agent {
       creatorActive: !!this.config.creatorActive,
       defenderActive: !!this.config.defenderActive,
       cloud: this.config.defenderActive ? cloudReceivers(this.config) : [],
+      reverse: this.reverse,
       trusted: rulesMod.isTrusted(snap, this.config.rulesTrust),
       outside: (raw) => outsidePath(raw, workdir),
       overwrites: (raw) => {
@@ -399,6 +404,7 @@ class Agent {
   updateConfig(next) {
     if (this.busy) throw new Error(tr('Агент сейчас отвечает — смените профиль после ответа'));
     this.config = { ...next };
+    if (!next.defenderActive) this.reverse.close().catch(() => {});
     this.system = buildSystemPrompt(this.config);
   }
 
@@ -671,12 +677,13 @@ class Agent {
               defenderActive: !!this.config.defenderActive,
               cloud: !!this.config.defenderActive && cloudReceivers(this.config).length > 0,
               ownSkills: this.config.memory !== false,
+              reverse: this.reverse,
               signal: sig,
               resizeImage: this.imageResizer,
               cropImage: this.imageCropper,
             };
             output = call.name.startsWith('mcp__')
-              ? await this.mcp.call(call.name, call.input)
+              ? await (this.reverse.decide(call.name) ? this.reverse.call(call.name, call.input, { signal: sig }) : this.mcp.call(call.name, call.input))
               : await runTool(call.name, call.input || {}, ctx);
             if (call.name === 'write_file') {
               const file = overwriteTarget(call.input?.path, this.config.workdir);

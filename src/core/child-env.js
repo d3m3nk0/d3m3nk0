@@ -10,8 +10,8 @@
  *
  * Теперь передаётся только белый список:
  *   1. системные переменные, без которых не работают оболочка, npx, git
- *      (PATH, SystemRoot, ComSpec, PATHEXT, TEMP, USERPROFILE, APPDATA, HOME…)
- *      и программы на видеокарте (DriverData, CUDA_PATH);
+ *      (PATH, SystemRoot, ComSpec, PATHEXT, TEMP, USERPROFILE, APPDATA, HOME…),
+ *      программы на видеокарте (DriverData, CUDA_PATH) и Java (JAVA_HOME);
  *   2. имена из `envPassthrough` в config.json — явно разрешённые
  *      пользователем. Имя, похожее на ключ (KEY, TOKEN, SECRET, PASSWORD…),
  *      так не пропускается никогда;
@@ -42,6 +42,8 @@ const BASE_ALLOW = [
   'LOGONSERVER', 'SESSIONNAME', 'USERDOMAIN_ROAMINGPROFILE', 'NODEFAULTCURRENTDIRECTORYINEXEPATH',
   // видеокарта: папка данных драйверов и CUDA Toolkit (нужны программам на GPU)
   'DRIVERDATA', 'CUDA_PATH',
+  // папка Java: без неё плагин разбора (REA с Ghidra) не находит Java, даже если она есть в PATH
+  'JAVA_HOME',
 ];
 const BASE_SET = new Set(BASE_ALLOW);
 // Локаль: LC_ALL, LC_CTYPE и т. п.; версии CUDA: CUDA_PATH_V13_0 и т. п.

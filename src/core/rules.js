@@ -21,6 +21,8 @@
  *      осмотр (security_scan) — без вопроса, но с облачной моделью спрашивает;
  *      проверка файла (file_check) — ещё и о каждом файле вне рабочей папки;
  *      проверка сети (network_check) — ещё и о портах роутера, с его адресом; другой адрес — отказ;
+ *      разбор программы (reverse_open) — всегда вопрос; после него чтение этого файла
+ *      инструментами плагина (reverse.js) идёт без вопроса, кроме смены модели на облачную;
  *      список «это моё» (security_known) меняется только через вопрос;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
@@ -56,7 +58,7 @@ const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_s
 // не должно попасть туда молча, поэтому спрашивают и в allow-edits.
 const LASTING_TOOLS = new Set(['memory', 'skill_save']);
 const WRITE_TOOLS = new Set(['write_file', 'edit_file']);
-const PATH_TOOLS = new Set([...READ_ONLY_TOOLS, ...WRITE_TOOLS]);
+const PATH_TOOLS = new Set([...READ_ONLY_TOOLS, ...WRITE_TOOLS, 'reverse_open']);
 // Осмотр компьютера: только читает, но пути в проекте у него нет — правила paths не про него.
 READ_ONLY_TOOLS.add('security_scan');
 
@@ -565,6 +567,7 @@ function modeAsks(mode, toolName, input, alwaysAllow) {
  *   action: { tool, input } | { kind: 'internal', op }
  *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, defenderActive, trusted, outside(raw) → abs|null,
  *         cloud — кому, кроме этого компьютера, уйдёт история (defender.js),
+ *         reverse — разбор программ в этом чате (reverse.js),
  *         overwrites(raw) → abs|null — чужой файл, который заменит write_file }
  * → { verdict: 'allow'|'ask'|'deny', reason, source, outside?, offerAlways }
  *   source: hard | cloud | rules | outside | danger | opaque | overwrite | always | mode | internal.
@@ -623,6 +626,21 @@ function checkAction(action, ctx) {
     if (problem) return deny(problem, 'hard');
   }
 
+  const opensProgram = tool === 'reverse_open';
+  let openQuestion = null;
+  if (opensProgram) {
+    if (!defenderActive) return deny(tr('Разбор программ работает только в режиме «Защитник»'), 'hard');
+    const problem = pathProblem(input.path);
+    if (problem) return deny(problem, 'hard');
+    try {
+      openQuestion = ctx.reverse.question(input, cardText(absPath(workdir, input.path)));
+    } catch (e) {
+      return deny(e.message, 'hard');
+    }
+  }
+  const reading = defenderActive && tool.startsWith('mcp__') ? ctx.reverse?.decide(tool) : null;
+  if (reading?.deny) return deny(reading.deny, 'hard');
+
   const rules = snap.rules || null;
   const hits = []; // { policy, rule, verb }
   let pathAsk = false;
@@ -680,11 +698,13 @@ function checkAction(action, ctx) {
   if (outside && checksFile) reasons.push(tr('Проверить файл вне рабочей папки (только чтение, без запуска): {path}', { path: cardText(outside) }));
   const cloud = checksFile && ctx.cloud?.length > 0;
   if (cloud) reasons.push(tr('Итог проверки уйдёт в облако: {where}. В нём имя файла, издатель и адрес, откуда он скачан; сам файл и хеш не отправляются.', { where: ctx.cloud.join(', ') }));
+  if (openQuestion) reasons.push(openQuestion);
+  if (reading?.ask) reasons.push(reading.ask);
   if (dangerous) reasons.push(dangerReason(tool, input, workdir));
   if (away.length) reasons.push(outsideReason(away));
   if (reasons.length) {
-    const leaves = outside && (mode === 'yolo' || checksFile);
-    return ask(reasons.join('\n'), cloud ? 'cloud' : leaves || !dangerous ? 'outside' : 'danger', leaves ? { outside: true } : {});
+    const leaves = outside && (mode === 'yolo' || checksFile || opensProgram);
+    return ask(reasons.join('\n'), cloud || reading?.ask || (opensProgram && ctx.cloud?.length) ? 'cloud' : leaves || !dangerous ? 'outside' : 'danger', leaves ? { outside: true } : {});
   }
   const asked = hits.find((h) => h.policy === 'ask');
   if (asked) return ask(ruleReason(asked), 'rules');
@@ -693,6 +713,7 @@ function checkAction(action, ctx) {
   // 4. Режим «Защитник»: каждое изменение — отдельный вопрос, его не снимают ни
   // allow из файла, ни «Разрешать всегда» (поэтому и не предлагаем).
   if (defenderActive) {
+    if (reading?.allow) return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
     return modeAsks('ask', tool, input, []) ? ask(null, 'mode') : { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
   }
 
