@@ -43,11 +43,12 @@ const put = (name, data) => {
   return name;
 };
 const DEFENDER = { name: 'Windows Defender', state: 0x61100 };
-const OTHER = { name: 'Kaspersky', state: 0x41000 };
+const OTHER = { name: 'Other Antivirus', state: 0x41000 };
+const KAV = { name: 'Kaspersky', state: 0x41000 };
 const OFF = { name: 'Windows Defender', state: 0x60100 };
 
 /** Подставные PowerShell и антивирус; calls — что и как запускали. */
-function fake({ status = 'Valid', signer = 'Vendor', antivirus = [DEFENDER], av = { code: 0, out: '' }, calls = [] } = {}) {
+function fake({ status = 'Valid', signer = 'Vendor', antivirus = [DEFENDER], av = { code: 0, out: '' }, help = '/i0                Report only\n/i1                Disinfect object', calls = [] } = {}) {
   return {
     calls,
     platform: 'win32',
@@ -59,6 +60,7 @@ function fake({ status = 'Valid', signer = 'Vendor', antivirus = [DEFENDER], av 
     },
     exec: async (exe, args) => {
       calls.push({ exe, args });
+      if (args[0] === 'HELP') return { out: help, err: '', code: 0 };
       return { out: '', err: '', timedOut: false, ...av };
     },
   };
@@ -154,8 +156,59 @@ async function main() {
       assert.ok(!f.calls.some((c) => c.exe), 'антивирус запущен');
       assert.match(text, /антивирусом не проверен/i);
     }
-    assert.match(await look('setup.exe', fake({ antivirus: [OTHER, OFF] })), /Kaspersky.*правой кнопкой/);
+    assert.match(await look('setup.exe', fake({ antivirus: [OTHER, OFF] })), /Other Antivirus.*правой кнопкой/);
   });
+
+  // Вывод — как у настоящего Kaspersky 21.27; строка находки — предположение, настоящей мы не видели.
+  const kav = ({ rows = '', action = 'Report only', ...n } = {}) => {
+    const s = { processed: 1, ok: 1, detected: 0, suspicions: 0, skipped: 0, protected: 0, corrupted: 0, errors: 0, ...n };
+    return { code: 0, out: `; Action on detect:\t${action}\r\n; Scan archives:\tNo\r\n${rows}; Processed objects:\t${s.processed}\r\n; Total OK:\t${s.ok}\r\n; Total detected:\t${s.detected}\r\n; Suspicions:\t${s.suspicions}\r\n; Total skipped:\t${s.skipped}\r\n; Password protected:\t${s.protected}\r\n; Corrupted:\t${s.corrupted}\r\n; Errors:\t${s.errors}\r\n` };
+  };
+  const oldPf = process.env['ProgramFiles(x86)'];
+  process.env['ProgramFiles(x86)'] = path.join(TMP, 'pf');
+
+  await check('Kaspersky: не найден на диске — не проверен', async () => {
+    assert.match(await look('setup.exe', fake({ antivirus: [KAV, OFF] })), /антивирусом не проверен/i);
+  });
+
+  for (const v of ['Kaspersky 21.9', 'Kaspersky 21.27', 'Kaspersky Endpoint']) {
+    fs.mkdirSync(path.join(TMP, 'pf', 'Kaspersky Lab', v), { recursive: true });
+    fs.writeFileSync(path.join(TMP, 'pf', 'Kaspersky Lab', v, 'avp.com'), '');
+  }
+
+  await check('Kaspersky: сверка ключа со справкой, потом только /i0; чисто — по статистике', async () => {
+    const f = fake({ antivirus: [KAV, OFF], av: kav() });
+    const text = await look('setup.exe', f);
+    assert.match(text, /Kaspersky: угроз не нашёл/);
+    assert.match(text, /Замечаний: 0/);
+    const calls = f.calls.filter((c) => c.exe);
+    assert.deepStrictEqual(calls.map((c) => c.args), [['HELP', 'SCAN'], ['SCAN', path.join(WORK, 'setup.exe'), '/i0', '/fa']]);
+    assert.match(calls[1].exe, /Kaspersky 21\.27[\\/]avp\.com$/, 'самая новая версия');
+    assert.match(await look('table.docx', fake({ antivirus: [KAV], av: kav() })), /внутрь архива антивирус не заглядывал/);
+  });
+
+  await check('Kaspersky: справка не подтвердила /i0 — проверка не запускается', async () => {
+    for (const help of ['/i0  Disinfect object', '', '/i1  Report only']) {
+      const f = fake({ antivirus: [KAV], help, av: kav() });
+      assert.match(await look('setup.exe', f), /антивирусом не проверен/i);
+      assert.ok(!f.calls.some((c) => c.args?.[0] === 'SCAN'), help);
+    }
+  });
+
+  await check('Kaspersky: находка — первым замечанием; пропуск, ошибка, ноль объектов — «не проверен»', async () => {
+    const rows = `2026-12-20 08:00:00\t${path.join(WORK, 'setup.exe')}\tdetected\tEICAR-Test-File\r\n`;
+    assert.match(await look('setup.exe', fake({ antivirus: [KAV], av: kav({ rows, ok: 0, detected: 1 }) })), /Kaspersky нашёл угрозу: .*EICAR-Test-File/);
+    assert.match(await look('setup.exe', fake({ antivirus: [KAV], av: kav({ ok: 0, detected: 1 }) })), /Kaspersky нашёл угрозу/, 'без названия — всё равно угроза');
+    assert.match(await look('setup.exe', fake({ antivirus: [KAV], av: kav({ suspicions: 1 }) })), /нашёл угрозу/);
+    for (const n of [{ processed: 0, ok: 0 }, { ok: 0, skipped: 1 }, { protected: 1 }, { errors: 1 }, { corrupted: 1 }]) {
+      const text = await look('setup.exe', fake({ antivirus: [KAV], av: kav(n) }));
+      assert.match(text, /антивирусом не проверен/i, JSON.stringify(n));
+      assert.ok(!/угроз не нашёл/.test(text));
+    }
+    for (const av of [{ code: 0, out: '' }, { code: null, timedOut: true }]) assert.match(await look('setup.exe', fake({ antivirus: [KAV], av })), /антивирусом не проверен/i);
+  });
+  if (oldPf === undefined) delete process.env['ProgramFiles(x86)'];
+  else process.env['ProgramFiles(x86)'] = oldPf;
 
   await check('облачная модель: хеша в итоге нет', async () => {
     const text = await look('setup.exe', fake(), { cloud: true });

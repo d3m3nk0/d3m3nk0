@@ -25,6 +25,7 @@ const { tr } = require('../i18n/i18n');
 const HEAD = 4096;
 const SIGNATURE_MS = 24000;
 const ANTIVIRUS_MS = 120000;
+const CONFIRM_MS = 20000;
 
 /* ----------------------------------- тип ----------------------------------- */
 
@@ -142,11 +143,40 @@ async function signature(file, { ext, type }, { run, signal }, add) {
 
 /* ------------------------------- антивирус ------------------------------- */
 
+/** avp.com домашнего Kaspersky: папка — с номером версии, берём новейшую. Нет — null. */
+function kasperskyExe() {
+  const home = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Kaspersky Lab');
+  try {
+    const names = fs.readdirSync(home).filter((n) => /^Kaspersky \d[\d.]*$/.test(n)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+    return names.map((n) => path.join(home, n, 'avp.com')).find((f) => fs.existsSync(f)) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Итог Kaspersky — по статистике: код ответа у него 0, даже если файла нет. */
+function readKaspersky({ out, err }) {
+  const text = String(out);
+  const n = (name) => Number(text.match(new RegExp(`^; ${name}:\\s*(\\d+)\\s*$`, 'm'))?.[1] ?? NaN);
+  const bad = n('Total detected') + n('Suspicions');
+  if (bad > 0) {
+    const rows = text.split(/\r?\n/).filter((l) => !l.startsWith(';') && /\t.*(?:detected|suspici)/i.test(l)).map((l) => l.split('\t').slice(2).join(' '));
+    return { threat: [...new Set(rows)].join(', ') || tr('название не прочитано') };
+  }
+  const rest = ['Total skipped', 'Password protected', 'Corrupted', 'Errors'].map(n);
+  if (bad === 0 && n('Processed objects') > 0 && n('Total OK') === n('Processed objects') && rest.every((x) => x === 0)) {
+    return { clean: true, archives: !/^; Scan archives:\s*No\s*$/m.test(text) };
+  }
+  return { error: clean(err, 160) || tr('файл пропущен или проверка не закончена') };
+}
+
 /**
  * Антивирусы, у которых ключ «только отчёт» подтверждён документацией производителя.
  * Defender: -DisableRemediation — после находки ничего не делает, находки пишет в вывод; код 2 —
  * «найдено» или «ошибка». learn.microsoft.com/defender-endpoint/command-line-arguments-microsoft-defender-antivirus
- * read() → { clean } | { threat } | { error }.
+ * Kaspersky: /i0 — Report only (встроенная справка 21.27, avp.com HELP SCAN); без ключа спросит или вылечит.
+ * Смысл ключа сверяем со справкой перед каждой проверкой (confirm): программа обновляется сама.
+ * read() → { clean, archives } | { threat } | { error }; archives: false — внутрь архивов не смотрел.
  */
 const ENGINES = [{
   match: /\bdefender\b/i,
@@ -158,9 +188,15 @@ const ENGINES = [{
     if (code === 0) return { clean: true };
     return { error: clean(err || out, 160) || tr('код {code}', { code }) };
   },
+}, {
+  match: /^kaspersky\b/i,
+  exe: kasperskyExe,
+  confirm: { args: ['HELP', 'SCAN'], test: /^\s*\/i0\s+Report only\s*$/im },
+  args: (file) => ['SCAN', file, '/i0', '/fa'],
+  read: readKaspersky,
 }];
 
-async function antivirus(file, { run, exec, signal }, add) {
+async function antivirus(file, { type }, { run, exec, signal }, add) {
   const not = (reason) => {
     add(2, tr('антивирусом не проверен: {reason}', { reason }));
     return tr('не проверен');
@@ -176,13 +212,20 @@ async function antivirus(file, { run, exec, signal }, add) {
   if (!on.length) return not(tr('нет включённого антивируса'));
   const name = clean(on[0].name, 60);
   const engine = ENGINES.find((e) => on.some((p) => e.match.test(p.name)));
-  if (!engine) return not(tr('{name} отсюда не запускаю — нет подтверждённого режима «только отчёт». Проверьте файл сами: правой кнопкой по нему в Проводнике', { name }));
+  const exe = engine?.exe();
+  const opts = { timeoutMs: ANTIVIRUS_MS, signal };
+  const sure = exe && (!engine.confirm || engine.confirm.test.test((await exec(exe, engine.confirm.args, { ...opts, timeoutMs: CONFIRM_MS })).out));
+  if (!sure) return not(tr('{name} отсюда не запускаю — нет подтверждённого режима «только отчёт». Проверьте файл сами: правой кнопкой по нему в Проводнике', { name }));
   const used = clean(on.find((p) => engine.match.test(p.name)).name, 60);
-  const res = await exec(engine.exe(), engine.args(file), { timeoutMs: ANTIVIRUS_MS, signal });
+  const res = await exec(exe, engine.args(file), opts);
   if (res.timedOut) return not(tr('не уложился в {n} с', { n: ANTIVIRUS_MS / 1000 }));
   const r = engine.read(res);
   if (r.error) return not(`${used}: ${r.error}`);
-  if (r.clean) return tr('{name}: угроз не нашёл', { name: used });
+  if (r.clean) {
+    const closed = r.archives === false && ['zip', '7z', 'rar'].includes(type?.id);
+    if (closed) add(3, tr('внутрь архива антивирус не заглядывал: после распаковки проверьте файлы отдельно'));
+    return tr('{name}: угроз не нашёл', { name: used });
+  }
   const text = tr('{name} нашёл угрозу: {threat}', { name: used, threat: clean(r.threat, 200) });
   add(0, text);
   return text;
@@ -245,7 +288,7 @@ async function checkFile(input, ctx, { platform = process.platform, run = scan.r
   const windows = platform === 'win32';
   const env = { run, exec, signal };
   const [from, sign, av] = windows
-    ? await Promise.all([zoneText(file), signature(file, kind, env, add), antivirus(file, env, add)])
+    ? await Promise.all([zoneText(file), signature(file, kind, env, add), antivirus(file, kind, env, add)])
     : [only, only, only];
   stopped();
 
