@@ -230,11 +230,13 @@ async function main() {
   if (process.platform === 'win32') {
     // Настоящий PowerShell, но без осмотра: только передача данных и остановка.
     await check('запуск PowerShell: русский текст через stdin, предел времени отдаёт готовое, «Стоп» прерывает', async () => {
-      const out = await scan.runPowerShell(scan.SCRIPTS.signatures, { stdin: JSON.stringify(["C:\\нет такого\\'файл' $x.exe"]), timeoutMs: 30000 });
+      // Первый запуск PowerShell на свежей машине GitHub — до полуминуты, отсюда большой запас.
+      const out = await scan.runPowerShell(scan.SCRIPTS.signatures, { stdin: JSON.stringify(["C:\\нет такого\\'файл' $x.exe"]), timeoutMs: 120000 });
+      assert.strictEqual(out.timedOut, false, 'PowerShell не успел запуститься');
       assert.deepStrictEqual(JSON.parse(out.out), { path: "C:\\нет такого\\'файл' $x.exe", status: 'Missing' }, out.err);
       const slow = "[Console]::Out.WriteLine('готово'); [Threading.Thread]::Sleep(60000)";
       const started = Date.now();
-      const cut = await scan.runPowerShell(slow, { timeoutMs: 4000 });
+      const cut = await scan.runPowerShell(slow, { timeoutMs: 8000 });
       assert.strictEqual(cut.timedOut, true);
       assert.ok(cut.out.length > 0, 'вывод до остановки сохранён');
       const ac = new AbortController();
