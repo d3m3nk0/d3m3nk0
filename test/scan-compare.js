@@ -85,7 +85,12 @@ const fakeRun = (raw, { signatures = {}, fail = {} } = {}) => async (script, opt
   if (section !== 'signatures') return { out: JSON.stringify(raw[section]), code: 0 };
   return { out: JSON.parse(opts.stdin).map((p) => JSON.stringify({ path: p, ...(signatures[p] || { status: 'Valid', signer: 'X' }) })).join('\n'), code: 0 };
 };
-const look = (raw, opts = {}, input = {}) => scan.runScan(input, { platform: 'win32', run: fakeRun(raw, opts) });
+/** Снимок назван по миллисекундам: поддельный осмотр быстрее, и следующий затёр бы его — ждём новую. */
+const look = async (raw, opts = {}, input = {}) => {
+  const last = Date.now();
+  while (Date.now() === last) await new Promise((r) => setTimeout(r, 1));
+  return scan.runScan(input, { platform: 'win32', run: fakeRun(raw, opts) });
+};
 /** Часть итога про изменения. */
 const changesOf = (text) => text.slice(text.indexOf('## Что изменилось')).split('\n\n')[0];
 const edit = (fn) => {
