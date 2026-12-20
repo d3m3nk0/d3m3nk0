@@ -159,10 +159,10 @@ async function main() {
     assert.match(await look('setup.exe', fake({ antivirus: [OTHER, OFF] })), /Other Antivirus.*правой кнопкой/);
   });
 
-  // Вывод — как у настоящего Kaspersky 21.27; строка находки — предположение, настоящей мы не видели.
+  // Вывод — как у настоящего Kaspersky 21.27, строки находки — с тестового файла EICAR.
   const kav = ({ rows = '', action = 'Report only', ...n } = {}) => {
     const s = { processed: 1, ok: 1, detected: 0, suspicions: 0, skipped: 0, protected: 0, corrupted: 0, errors: 0, ...n };
-    return { code: 0, out: `; Action on detect:\t${action}\r\n; Scan archives:\tNo\r\n${rows}; Processed objects:\t${s.processed}\r\n; Total OK:\t${s.ok}\r\n; Total detected:\t${s.detected}\r\n; Suspicions:\t${s.suspicions}\r\n; Total skipped:\t${s.skipped}\r\n; Password protected:\t${s.protected}\r\n; Corrupted:\t${s.corrupted}\r\n; Errors:\t${s.errors}\r\n` };
+    return { code: s.detected ? 2 : 0, out: `; Action on detect:\t${action}\r\n; Scan archives:\tNo\r\n${rows}; Processed objects:\t${s.processed}\r\n; Total OK:\t${s.ok}\r\n; Total detected:\t${s.detected}\r\n; Suspicions:\t${s.suspicions}\r\n; Total skipped:\t${s.skipped}\r\n; Password protected:\t${s.protected}\r\n; Corrupted:\t${s.corrupted}\r\n; Errors:\t${s.errors}\r\n` };
   };
   const oldPf = process.env['ProgramFiles(x86)'];
   process.env['ProgramFiles(x86)'] = path.join(TMP, 'pf');
@@ -196,8 +196,9 @@ async function main() {
   });
 
   await check('Kaspersky: находка — первым замечанием; пропуск, ошибка, ноль объектов — «не проверен»', async () => {
-    const rows = `2026-12-20 08:00:00\t${path.join(WORK, 'setup.exe')}\tdetected\tEICAR-Test-File\r\n`;
-    assert.match(await look('setup.exe', fake({ antivirus: [KAV], av: kav({ rows, ok: 0, detected: 1 }) })), /Kaspersky нашёл угрозу: .*EICAR-Test-File/);
+    const line = `\t${path.join(WORK, 'setup.exe')}\t`;
+    const rows = `2026-12-20 08:00:00 ${line}detected\tEICAR-Test-File\r\nProgress 0%...\r2026-12-20 08:00:00${line}skipped\r\n`;
+    assert.match(await look('setup.exe', fake({ antivirus: [KAV], av: kav({ rows, ok: 0, detected: 1 }) })), /Kaspersky нашёл угрозу: EICAR-Test-File$/m);
     assert.match(await look('setup.exe', fake({ antivirus: [KAV], av: kav({ ok: 0, detected: 1 }) })), /Kaspersky нашёл угрозу/, 'без названия — всё равно угроза');
     assert.match(await look('setup.exe', fake({ antivirus: [KAV], av: kav({ suspicions: 1 }) })), /нашёл угрозу/);
     for (const n of [{ processed: 0, ok: 0 }, { ok: 0, skipped: 1 }, { protected: 1 }, { errors: 1 }, { corrupted: 1 }]) {

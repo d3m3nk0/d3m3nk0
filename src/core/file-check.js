@@ -154,13 +154,13 @@ function kasperskyExe() {
   }
 }
 
-/** Итог Kaspersky — по статистике: код ответа у него 0, даже если файла нет. */
+/** Итог Kaspersky — по статистике: код ответа 0 бывает и тогда, когда файл не найден. */
 function readKaspersky({ out, err }) {
   const text = String(out);
   const n = (name) => Number(text.match(new RegExp(`^; ${name}:\\s*(\\d+)\\s*$`, 'm'))?.[1] ?? NaN);
   const bad = n('Total detected') + n('Suspicions');
   if (bad > 0) {
-    const rows = text.split(/\r?\n/).filter((l) => !l.startsWith(';') && /\t.*(?:detected|suspici)/i.test(l)).map((l) => l.split('\t').slice(2).join(' '));
+    const rows = text.split(/\r?\n/).map((l) => l.match(/\t(?:detected|suspici\w*)\t(.+)$/i)?.[1].trim()).filter(Boolean);
     return { threat: [...new Set(rows)].join(', ') || tr('название не прочитано') };
   }
   const rest = ['Total skipped', 'Password protected', 'Corrupted', 'Errors'].map(n);
