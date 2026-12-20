@@ -19,6 +19,7 @@
  *      вне рабочей папки, ask из файла, неразборчивая команда при запретах на пути;
  *   4. режим «Защитник»: команды, запись и MCP спрашивают всегда, п. 5 и 6 не действуют;
  *      осмотр (security_scan) — без вопроса, но с облачной моделью спрашивает;
+ *      проверка файла (file_check) — ещё и о каждом файле вне рабочей папки;
  *      список «это моё» (security_known) меняется только через вопрос;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
@@ -40,6 +41,7 @@ const { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, WRI
 const { outsidePaths } = require('./outside-paths');
 const { creatorBlock } = require('./creator');
 const { knownQuestion } = require('./scan-compare');
+const { pathProblem } = require('./file-check');
 
 const RULES_FILE = 'agent.permissions.json';
 const RULES_KEY = RULES_FILE; // ключ пути файла правил после нормализации
@@ -47,7 +49,7 @@ const POLICIES = new Set(['allow', 'ask', 'deny']);
 const SECTIONS = { paths: ['read', 'write'], commands: ['run'], tools: ['call'] };
 const RANK = { deny: 3, ask: 2, none: 1, allow: 0 };
 
-const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_search', 'view_image', 'read_pdf']);
+const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_search', 'view_image', 'read_pdf', 'file_check']);
 // Память и скиллы остаются на все будущие чаты: указание из прочитанного файла
 // не должно попасть туда молча, поэтому спрашивают и в allow-edits.
 const LASTING_TOOLS = new Set(['memory', 'skill_save']);
@@ -598,6 +600,13 @@ function checkAction(action, ctx) {
     return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
   }
 
+  const checksFile = tool === 'file_check';
+  if (checksFile) {
+    if (!defenderActive) return deny(tr('Проверка файла работает только в режиме «Защитник»'), 'hard');
+    const problem = pathProblem(input.path); // до ctx.outside: он уже обращается к диску
+    if (problem) return deny(problem, 'hard');
+  }
+
   const rules = snap.rules || null;
   const hits = []; // { policy, rule, verb }
   let pathAsk = false;
@@ -651,11 +660,15 @@ function checkAction(action, ctx) {
   const dangerous = isDangerous(tool, input, workdir);
   const reasons = [];
   if (outside && mode === 'yolo') reasons.push(tr('Путь вне рабочей папки: {path}. В yolo выход наружу — только с подтверждения', { path: outside }));
+  // Проверка файла наружу выходит, но каждый раз с вопросом: возвращает сведения о файле, а не содержимое.
+  if (outside && checksFile) reasons.push(tr('Проверить файл вне рабочей папки (только чтение, без запуска): {path}', { path: cardText(outside) }));
+  const cloud = checksFile && ctx.cloud?.length > 0;
+  if (cloud) reasons.push(tr('Итог проверки уйдёт в облако: {where}. В нём имя файла, издатель и адрес, откуда он скачан; сам файл и хеш не отправляются.', { where: ctx.cloud.join(', ') }));
   if (dangerous) reasons.push(dangerReason(tool, input, workdir));
   if (away.length) reasons.push(outsideReason(away));
   if (reasons.length) {
-    const leaves = outside && mode === 'yolo';
-    return ask(reasons.join('\n'), leaves || !dangerous ? 'outside' : 'danger', leaves ? { outside: true } : {});
+    const leaves = outside && (mode === 'yolo' || checksFile);
+    return ask(reasons.join('\n'), cloud ? 'cloud' : leaves || !dangerous ? 'outside' : 'danger', leaves ? { outside: true } : {});
   }
   const asked = hits.find((h) => h.policy === 'ask');
   if (asked) return ask(ruleReason(asked), 'rules');

@@ -54,6 +54,10 @@ function Part($name, $code) {
 const FINISH = `
 ConvertTo-Json -InputObject $o -Depth 4 -Compress`;
 
+// Какие антивирусы знает Центр безопасности: нужно и осмотру, и проверке файла (file-check.js).
+const ANTIVIRUS = `
+Part 'antivirus' { foreach ($a in Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct) { @{ name = [string]$a.displayName; state = [int]$a.productState } } }`;
+
 const SCRIPTS = {
   // admin: без прав администратора видны не все задачи — это учитывает сравнение.
   autostart: `${PRELUDE}
@@ -146,8 +150,10 @@ Part 'connections' { foreach ($c in $script:tcp) { if ([string]$c.State -eq 'Est
 Part 'udp' { foreach ($c in Get-NetUDPEndpoint) { Row 'UDP' $c.LocalAddress $c.LocalPort $c.OwningProcess } }
 ${FINISH}`,
 
-  protection: `${PRELUDE}
-Part 'antivirus' { foreach ($a in Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct) { @{ name = [string]$a.displayName; state = [int]$a.productState } } }
+  antivirus: `${PRELUDE}${ANTIVIRUS}
+${FINISH}`,
+
+  protection: `${PRELUDE}${ANTIVIRUS}
 Part 'firewalls' { foreach ($a in Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct) { @{ name = [string]$a.displayName; state = [int]$a.productState } } }
 Part 'profiles' { foreach ($p in Get-NetFirewallProfile) { @{ name = [string]$p.Name; enabled = [string]$p.Enabled } } }
 Part 'update' { Get-HotFix | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn | Select-Object -Last 1 | ForEach-Object { $_.InstalledOn.ToString('yyyy-MM-dd') } }
@@ -172,16 +178,20 @@ foreach ($f in $list) {
 };
 
 /** Запустить постоянный текст PowerShell. → { out, err, code, timedOut }; «Стоп» — исключение. */
-function runPowerShell(script, { stdin = null, timeoutMs, signal } = {}) {
+function runPowerShell(script, opts = {}) {
+  const home = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0');
+  // Модули — только системные: от PowerShell 7 или из папки пользователя сюда не подходят.
+  return runProgram(path.join(home, 'powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { ...opts, env: { PSModulePath: path.join(home, 'Modules') } });
+}
+
+/** Запустить программу без оболочки, с пределом времени. Ответ — как у runPowerShell. */
+function runProgram(exe, args, { stdin = null, timeoutMs, signal, env } = {}) {
   const { trackChild, killTree } = require('./tools'); // tools.js сам подключает этот модуль
-  const root = process.env.SystemRoot || 'C:\\Windows';
-  const home = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0');
   return new Promise((resolve, reject) => {
-    const child = spawn(path.join(home, 'powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      cwd: root, // не рабочая папка: в чужом проекте могут лежать свои DLL
+    const child = spawn(exe, args, {
+      cwd: process.env.SystemRoot || 'C:\\Windows', // не рабочая папка: в чужом проекте могут лежать свои DLL
       windowsHide: true,
-      // Модули — только системные: от PowerShell 7 или из папки пользователя сюда не подходят.
-      env: childEnv({ extra: { PSModulePath: path.join(home, 'Modules') } }),
+      env: childEnv({ extra: env }),
       stdio: [stdin === null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     const untrack = trackChild(child);
@@ -716,4 +726,4 @@ const tool = {
   run: (input, ctx) => runScan(input, { signal: ctx?.signal }),
 };
 
-module.exports = { tool, SCRIPTS, runScan, runPowerShell, analyze, summaryText, reportText };
+module.exports = { tool, SCRIPTS, runScan, runPowerShell, runProgram, parseSignatures, parseJson, productOn, analyze, summaryText, reportText };
