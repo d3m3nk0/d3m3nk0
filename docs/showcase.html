@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>d3m3nk0 — витрина</title>
-<meta name="description" content="d3m3nk0 — десктопный агент для работы с кодом на Node.js и Electron: облачные и локальные модели, правила доступа в файле проекта, сжатие длинных сессий в резюме.">
+<meta name="description" content="d3m3nk0 — личный ИИ-агент на своём компьютере: дела и код, облачные и локальные модели, правила доступа в файле проекта, помощь с безопасностью компьютера и сети.">
 <link rel="alternate" hreflang="ru" href="showcase.html">
 <link rel="alternate" hreflang="en" href="showcase.en.html">
 <link rel="alternate" hreflang="fr" href="showcase.fr.html">
@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (19.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (20.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -126,7 +126,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 footer nav{display:flex;gap:20px;flex-wrap:wrap}
 .note{color:var(--mute);font-size:13px;margin-top:14px}
 @media(max-width:900px){.caps{grid-template-columns:repeat(2,minmax(0,1fr))}.new,.tests{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:30px}.route::before,.token{display:none}}
-@media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.catbox{order:-1;margin-top:40px}.cat{width:180px}.caps,.nots{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.st{flex-direction:row;align-items:flex-start}.st i{flex:none}.star span{font-size:12px}.gaptxt{display:none}.feat{padding:18px}thead{display:none}tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding:8px 0}td{border:0;padding:3px 0}td:nth-child(2){grid-column:1/-1;grid-row:2}}
+@media(max-width:600px){.day:nth-of-type(even){transform:translate(-50%,17px)}.hero{grid-template-columns:minmax(0,1fr)}.catbox{order:-1;margin-top:40px}.cat{width:180px}.caps,.nots{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.st{flex-direction:row;align-items:flex-start}.st i{flex:none}.star span{font-size:12px}.gaptxt{display:none}.feat{padding:18px}thead{display:none}tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding:8px 0}td{border:0;padding:3px 0}td:nth-child(2){grid-column:1/-1;grid-row:2}}
 @media(prefers-reduced-motion:reduce){.tail,.lid,.token{animation:none}}
 </style>
 </head>
@@ -138,7 +138,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   <div class="hero">
     <div>
       <h1>d3m3nk0</h1>
-      <p class="lead">Десктопный агент для работы с кодом: задачу пишешь словами, а он читает файлы проекта, правит их, запускает команды и тесты и показывает каждый шаг. Написан с нуля на Node.js и Electron; работает с облачными моделями и с локальными на своей видеокарте, а что агенту можно в проекте, записано в файле рядом с кодом.</p>
+      <p class="lead">Личный ИИ-агент на своём компьютере: задачу пишешь словами, а он читает файлы, правит их, запускает команды и тесты и показывает каждый шаг. Помогает и с безопасностью: осматривает компьютер, файлы и домашнюю сеть. Написан с нуля на Node.js и Electron; работает с облачными моделями и с локальными на своей видеокарте, а что агенту можно в проекте, записано в файле рядом с кодом.</p>
       <div class="cta">
         <a class="btn main" href="https://github.com/d3m3nk0/d3m3nk0"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Репозиторий на GitHub</a>
         <a class="btn" href="https://github.com/d3m3nk0/d3m3nk0#readme">README: установка и настройка</a>
@@ -164,6 +164,76 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
     <p class="lead">Окно на Electron. Скриншоты сняты в настоящем окне с подставной моделью и демо-папкой на диске X:, без личных путей.</p>
     <div class="shots" id="shots" tabindex="0" aria-label="Скриншоты, листаются стрелками"></div>
     <div class="nav"><button id="prev" aria-label="Предыдущий скриншот">←</button><button id="next" aria-label="Следующий скриншот">→</button></div>
+  </div>
+</section>
+
+<section class="band alt" id="defender">
+  <div class="wrap">
+    <h2>Новое в 0.6.0: режим «Защитник»</h2>
+    <p class="lead">Переключатель в шапке окна, и агент помогает с безопасностью ваших устройств: смотрит, объясняет простым языком, что нашёл, и ничего не меняет без вопроса. Только Windows; лучше всего с локальной моделью, а перед отправкой итогов в облако агент спросит.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">осмотр</span>
+        <h3>«Проверь компьютер»</h3>
+        <p>До минуты агент смотрит автозагрузку, процессы, открытые порты, антивирус и брандмауэр. Потом называет, на что обратить внимание и почему. В следующий раз покажет, что изменилось: новая программа в автозагрузке, новый порт. Знакомое можно отметить словами «это моё».</p>
+        <p class="lim">Ограничение: без прав администратора часть процессов не видна. Осмотр не заменяет антивирус. На снимке — выдуманные данные.</p>
+        <img src="screenshots/defender.png" alt="Ответ агента после осмотра компьютера: одна программа без подписи и новый порт" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">разбор программ</span>
+        <h3>Что внутри, не запуская</h3>
+        <p>Агент подключает плагин из настроек, например REA с Ghidra, только на этот чат, читает строки, импорт и код по одной функции и объясняет, что программа делает. Из сотен инструментов плагина модель получает десять, и все они только читают.</p>
+        <p class="lim">Ограничение: для своих, открытых и учебных программ и подозрительных файлов, не для обычных закрытых. Выводы локальной модели стоит перепроверять.</p>
+        <img src="screenshots/reverse.png" alt="Вопрос перед разбором программы: файл только читается, плагин подключается на один чат" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">проверка файла</span>
+        <h3>«Можно ли это открыть?»</h3>
+        <p>Перетащите скачанный файл в чат. Агент сравнит настоящий тип с расширением (<code>счёт.pdf.exe</code>), посмотрит подпись, откуда файл скачан, и спросит антивирус в режиме «найти, но не лечить». Файл не запускается и никуда не отправляется.</p>
+        <p class="lim">Ограничение: антивирус вызывается только Microsoft Defender или домашний Kaspersky.</p>
+      </article>
+      <article class="feat">
+        <span class="tag">домашняя сеть</span>
+        <h3>«Проверь мою сеть»</h3>
+        <p>Вид защиты Wi-Fi, устройства рядом и советы по роутеру. По желанию — какие обычные порты у роутера открыты, после вопроса с его адресом. Любой другой адрес программа отклоняет, пароли Wi-Fi не запрашивает.</p>
+        <p class="lim">Ограничение: видны только устройства, с которыми компьютер недавно обменивался данными.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="since">
+  <div class="wrap">
+    <h2>Появилось в 0.5.4–0.5.9</h2>
+    <p class="lead">Разговор голосом без рук, сканы PDF, новое окно настроек и заставка с котом.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">заставка</span>
+        <h3>Видно, что загружается</h3>
+        <p>Пока локальная модель читается с диска, на экране кот из тысяч точек и ход запуска: ищу сервер, запускаю, загружаю модель. Ждать не обязательно: окно открывается одной клавишей, о готовности скажет чат.</p>
+        <p class="lim">Заставку можно выключить в настройках.</p>
+        <img src="screenshots/splash.png" alt="Заставка запуска: кот из точек и надпись «Загружаю модель»" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">настройки</span>
+        <h3>Всё по группам и с поиском</h3>
+        <p>Главная страница с группами «Окно», «Модель» и «Агент», поиск сразу по всем разделам, границы значений проверяются до сохранения. Прозрачность сильнее, темы выбираются миниатюрами.</p>
+        <p class="lim">Часть настроек применяется сразу, часть — по кнопке «Сохранить»: это написано в каждом разделе.</p>
+        <img src="screenshots/settings.png" alt="Главная страница настроек: группы «Окно», «Модель», «Агент» и поиск" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">голос</span>
+        <h3>Разговор без рук</h3>
+        <p><code>Ctrl+Shift+M</code>: пауза в речи отправляет сказанное, ответ читается вслух, и микрофон снова слушает. Добавились пять русских голосов Vosk, они работают без интернета.</p>
+        <p class="lim">Опасные действия подтверждаются только на экране. Распознавание речи идёт через Groq, нужен ключ.</p>
+      </article>
+      <article class="feat">
+        <span class="tag">мелочи каждого дня</span>
+        <h3>Сканы, повтор, уведомления</h3>
+        <p>Модель со зрением читает сканы PDF, кнопка «Повторить ответ» пробует ещё раз, <code>/compact</code> сжимает разговор сразу, а когда окно не на виду, придёт уведомление «ответ готов».</p>
+        <p class="lim">Мелкий текст плотных сканов локальная модель может не разобрать.</p>
+      </article>
+    </div>
   </div>
 </section>
 
@@ -244,8 +314,8 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 
 <section class="band alt" id="story">
   <div class="wrap">
-    <h2>Как он рос: 29 дней</h2>
-    <p class="lead">Первый коммит 21 ноября 2026, больше 240 коммитов к 19 декабря. Между 24 ноября и 4 декабря работы почти не было; больше половины сделано 5 и 6 декабря, а почти вся 0.5.1 — 18 декабря.</p>
+    <h2>Как он рос: 30 дней</h2>
+    <p class="lead">Первый коммит 21 ноября 2026, больше 290 коммитов к 20 декабря. Между 24 ноября и 4 декабря работы почти не было; больше половины сделано 5 и 6 декабря. Окно, голос и «Защитник» — с 18 по 20 декабря.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">По <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> и истории git.</p>
@@ -257,7 +327,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
     <h2>Проверено тестами</h2>
     <p class="lead">Ни одному набору не нужны ключ API и сеть: модель подменяется поддельным сервером, настройки и сессии живут во временной папке. CI на GitHub гоняет все три группы на каждый push и pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">379</span><small>автоматических проверок, все проходят в <code>main</code> (19.12.2026). Плюс живая проверка на Windows по <code>docs/archive/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
+      <div class="big"><span id="total">571</span><small>автоматических проверок, все проходят в <code>main</code> (20.12.2026). Плюс живая проверка на Windows по <code>docs/archive/LIVE_CHECK.md</code>: 61 пункт из 63.</small></div>
       <table>
         <thead><tr><th>Набор</th><th>Что проверяет</th><th class="n">Проверок</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -277,6 +347,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
       <li><b>Разрешения для интерпретаторов.</b> <code>python</code>, <code>node</code>, <code>powershell</code> спрашивают всегда, даже под allow-правилом: в их аргументах может быть любой код.</li>
       <li><b>Проверки аргументов MCP.</b> Правило — только по имени инструмента.</li>
       <li><b>Полного охвата Linux и macOS.</b> Ядро и CLI там работают, но список опасных команд рассчитан на Windows.</li>
+      <li><b>«Защитника» для Linux и macOS.</b> Осмотр, проверка файлов и сети рассчитаны на Windows. Антивирус он не заменяет и сам ничего не лечит.</li>
     </ul>
     <p class="req"><b>Требования:</b> Node.js 22+ и git; Windows 10/11 (окно), ядро и CLI — также Linux и macOS. Видеокарта не обязательна: она нужна только для локальных моделей через Ollama или свой сервер. Например, Qwen3 8B с контекстом 16k занимает около 6,3 ГБ видеопамяти.</p>
   </div>
@@ -296,18 +367,22 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","инструменты, границы рабочей папки, закрытые папки с ключами, ядро, обработка ошибок, белый список окружения",[["кот-суммаризатор",28],["правила проекта",43],["ядро (unit)",95],["остальные семь наборов",74]]],
- ["npm run test:regression","агент целиком с поддельной моделью: стриминг, Ctrl+C, обрывы, сжатие, длинная сессия для кота",[["",119]]],
- ["npm run test:window","настоящее окно Electron: вложения, профили, очередь, поиск, память, карточки опасных команд, консоль без ошибок",[["",43]]]
+ ["npm test","инструменты, границы рабочей папки, закрытые папки с ключами, ядро, обработка ошибок, белый список окружения",[["кот-суммаризатор",34],["правила проекта",43],["ядро (unit)",108],["«Защитник»",86],["остальные восемь наборов",94]]],
+ ["npm run test:regression","агент целиком с поддельной моделью: стриминг, Ctrl+C, обрывы, сжатие, длинная сессия для кота",[["",130]]],
+ ["npm run test:window","настоящее окно Electron: вложения, профили, очередь, поиск, память, карточки опасных команд, консоль без ошибок",[["",76]]]
 ];
 const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.5.3","версия, 19 декабря"],["240+","коммитов за 29 дней"],["12 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
+const stats=[["0.6.0","версия, 20 декабря"],["290+","коммитов за 30 дней"],["12 + MCP","встроенных инструментов и плагины"],[String(total),"автоматических проверок"],["3","языка: RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
+ ["screenshots/defender.png","Защитник","осмотр компьютера и объяснение простым языком; данные на снимке выдуманы."],
+ ["screenshots/reverse.png","Разбор программы","один вопрос перед началом: что откроется и каким плагином."],
+ ["screenshots/settings.png","Настройки","группы, поиск и пояснение у каждого раздела."],
+ ["screenshots/splash.png","Заставка запуска","кот из точек и ход загрузки модели."],
  ["screenshots/start.png","Стартовый экран","кот, вопрос «Чем займёмся?», чипы папки и режима; слева разделы и папки-проекты с чатами."],
  ["screenshots/library.png","Библиотека","картинки, файлы и ссылки из всех чатов; справа — чат, из которого они взялись."],
  ["screenshots/chat.png","Работа над задачей","поиск, правка файла с diff, запуск тестов и ответ. Правила проекта приняты, поэтому вопросов не было."],
@@ -361,14 +436,15 @@ const caps=[
  ["shield","Защита по умолчанию","Работа внутри рабочей папки, опасные команды спрашивают всегда, ключи API не попадают ни в команды, ни в журналы."],
  ["folder","Папки-проекты","Каждый чат помнит свою папку: открыл чат — рабочая папка переключилась сама."],
  ["cat","Режим создателя","Агент дорабатывает копию собственного кода и гоняет её тесты; в рабочую версию изменения переносятся кнопкой."],
+ ["shield","Режим «Защитник»","Осмотр компьютера, проверка файла, домашняя сеть и разбор программ. Пять своих инструментов, систему они не меняют."],
  ["lang","Три языка","Интерфейс и ответы на русском, английском и французском, переключение на лету."],
  ["term","Окно и терминал","Одно ядро в окне и в командной строке, с общими настройками и журналами сессий."]
 ];
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':68,'18.12':82,'19.12':95},day=d=>POS[d.join('.')];
-const NOW='0.5.3';
+const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':68,'18.12':78,'19.12':87,'20.12':96},day=d=>POS[d.join('.')];
+const NOW='0.6.0';
 const vers=[
  ["0.1.0",[21,11],"21.11",["окно и терминал, стриминг ответов","MCP-плагины и сжатие контекста"]],
  ["0.2.0",[23,11],"23.11",["профили провайдеров","счётчик токенов","правила проекта из AGENTS.md"]],
@@ -380,10 +456,14 @@ const vers=[
  ["0.5.0",[6,12],"6.12",["кот-суммаризатор","правила проекта agent.permissions.json","yolo спрашивает при выходе за папку","папки-проекты, кот, новый вид окна"]],
  ["0.5.1",[18,12],"18.12",["память между чатами и скиллы","поиск, очередь сообщений, палитры","голосовой ввод и озвучка","опасные команды спрашивают всегда"]],
  ["0.5.2",[19,12],"19.12",["две иконки: основной агент и песочница"]],
- [NOW,[19,12],"19.12",["разделы слева, библиотека, строка состояния","окно без рамок и прозрачность (Windows)","ярлык для Linux"]]
+ ["0.5.3",[19,12],"19.12",["разделы слева, библиотека, строка состояния","окно без рамок и прозрачность (Windows)","ярлык для Linux"]],
+ ["0.5.4",[19,12],"19.12",["пять русских голосов Vosk, без интернета"]],
+ ["0.5.7",[19,12],"19.12",["разговор без рук, сканы PDF","«Повторить ответ», уведомления, /compact"]],
+ ["0.5.9",[19,12],"19.12",["новое окно настроек с поиском","заставка с ходом загрузки модели"]],
+ [NOW,[20,12],"20.12",["осмотр компьютера и сравнение с прошлым","проверка файла и домашней сети","разбор программ без запуска"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'21 ноя'],[20,'23 ноя'],[37,'11 дней перерыва','gaptxt'],[54,'5 дек'],[68,'6 дек'],[82,'18 дек'],[95,'19 дек']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'21 ноя'],[20,'23 ноя'],[37,'11 дней перерыва','gaptxt'],[54,'5 дек'],[68,'6 дек'],[78,'18 дек'],[87,'19 дек'],[96,'20 дек']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];
