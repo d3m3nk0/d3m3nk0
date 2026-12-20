@@ -125,7 +125,7 @@ async function main() {
     assert.deepStrictEqual(got.sort(), ['inspect_pe_imports', 'list_procedures', 'list_strings', 'procedure_pseudo_code', 'read_bytes', 'search_strings', 'xrefs'].map((n) => `mcp__lab__${n}`).sort());
     assert.ok(!JSON.stringify(agent.toolDefs.filter((d) => d.name.startsWith('mcp__'))).match(/"(path|document|detail|analysis|max_dlls)"/), 'лишние параметры модели не показываем');
     assert.deepStrictEqual(calls().map(([n]) => n), ['open_binary', 'binary_overview']);
-    assert.strictEqual(fs.realpathSync(calls()[0][1].path), fs.realpathSync(APP));
+    assert.strictEqual(fs.realpathSync.native(calls()[0][1].path), fs.realpathSync.native(APP));
 
     // Модель пытается подсунуть другой файл и лишний параметр.
     await agent.send(call('mcp__lab__inspect_pe_imports', { path: 'C:\\other.exe', max_dlls: 1 }));
@@ -133,7 +133,7 @@ async function main() {
     assert.match(ended[1].output, /KERNEL32\.dll: CreateFileW, #7/);
     const args = calls().at(-1)[1];
     assert.deepStrictEqual(Object.keys(args), ['path']);
-    assert.strictEqual(fs.realpathSync(args.path), fs.realpathSync(APP));
+    assert.strictEqual(fs.realpathSync.native(args.path), fs.realpathSync.native(APP));
 
     // Инструмент плагина вне набора не выполняется, даже если модель знает имя.
     const n = calls().length;

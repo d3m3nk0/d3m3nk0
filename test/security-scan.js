@@ -195,7 +195,7 @@ async function main() {
   await check('осмотр: разделы параллельно, у каждого предел; упал один — остальные в отчёте, причина видна', async () => {
     const calls = [];
     const fail = { network: { out: '', timedOut: true }, processes: { out: 'не JSON', code: 1, err: 'сломалось' } };
-    const res = await scan.runScan({}, { run: fakeRun(calm(), { fail, calls }) });
+    const res = await scan.runScan({}, { platform: 'win32', run: fakeRun(calm(), { fail, calls }) });
     assert.deepStrictEqual(calls.map((c) => c.section).slice(0, 4).sort(), ['autostart', 'network', 'processes', 'protection']);
     const total = Math.max(...calls.slice(0, 4).map((c) => c.timeoutMs)) + calls[4].timeoutMs;
     assert.ok(total < 58000, `весь осмотр до минуты: ${total}`);
@@ -212,7 +212,7 @@ async function main() {
     const calls = [];
     const raw = calm();
     raw.processes.items.push({ pid: 50, name: "x'; calc.exe #.exe", path: "C:\\x'; calc.exe #.exe", cpu: 90 }, { pid: 51, name: 'n.exe', path: '\\\\server\\share\\n.exe', cpu: 90 });
-    await scan.runScan({}, { run: fakeRun(raw, { calls }) });
+    await scan.runScan({}, { platform: 'win32', run: fakeRun(raw, { calls }) });
     const sig = calls.find((c) => c.section === 'signatures');
     assert.ok(!sig.script.includes('calc'));
     const list = JSON.parse(sig.stdin);
@@ -246,23 +246,23 @@ async function main() {
 
   await check('параметр sections: выбранные разделы; неизвестный — ошибка со списком', async () => {
     const calls = [];
-    const text = await scan.runScan({ sections: ['protection'] }, { run: fakeRun(calm(), { calls }) });
+    const text = await scan.runScan({ sections: ['protection'] }, { platform: 'win32', run: fakeRun(calm(), { calls }) });
     assert.deepStrictEqual(calls.map((c) => c.section), ['protection'], 'подписи не нужны — не проверяем');
     assert.ok(!/Процессы/.test(text));
-    await assert.rejects(scan.runScan({ sections: ['disk'] }, { run: fakeRun(calm()) }), /disk.*autostart/);
+    await assert.rejects(scan.runScan({ sections: ['disk'] }, { platform: 'win32', run: fakeRun(calm()) }), /disk.*autostart/);
   });
 
   await check('отчётов хранится не больше 10, чужие файлы в папке целы; «Стоп» прерывает', async () => {
     const dir = path.join(process.env.D3M3NK0_HOME, 'security');
     for (let i = 10; i < 25; i++) fs.writeFileSync(path.join(dir, `scan-2020-01-${i}_00-00-00.md`), 'x');
     fs.writeFileSync(path.join(dir, 'моё.md'), 'x');
-    await scan.runScan({ sections: ['protection'] }, { run: fakeRun(calm()) });
+    await scan.runScan({ sections: ['protection'] }, { platform: 'win32', run: fakeRun(calm()) });
     const names = fs.readdirSync(dir);
     assert.strictEqual(names.filter((n) => n.startsWith('scan-')).length, 10);
     assert.ok(names.includes('моё.md') && !names.includes('scan-2020-01-10_00-00-00.md'));
     const ac = new AbortController();
     ac.abort();
-    await assert.rejects(scan.runScan({}, { run: fakeRun(calm()), signal: ac.signal }), /прервано/);
+    await assert.rejects(scan.runScan({}, { platform: 'win32', run: fakeRun(calm()), signal: ac.signal }), /прервано/);
   });
 
   await check('не Windows — понятный отказ', async () => {
