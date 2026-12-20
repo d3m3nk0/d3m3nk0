@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('d3', {
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   onUpdateAvailable: (cb) => ipcRenderer.on('update:available', (_e, version) => cb(version)),
   onUpdateOpen: (cb) => ipcRenderer.on('update:open', () => cb()),
-  onSound: (cb) => ipcRenderer.on('sound', (_e, kind) => cb(kind)),
+  onSound: (cb) => ipcRenderer.on('sound', (_e, sound) => cb(sound)),
   updateResult: () => ipcRenderer.invoke('update:result'),
   appInfo: () => ipcRenderer.invoke('app:info'),
   pickAvatar: () => ipcRenderer.invoke('avatar:pick'),

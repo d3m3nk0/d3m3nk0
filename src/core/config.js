@@ -57,6 +57,9 @@ const DEFAULTS = {
   // Уведомления системы: ответ готов, нужно решение, вышла новая версия (main/notify.js).
   notify: true,
   notifySound: true, // и звук к ним (renderer/sounds.js)
+  soundReady: 'cat', // стиль каждого: cat | drop | wood | demon
+  soundAsk: 'cat',
+  soundUpdate: 'cat',
   // Режим создателя (creator.js): агент правит копию d3m3nk0 по пути creatorRepo.
   creatorMode: false,
   creatorRepo: '',

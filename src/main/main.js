@@ -109,13 +109,14 @@ function setStartup(next) {
   if (win && !win.isDestroyed()) win.webContents.send('startup', startup);
 }
 
+const SOUND_KEYS = { ready: 'soundReady', ask: 'soundAsk', update: 'soundUpdate' };
 const notifier = createNotifier({
   Notification,
   getWindow: () => win,
   tr,
   onOpen: (id) => win.webContents.send('chat:open', { id, current: id === session.id }),
   onUpdate: () => win.webContents.send('update:open'),
-  onSound: (kind) => config.notifySound !== false && win.webContents.send('sound', kind),
+  onSound: (kind) => config.notifySound !== false && win.webContents.send('sound', { kind, style: config[SOUND_KEYS[kind]] }),
 });
 const chatName = () => Session.list().find((s) => s.id === session.id)?.name;
 
@@ -407,7 +408,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   }
   config = saveConfig(clean);
   // Имя и уведомление агента не касаются: пересборка прервала бы ответ.
-  if (Object.keys(clean).every((k) => ['displayName', 'notify', 'notifySound'].includes(k))) return { ok: true };
+  if (Object.keys(clean).every((k) => ['displayName', 'notify', 'notifySound', ...Object.values(SOUND_KEYS)].includes(k))) return { ok: true };
   I18N.setLang(config.language);
   await buildAgent(journalHistory());
   const cur = live();

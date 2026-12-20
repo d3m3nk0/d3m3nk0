@@ -84,18 +84,19 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     assert.strictEqual(await evaluate(`window.d3.turnDone('done')`), true);
   });
 
-  await check('звуки: три разных, слышны и не хрипят; с уведомлением, выключаются отдельно', async () => {
-    const heard = await evaluate(`Promise.all(Sounds.KINDS.map(async (kind) => {
+  await check('звуки: три события в четырёх стилях, слышны и не хрипят; с уведомлением, выключаются отдельно', async () => {
+    const heard = await evaluate(`Promise.all(Sounds.STYLES.flatMap((style) => Sounds.KINDS.map((kind) => [style, kind])).map(async ([style, kind]) => {
       const ctx = new OfflineAudioContext(1, 48000 * 1.5, 48000);
-      Sounds.build(ctx, kind, 0);
+      Sounds.build(ctx, kind, style, 0);
       const data = (await ctx.startRendering()).getChannelData(0);
       let peak = 0, sum = 0, last = 0, cross = 0;
       data.forEach((v, i) => { const a = Math.abs(v); peak = Math.max(peak, a); sum += v * v; if (a > 0.01) last = i; if (i && (v > 0) !== (data[i - 1] > 0)) cross++; });
-      return { kind, peak, rms: Math.sqrt(sum / last), sec: last / 48000, cross };
+      return { style, kind, peak, rms: Math.sqrt(sum / last), sec: last / 48000, cross };
     }))`);
     if (process.env.D3M3NK0_TEST_VERBOSE) console.log(heard);
-    for (const h of heard) assert.ok(h.peak > 0.1 && h.peak < 1 && h.sec > 0.4 && h.sec < 1.3, JSON.stringify(h));
-    await evaluate(`globalThis.played = []; Sounds.play = (kind) => played.push(kind); 0`);
+    for (const h of heard) assert.ok(h.peak > 0.1 && h.peak < 1 && h.sec > 0.2 && h.sec < 1.3, JSON.stringify(h));
+    await evaluate(`globalThis.played = []; Sounds.play = (kind, style) => played.push(kind + ' ' + style); 0`);
+    await evaluate(`window.d3.setConfig({ soundAsk: 'wood' })`);
     await evaluate(`window.d3.turnDone('done')`);
     await until(`played.length === 1`);
     await evaluate(`window.d3.setConfig({ notifySound: false })`);
@@ -103,7 +104,15 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     await evaluate(`window.d3.setConfig({ notifySound: true })`);
     await evaluate(`window.d3.turnDone('guard')`);
     await until(`played.length > 1`);
-    assert.deepStrictEqual(await evaluate(`played`), ['ready', 'ask']);
+    assert.deepStrictEqual(await evaluate(`played`), ['ready cat', 'ask wood']);
+    // В настройках выбранное слышно сразу, сохраняется по кнопке.
+    await open('work');
+    await evaluate(`document.querySelector('#s-sound-update + .seg [data-value=demon]').click()`);
+    assert.strictEqual(await evaluate(`played.at(-1)`), 'update demon');
+    await evaluate(`document.getElementById('save-settings').click()`);
+    await until(`!document.getElementById('settings').open`);
+    assert.strictEqual(saved().soundUpdate, 'demon');
+    assert.strictEqual((await evaluate(`window.d3.setConfig({ soundAsk: 'сирена' })`)).ok, false);
   });
 
   await check('новая версия: пометка у номера внизу, клик по ней и по уведомлению — проверка', async () => {

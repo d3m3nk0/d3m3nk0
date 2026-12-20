@@ -413,11 +413,35 @@
                   <input id="s-notify" type="checkbox" class="switch" role="switch" />
                 </div>
                 <div class="look-row">
-                  <div><label class="lr-title" for="s-notify-sound">Звук уведомлений</label><div class="pane-note">У каждого свой. Послушать:
-                    <button type="button" class="link-btn" data-sound="ready">ответ готов</button> ·
-                    <button type="button" class="link-btn" data-sound="ask">нужно решение</button> ·
-                    <button type="button" class="link-btn" data-sound="update">новая версия</button></div></div>
+                  <div><label class="lr-title" for="s-notify-sound">Звук уведомлений</label><div class="pane-note">Нажмите на вариант, чтобы послушать. Нажмите ещё раз — повторится.</div></div>
                   <input id="s-notify-sound" type="checkbox" class="switch" role="switch" />
+                </div>
+                <div class="look-row">
+                  <label class="lr-title" for="s-sound-ready">Звук: ответ готов</label>
+                  <select id="s-sound-ready" class="as-seg" data-sound="ready">
+                    <option value="cat">Кот</option>
+                    <option value="drop">Капля</option>
+                    <option value="wood">Дерево</option>
+                    <option value="demon">Демон</option>
+                  </select>
+                </div>
+                <div class="look-row">
+                  <label class="lr-title" for="s-sound-ask">Звук: нужно решение</label>
+                  <select id="s-sound-ask" class="as-seg" data-sound="ask">
+                    <option value="cat">Кот</option>
+                    <option value="drop">Капля</option>
+                    <option value="wood">Дерево</option>
+                    <option value="demon">Демон</option>
+                  </select>
+                </div>
+                <div class="look-row">
+                  <label class="lr-title" for="s-sound-update">Звук: новая версия</label>
+                  <select id="s-sound-update" class="as-seg" data-sound="update">
+                    <option value="cat">Кот</option>
+                    <option value="drop">Капля</option>
+                    <option value="wood">Дерево</option>
+                    <option value="demon">Демон</option>
+                  </select>
                 </div>
               </div>
               <h3 class="look-sub">Разрешено всегда</h3>

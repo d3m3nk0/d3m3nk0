@@ -1419,11 +1419,12 @@ window.d3.onPermission((req) => {
 
 // Звук уведомления. В разговоре без рук его услышал бы микрофон, а вслух прочитанный
 // ответ и так слышно.
-window.d3.onSound((kind) => {
+window.d3.onSound(({ kind, style }) => {
   if (talking || (kind === 'ready' && voiceCfg().speak)) return;
-  window.Sounds.play(kind);
+  window.Sounds.play(kind, style);
 });
-for (const b of document.querySelectorAll('[data-sound]')) b.onclick = () => window.Sounds.play(b.dataset.sound);
+// В настройках выбранный вариант сразу слышно; нажать ещё раз — повторить.
+for (const s of document.querySelectorAll('[data-sound]')) s.addEventListener('change', () => window.Sounds.play(s.dataset.sound, s.value));
 
 // Вышла новая версия: пометка у номера внизу остаётся, пока не обновят.
 window.d3.onUpdateAvailable((version) => {
