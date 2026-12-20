@@ -22,6 +22,7 @@ const { tools: skillTools } = require('./skills');
 const { tool: scanTool } = require('./security-scan');
 const { tool: knownTool } = require('./scan-compare');
 const { tool: fileTool } = require('./file-check');
+const { tool: networkTool } = require('./network-check');
 const { imageSize, shrinkImage, renderPdfPage } = require('./vision');
 
 const MAX_OUTPUT = 30000; // символов на результат инструмента
@@ -849,7 +850,7 @@ const tools = [
 ];
 
 // Инструменты режима «Защитник»: их схемы уходят модели, только пока он включён.
-const defenderTools = [scanTool, knownTool, fileTool];
+const defenderTools = [scanTool, knownTool, fileTool, networkTool];
 
 const byName = new Map([...tools, ...defenderTools].map((t) => [t.name, t]));
 

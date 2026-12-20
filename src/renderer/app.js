@@ -386,6 +386,7 @@ const TOOL_ICONS = {
   security_scan: '🛡️',
   security_known: '🛡️',
   file_check: '🛡️',
+  network_check: '🛡️',
 };
 
 /** Главный аргумент вызова одной строкой: путь, команда или шаблон поиска. */

@@ -726,4 +726,4 @@ const tool = {
   run: (input, ctx) => runScan(input, { signal: ctx?.signal }),
 };
 
-module.exports = { tool, SCRIPTS, runScan, runPowerShell, runProgram, parseSignatures, parseJson, productOn, analyze, summaryText, reportText };
+module.exports = { tool, SCRIPTS, PRELUDE, FINISH, runScan, runPowerShell, runProgram, parseSignatures, parseJson, productOn, analyze, summaryText, reportText };

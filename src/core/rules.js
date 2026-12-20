@@ -20,6 +20,7 @@
  *   4. режим «Защитник»: команды, запись и MCP спрашивают всегда, п. 5 и 6 не действуют;
  *      осмотр (security_scan) — без вопроса, но с облачной моделью спрашивает;
  *      проверка файла (file_check) — ещё и о каждом файле вне рабочей папки;
+ *      проверка сети (network_check) — ещё и о портах роутера, с его адресом; другой адрес — отказ;
  *      список «это моё» (security_known) меняется только через вопрос;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
@@ -42,6 +43,7 @@ const { outsidePaths } = require('./outside-paths');
 const { creatorBlock } = require('./creator');
 const { knownQuestion } = require('./scan-compare');
 const { pathProblem } = require('./file-check');
+const { routerQuestion } = require('./network-check');
 
 const RULES_FILE = 'agent.permissions.json';
 const RULES_KEY = RULES_FILE; // ключ пути файла правил после нормализации
@@ -596,6 +598,20 @@ function checkAction(action, ctx) {
       }
     }
     if (ctx.cloud?.length) reasons.push(tr('Итог осмотра уйдёт в облако: {where}. В нём программы, сеть и имена файлов этого компьютера.', { where: ctx.cloud.join(', ') }));
+    if (reasons.length) return ask(reasons.join('\n'), ctx.cloud?.length ? 'cloud' : 'mode');
+    return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
+  }
+
+  if (tool === 'network_check') {
+    if (!defenderActive) return deny(tr('Проверка сети работает только в режиме «Защитник»'), 'hard');
+    const reasons = [];
+    try {
+      const question = routerQuestion(input); // адрес и подсеть — из прошлой проверки, а не со слов модели
+      if (question) reasons.push(question);
+    } catch (e) {
+      return deny(e.message, 'hard');
+    }
+    if (ctx.cloud?.length) reasons.push(tr('Итог проверки уйдёт в облако: {where}. В нём имена сетей Wi-Fi и адреса устройств и роутера; пароли и MAC-адреса не отправляются.', { where: ctx.cloud.join(', ') }));
     if (reasons.length) return ask(reasons.join('\n'), ctx.cloud?.length ? 'cloud' : 'mode');
     return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
   }

@@ -55,6 +55,7 @@ const FILES = [
   'src/core/security-scan.js',
   'src/core/scan-compare.js',
   'src/core/file-check.js',
+  'src/core/network-check.js',
   'src/core/settings.js',
 ];
 
@@ -77,6 +78,7 @@ const IGNORE = {
   'src/core/security-scan.js': ['description'],
   'src/core/scan-compare.js': ['description'],
   'src/core/file-check.js': ['description'],
+  'src/core/network-check.js': ['description'],
   // Слово «код» в списке языков подсветки: метка блока без языка.
   // Обратные кавычки Markdown (```) в коде парсера сбивают простой разбор литералов.
   'src/renderer/markdown.js': [/^~\]/, /buildInline/],
