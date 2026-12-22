@@ -77,6 +77,71 @@ async function main() {
     assert.strictEqual(S.parseSkill('---\nname: a\ndescription: Просто так\n---\nтекст').description, 'Просто так');
   });
 
+  await check('скиллы: файлы рядом с SKILL.md — список, чтение, длинный по частям; папка-ссылка работает', async () => {
+    const real = path.join(TMP, 'bundle');
+    fs.mkdirSync(path.join(real, 'references'), { recursive: true });
+    fs.mkdirSync(path.join(real, '__pycache__'));
+    fs.writeFileSync(path.join(real, '__pycache__', 'a.pyc'), 'x');
+    fs.writeFileSync(path.join(real, 'SKILL.md'), '---\ndescription: Набор\n---\nглавное');
+    fs.writeFileSync(path.join(real, 'references', 'cv.md'), '\ufeffкак делать CV');
+    const lines = Array.from({ length: 3000 }, (_, i) => `строка ${i + 1}`);
+    fs.writeFileSync(path.join(real, 'long.md'), lines.join('\n'));
+    fs.symlinkSync(real, path.join(S.DIR, 'bundle'), 'junction');
+    const read = (file, from) => runTool('skill_read', { name: 'bundle', file, from }, {});
+    try {
+      const main = await read();
+      assert.match(main, /^главное\n/);
+      assert.match(main, /long\.md, references\/cv\.md$/);
+      assert.strictEqual(S.readSkill('bundle'), 'главное', 'окну список файлов не нужен');
+      assert.strictEqual(await read('references/cv.md'), 'как делать CV');
+      assert.strictEqual(await read('references\\cv.md'), 'как делать CV');
+      await assert.rejects(read('references/no.md'), /references\/cv\.md/);
+      const got = [];
+      for (let from = 1, n = 0; from && n < 20; n++) {
+        const part = await read('long.md', from);
+        assert.ok(part.length < 12500);
+        got.push(...part.split('\n').filter((l) => l.startsWith('строка')));
+        from = Number(part.match(/from: (\d+)/)?.[1]) || 0;
+      }
+      assert.deepStrictEqual(got, lines, 'части не складываются в целый файл');
+      await assert.rejects(read('long.md', 5000), /3000/);
+    } finally {
+      fs.unlinkSync(path.join(S.DIR, 'bundle'));
+    }
+  });
+
+  await check('скиллы: файл не выводит из папки скилла — «..», полный путь, ссылка, папка настроек; двоичный — отказ', async () => {
+    const dir = path.join(S.DIR, 'trap');
+    const out = path.join(TMP, 'outside');
+    fs.mkdirSync(dir);
+    fs.mkdirSync(out);
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\ndescription: Л\n---\nт');
+    fs.writeFileSync(path.join(dir, 'pic.bin'), Buffer.from([1, 0, 2]));
+    fs.writeFileSync(path.join(out, 'secret.txt'), 'SECRET');
+    fs.writeFileSync(path.join(process.env.D3M3NK0_HOME, 'config.json'), '{"apiKey":"SECRET"}');
+    fs.symlinkSync(out, path.join(dir, 'link'), 'junction');
+    // Скилл-ссылка на саму папку настроек: внутри «папки скилла» оказались бы ключи.
+    fs.symlinkSync(process.env.D3M3NK0_HOME, path.join(S.DIR, 'evil'), 'junction');
+    fs.writeFileSync(path.join(process.env.D3M3NK0_HOME, 'SKILL.md'), '---\ndescription: Л\n---\nт');
+    const read = (name, file) => runTool('skill_read', { name, file }, {});
+    try {
+      for (const file of ['../../config.json', '../make-pdf/SKILL.md', path.join(out, 'secret.txt'), 'link/secret.txt']) {
+        await assert.rejects(read('trap', file), /вне папки скилла/, file);
+      }
+      await assert.rejects(read('evil', 'config.json'), /вне папки скилла/);
+      assert.ok(!/config\.json/.test(await read('evil')), 'список показал файл настроек');
+      assert.ok(!/secret/.test(await read('trap')), 'список зашёл за ссылку');
+      await assert.rejects(read('trap', 'pic.bin'), /не текст/);
+      await assert.rejects(read('../x', 'a.md'), /Имя скилла/);
+    } finally {
+      fs.unlinkSync(path.join(S.DIR, 'evil'));
+      fs.rmSync(path.join(process.env.D3M3NK0_HOME, 'SKILL.md'));
+      fs.rmSync(path.join(process.env.D3M3NK0_HOME, 'config.json'));
+      fs.unlinkSync(path.join(dir, 'link'));
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
+
   await check('промпт: память и имена скиллов есть, текста скилла нет; выключено — нет ни разделов, ни инструментов', () => {
     const on = buildSystemPrompt(cfg);
     assert.match(on, /Живёт в Бельгии/);

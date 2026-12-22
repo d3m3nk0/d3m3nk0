@@ -133,7 +133,7 @@ flowchart TB
 | `src/core/session.js` | журнал сессии, имя, закрепление, удаление | `Session` |
 | `src/core/memory.js` | память между чатами: `memory/USER.md` и `MEMORY.md` в папке настроек, пределы длины, отказ от ключей, перенос из Hermes; инструмент `memory` | `readMemory()`, `editMemory()`, `mergeMemory()` |
 | `src/core/agents.js` | агенты с раздельной памятью: главный и добавленные (`agents/<id>/memory` в папке настроек), у добавленных список скиллов не в промпте | `agentConfig()`, `addAgent()`, `useAgent()` |
-| `src/core/skills.js` | скиллы агента `skills/<имя>/SKILL.md` в папке настроек: в промпте имена и описания, текст — через `skill_read`; скиллы «Защитника» лежат в программе, `src/skills/defender/` | `listSkills()`, `readSkill()`, `saveSkill()` |
+| `src/core/skills.js` | скиллы агента `skills/<имя>/SKILL.md` в папке настроек: в промпте имена и описания, текст и файлы рядом (только внутри папки скилла) — через `skill_read`; скиллы «Защитника» лежат в программе, `src/skills/defender/` | `listSkills()`, `readSkill()`, `readSkillFile()`, `saveSkill()` |
 | `src/core/library.js` | «Библиотека»: вложения, файлы агента и ссылки из журналов всех чатов, без модели и индекса | `collectLibrary()` |
 | `src/core/session-search.js` | поиск подстроки по журналам всех чатов, без модели и индекса | `searchSessions()` |
 | `src/core/session-name.js` | авто-имя сессии из первых слов, без модели | `sessionName()` |
