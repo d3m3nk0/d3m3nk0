@@ -263,13 +263,17 @@ function parseBlocks(text) {
       const ordered = !RE_UL.test(line);
       const start = ordered ? Number(line.match(RE_OL)[2]) : 1;
       const items = [];
+      const levels = []; // отступы открытых уровней: «1. » сдвигает вложенное на 3 пробела, «- » — на 2
+      const base = (line.match(/^\s*/)[0]).replace(/\t/g, '  ').length;
       while (i < lines.length) {
         const l = lines[i];
         const um = l.match(RE_UL);
         const om = l.match(RE_OL);
         if (um || om) {
           const indent = (um ? um[1] : om[1]).replace(/\t/g, '  ').length;
-          items.push({ depth: Math.min(Math.floor(indent / 2), 4), inline: um ? um[2] : om[3] });
+          while (levels.length > 1 && indent < levels.at(-1)) levels.pop();
+          if (!levels.length || indent >= levels.at(-1) + 2) levels.push(indent);
+          items.push({ depth: levels.length - 1, ordered: !um, num: um ? 1 : Number(om[2]), inline: um ? um[2] : om[3] });
           i += 1;
         } else if (l.trim() && /^\s{2,}/.test(l) && items.length) {
           items[items.length - 1].inline += '\n' + l.trim(); // продолжение пункта
@@ -282,7 +286,8 @@ function parseBlocks(text) {
         type: 'list',
         ordered,
         start,
-        items: items.map((it) => ({ depth: it.depth, inline: parseInline(it.inline) })),
+        shift: Math.min(Math.floor(base / 2), 4), // список после пустой строки: отступ без внешнего пункта
+        items: items.map((it) => ({ ...it, inline: parseInline(it.inline) })),
       });
       continue;
     }
@@ -377,15 +382,22 @@ function buildBlocks(blocks, parent, hooks) {
       buildBlocks(b.blocks, q, hooks);
       parent.append(q);
     } else if (b.type === 'list') {
-      const list = document.createElement(b.ordered ? 'ol' : 'ul');
-      if (b.ordered && b.start !== 1) list.start = b.start;
+      // Вложенный список — свой <ol>/<ul> внутри пункта: у него свой счёт.
+      const open = []; // [{ list, ordered, li }] по уровням
       for (const it of b.items) {
-        const li = document.createElement('li');
-        if (it.depth) li.style.marginLeft = `${it.depth * 18}px`;
-        buildInline(it.inline, li, hooks);
-        list.append(li);
+        open.length = Math.min(open.length, it.depth + 1);
+        let level = open[it.depth];
+        if (!level || level.ordered !== it.ordered) {
+          const list = document.createElement(it.ordered ? 'ol' : 'ul');
+          if (it.ordered && it.num !== 1) list.start = it.num;
+          if (!it.depth && b.shift) list.style.marginLeft = `${b.shift * 18}px`;
+          (it.depth ? open[it.depth - 1].li : parent).append(list);
+          level = open[it.depth] = { list, ordered: it.ordered };
+        }
+        level.li = document.createElement('li');
+        buildInline(it.inline, level.li, hooks);
+        level.list.append(level.li);
       }
-      parent.append(list);
     } else if (b.type === 'table') {
       const wrap = document.createElement('div');
       wrap.className = 'md-table';

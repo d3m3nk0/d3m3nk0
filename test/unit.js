@@ -1226,6 +1226,28 @@ async function testMarkdown() {
     assert.deepStrictEqual(parseBlocks('a\r\n\r\nb').map((x) => x.type), ['para', 'para']);
   });
 
+  await check('markdown: у вложенного списка свой счёт, внешний продолжает свой', () => {
+    const { Markdown, Node, find } = loadMarkdownInWindow();
+    const draw = (text) => {
+      const box = new Node('DIV');
+      Markdown.renderMarkdownInto(box, text);
+      return box;
+    };
+    // Отступ 3 и 6 пробелов — три уровня, а не 0, 1 и 3.
+    const box = draw('1. один\n   1. один-один\n   2. один-два\n      - точка\n2. два\n   4. с четырёх');
+    const [outer, first, second] = find(box, 'OL');
+    assert.strictEqual(find(box, 'OL').length, 3);
+    assert.strictEqual(outer.children.length, 2, 'вложенные пункты попали во внешний счёт');
+    assert.ok(outer.children[0].children.includes(first) && outer.children[1].children.includes(second));
+    assert.strictEqual(first.children.length, 2);
+    assert.strictEqual(second.start, 4);
+    const [dot] = find(box, 'UL');
+    assert.ok(first.children[1].children.includes(dot));
+    // Разные метки на одном уровне — два списка; отступ после пустой строки остаётся.
+    assert.deepStrictEqual(draw('1. a\n- b').children.map((n) => n.tagName), ['OL', 'UL']);
+    assert.strictEqual(draw('1. a\n\n   - b').children[1].style.marginLeft, '18px');
+  });
+
   await check('markdown: таблица с экранированной \\| и ссылки — только http(s)/mailto', () => {
     const [t] = parseBlocks('| a | b \\| c |\n|---|:--:|\n| 1 | [x](https://e.x) |');
     assert.strictEqual(t.type, 'table');
@@ -1253,7 +1275,7 @@ async function testMarkdown() {
     assert.strictEqual(find(target, 'EM')[0].textContent, 'i');
     const ol = target.children[3];
     assert.strictEqual(ol.start, 5);
-    assert.strictEqual(ol.children[1].style.marginLeft, '18px');
+    assert.strictEqual(find(ol, 'UL')[0].children[0].textContent, 'sub');
     assert.strictEqual(target.children[4].className, 'md-table');
     assert.strictEqual(find(target, 'TH')[1].children[0].tagName, 'CODE');
     assert.strictEqual(find(target, 'TD')[1].textContent, '<img onerror=x>', 'HTML из ответа — текст');

@@ -508,6 +508,7 @@ footer {
 .md h5, .md h6 { font-size: 14px; }
 .md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
 .md li { margin: 4px 0; white-space: pre-wrap; }
+.md li > :is(ul, ol) { margin: 0; }
 .md li::marker { color: var(--muted); }
 .md strong { color: var(--strong); font-weight: 600; }
 .md a { color: var(--accent); }
