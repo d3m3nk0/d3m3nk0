@@ -301,6 +301,27 @@ function toOpenAITools(tools) {
   }));
 }
 
+/**
+ * Сервер отказал именно в стриминге: рядом со словом stream (в одной фразе)
+ * стоит отказ. Просто «stream» мало: «upstream error» или «context too long to
+ * stream» — другие ошибки, повтор их только скрыл бы.
+ */
+const REFUSAL = "(?<![a-z])(?:not|[a-z]+n't|cannot|un(?:supported|recognized|known|expected|available)|invalid|disabled|extra|must be (?:set to )?false)(?![a-z])";
+const STREAM_WORD = '(?<![a-z])stream(?:ing|ed)?(?![a-z_])';
+const NO_STREAM = new RegExp(`${STREAM_WORD}[^.;\\n]{0,60}${REFUSAL}|${REFUSAL}[^.;\\n]{0,60}${STREAM_WORD}`, 'i');
+const noStreaming = (text) => NO_STREAM.test(String(text));
+
+/** Аргументы вызова дописаны до конца: пусто или целый JSON. */
+function argsComplete(args) {
+  if (!args.trim()) return true;
+  try {
+    JSON.parse(args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function runOpenAI({ config, system, messages, tools, onText, onToolStart, onReasoning, onOpen, signal }) {
   const body = {
     model: config.model,
@@ -339,7 +360,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
       // Проверяем это раньше общего /stream/, иначе потеряли бы и стриминг.
       const { stream_options: _drop, ...plain } = body;
       res = await request(plain);
-    } else if (retriable && /stream/i.test(errText)) {
+    } else if (retriable && noStreaming(errText)) {
       // Сервер без стриминга: повторяем тот же запрос обычным ответом.
       res = await request({ ...body, stream: false, stream_options: undefined });
     } else {
@@ -358,7 +379,8 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
   }
 
   let text = '';
-  const calls = new Map(); // index -> { id, name, args }
+  const calls = []; // { idx, id, name, args } в порядке появления
+  const byIndex = new Map(); // index -> вызов, который сейчас дописывается
   let usage = null;
   let stopReason = null;
   const reason = watchReasoning(onReasoning);
@@ -391,9 +413,19 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
       }
       for (const tc of delta.tool_calls || []) {
         const idx = tc.index ?? 0;
-        if (!calls.has(idx)) calls.set(idx, { id: tc.id || `call_${idx}`, name: '', args: '', announced: false });
-        const cur = calls.get(idx);
-        if (tc.id) cur.id = tc.id;
+        let cur = byIndex.get(idx);
+        // Некоторые серверы шлют все параллельные вызовы с одним index (или без него):
+        // новый id и имя после дописанных аргументов — это следующий вызов.
+        const next = cur?.ownId && tc.id && tc.id !== cur.id && tc.function?.name && argsComplete(cur.args);
+        if (!cur || next) {
+          cur = { idx, id: `call_${calls.length}`, ownId: false, name: '', args: '', announced: false };
+          calls.push(cur);
+          byIndex.set(idx, cur);
+        }
+        if (tc.id) {
+          cur.id = tc.id;
+          cur.ownId = true;
+        }
         if (tc.function?.name) cur.name = tc.function.name;
         if (tc.function?.arguments) cur.args += tc.function.arguments;
         // Имя может прийти не в первом чанке вызова — объявляем, как только оно известно.
@@ -409,7 +441,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
 
   const blocks = [];
   if (text) blocks.push({ type: 'text', text });
-  for (const [, c] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
+  for (const c of calls.sort((a, b) => a.idx - b.idx)) {
     if (!c.name) continue;
     blocks.push({ type: 'tool_use', id: c.id, name: c.name, input: safeJson(c.args) });
   }
@@ -515,4 +547,4 @@ function estimateMessagesTokens(messages, system) {
   return n;
 }
 
-module.exports = { runTurn, endpoint, estimateTokens, estimateMessagesTokens, toOpenAIMessages, toAnthropicMessages, normalizeUsage, imageTokens, noVision, IMAGE_TOKENS };
+module.exports = { runTurn, endpoint, estimateTokens, estimateMessagesTokens, toOpenAIMessages, toAnthropicMessages, normalizeUsage, imageTokens, noVision, noStreaming, IMAGE_TOKENS };

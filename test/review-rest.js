@@ -10,12 +10,15 @@
  *  15. LoopGuard не считал таймаут команды ошибкой;
  *  16. ошибка «путь вне рабочей папки» обещала настройку, которой нет;
  *  17. вложение из папки «..data» внутри рабочей папки считалось внешним;
+ *  19. параллельные вызовы с одним index в потоке склеивались в один;
+ *  20. любая ошибка 400/422 со словом «stream» («upstream…») вела к повтору без стрима;
  *  21. MCP-сервер с «__» в имени: вызов уходил не тому серверу;
  *  бэклог: read_file с limit ≤ 0 отдавал почти весь файл или весь;
  *  23. автозапуск на Windows вклеивал путь в строку cmd («%…%» раскрывался).
  */
 
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert');
@@ -31,6 +34,7 @@ const { parseInline } = require('../src/renderer/markdown');
 const { attachFile } = require('../src/core/attachments');
 const { McpManager } = require('../src/core/mcp');
 const { launchServer } = require('../src/core/autostart');
+const { runTurn, noStreaming } = require('../src/core/providers');
 
 let failed = false;
 async function check(name, fn) {
@@ -43,7 +47,80 @@ async function check(name, fn) {
   }
 }
 
+/** Сервер OpenAI на один тест: reply(body, res) отвечает на каждый запрос. */
+async function withServer(reply, fn) {
+  const seen = [];
+  const server = http.createServer(async (req, res) => {
+    let raw = '';
+    for await (const part of req) raw += part;
+    seen.push(JSON.parse(raw));
+    reply(seen.at(-1), res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const config = { provider: 'openai', model: 'm', apiKey: 'test', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, maxTokens: 100 };
+  const started = [];
+  try {
+    const turn = () => runTurn({ config, system: 's', messages: [{ role: 'user', blocks: [{ type: 'text', text: 'а' }] }], tools: [], onToolStart: (c) => started.push(c.id) });
+    await fn({ turn, seen, started });
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
 async function main() {
+  /* ---- 19, 20. Поток OpenAI ---- */
+
+  /** Вызовы, собранные из кусков tool_calls. */
+  const collect = async (parts) => {
+    let out;
+    await withServer((_body, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const tc of parts) res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [tc] } }] })}\n\n`);
+      res.end('data: [DONE]\n\n');
+    }, async ({ turn, started }) => {
+      const { blocks } = await turn();
+      out = { calls: blocks.map((b) => [b.id, b.name, b.input]), started };
+    });
+    return out;
+  };
+  const A = ['a', 'read_file', { path: '1' }];
+  const B = ['b', 'read_file', { path: '2' }];
+
+  await check('поток: параллельные вызовы с одним index или без него не склеиваются', async () => {
+    for (const at of [{ index: 0 }, {}]) {
+      const got = await collect([
+        { ...at, id: 'a', function: { name: 'read_file', arguments: '{"path":' } },
+        { ...at, function: { arguments: '"1"}' } },
+        { ...at, id: 'b', function: { name: 'read_file', arguments: '{"path":"2"}' } },
+      ]);
+      assert.deepStrictEqual(got, { calls: [A, B], started: ['a', 'b'] });
+    }
+  });
+
+  await check('поток: обычные вызовы как раньше — вперемешку, с повтором id и имени, без id', async () => {
+    assert.deepStrictEqual((await collect([
+      { index: 1, id: 'b', function: { name: 'read_file', arguments: '{"path":' } },
+      { index: 0, id: 'a', function: { name: 'read_file', arguments: '{"path":' } },
+      { index: 1, function: { arguments: '"2"}' } },
+      { index: 0, function: { arguments: '"1"}' } },
+    ])).calls, [A, B]);
+    assert.deepStrictEqual((await collect([
+      { index: 0, id: 'a', function: { name: 'read_file', arguments: '{"path":' } },
+      { index: 0, id: 'a', function: { name: 'read_file', arguments: '"1"}' } },
+    ])).calls, [A]);
+    assert.deepStrictEqual((await collect([{ index: 0, function: { name: 'read_file', arguments: '{"path":"1"}' } }])).calls, [['call_0', ...A.slice(1)]]);
+  });
+
+  await check('поток: без стрима повторяем только отказ в стриминге, остальные ошибки видны сразу', async () => {
+    for (const s of ['stream is not supported', 'This model does not support streaming', "server doesn't support stream", 'Unsupported parameter: stream', 'Unrecognized request argument supplied: stream', '{"loc":["body","stream"],"msg":"Extra inputs are not permitted"}', 'stream must be false']) assert.ok(noStreaming(s), s);
+    for (const s of ['upstream error: model not loaded', 'Invalid request to upstream', 'context is too long to stream', 'max_tokens is not valid. Request had stream enabled', 'bitstream not found']) assert.ok(!noStreaming(s), s);
+    const text = 'upstream error: context length not enough';
+    await withServer((_body, res) => { res.writeHead(400); res.end(text); }, async ({ turn, seen }) => {
+      await assert.rejects(turn(), (e) => e.message.includes(text));
+      assert.strictEqual(seen.length, 1, 'повтор скрыл бы настоящую ошибку');
+    });
+  });
   /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
 
   await check('разрешать всегда: для интерпретаторов и оболочек правило не предлагается и не действует', () => {
