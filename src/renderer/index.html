@@ -28,6 +28,12 @@
           <path class="cat-spark" d="M9 24.8Q9 27 11.2 27Q9 27 9 29.2Q9 27 6.8 27Q9 27 9 24.8Z"/>
           <path class="cat-spark" d="M55 22.6Q55 25 57.4 25Q55 25 55 27.4Q55 25 52.6 25Q55 25 55 22.6Z"/>
         </g>
+        <!-- «Плохой кот» (модель без отказов, data-cat="bad"): зарево, рожки и красные глаза сквозь прорези. -->
+        <g class="cat-evil">
+          <ellipse class="evil-glow" cx="32" cy="30" rx="24" ry="31"/>
+          <path class="evil-eyes" d="M23.6 15H30.6V21H23.6ZM33.4 15H40.4V21H33.4Z"/>
+          <path class="evil-horns" d="M27.4 11C25.6 7 26 2.6 29.4 -1.6C28.8 2.6 29.6 6.6 31.4 10.6ZM36.6 11C38.4 7 38 2.6 34.6 -1.6C35.2 2.6 34.4 6.6 32.6 10.6Z"/>
+        </g>
         <path fill="currentColor" fill-rule="evenodd" d="M20.8 19.6C20 14.6 20.6 9.6 22.2 5L28.8 10C30.9 9.4 33.1 9.4 35.2 10L41.8 5C43.4 9.6 44 14.6 43.2 19.6C42.3 25.4 37.8 28.6 32 28.6C26.2 28.6 21.7 25.4 20.8 19.6ZM24.6 18C26.1 16 28.8 16.2 29.8 18.8C28.1 20.2 25.9 19.9 24.6 18ZM39.4 18C37.9 16 35.2 16.2 34.2 18.8C35.9 20.2 38.1 19.9 39.4 18Z"/>
         <path fill="currentColor" fill-rule="evenodd" d="M26.6 26C24.2 30.4 23 36 22.4 41C21.8 46 21.4 51.4 22.6 55.6C23.6 59 25.6 60.8 28.2 60.8L35.8 60.8C38.4 60.8 40.4 59 41.4 55.6C42.6 51.4 42.2 46 41.6 41C41 36 39.8 30.4 37.4 26ZM31.5 46.5C31.3 51 31.3 56 31.4 60.8L32.6 60.8C32.7 56 32.7 51 32.5 46.5Z"/>
         <path class="cat-tail" fill="currentColor" d="M24.2 51.4C19.4 56.6 13 58.4 8 56.2C5.8 55.2 6.4 52.6 8.6 53.2C13 54.4 18 53.2 23 48.4Z"/>
@@ -482,7 +488,7 @@
                   <div id="look-theme" class="palettes themes" role="radiogroup" aria-label="Цветовой режим"></div>
                 </div>
                 <div class="look-row">
-                  <div><div class="lr-title">Цвет акцента</div><div class="pane-note">Кнопки, ссылки, переключатели, пузыри сообщений.</div></div>
+                  <div><div class="lr-title">Цвет акцента</div><div class="pane-note">Кнопки, ссылки, переключатели, пузыри сообщений.</div><div class="pane-note evil-note">Сейчас работает «плохой кот»: пока он активен, акцент красный.</div></div>
                   <div id="look-accent" class="swatches" role="radiogroup" aria-label="Цвет акцента"></div>
                 </div>
                 <div class="look-row look-row-tall">

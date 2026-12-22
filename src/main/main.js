@@ -405,7 +405,7 @@ ipcMain.handle('config:get', () => {
     hasKey: !!config.apiKey,
     voice: voiceView(),
     profiles: profiles.maskProfiles(config.profiles), // ключи профилей в окно не уходят
-    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive, defender: cur.defenderActive, cautious: cautiousState(cur) },
+    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive, defender: cur.defenderActive, cautious: cautiousState(cur), uncensored: isUncensored(cur.model, cur.activeProfileName) },
     creatorSuggest: creator.suggestRepo(),
   };
 });

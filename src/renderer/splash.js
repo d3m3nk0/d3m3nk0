@@ -24,6 +24,9 @@
   const LEAVE_MS = still ? 0 : 600; // растворение; столько же в style.css (#splash.leaving)
   const LAST_KEY = 'd3m3nk0.modelStartSec'; // сколько секунд модель грузилась в прошлый раз
 
+  // Окно под заставкой краснеет от «плохого кота» (data-cat), а у карточек и кота цвет свой.
+  box.style.setProperty('--accent', document.documentElement.style.getPropertyValue('--accent'));
+
   let state = { stage: 'wait' };
   let lang = 'ru';
   let shownAt = performance.now();
@@ -291,7 +294,7 @@
     let h = 0;
 
     function paint() {
-      const css = getComputedStyle(document.documentElement);
+      const css = getComputedStyle(box);
       const rgb = (name) => {
         ctx.fillStyle = '#7aa2f7';
         ctx.fillStyle = css.getPropertyValue(name).trim();
@@ -299,8 +302,8 @@
         return [n >> 16, (n >> 8) & 255, n & 255];
       };
       lightTheme = document.documentElement.dataset.theme === 'light';
-      const [good, err] = [rgb('--accent'), rgb('--err')];
-      const accent = state.stage === 'error' ? err : good.map((c, j) => Math.round(c + (err[j] - c) * evil));
+      const [good, red] = [rgb('--accent'), rgb('--evil')];
+      const accent = state.stage === 'error' ? rgb('--err') : good.map((c, j) => Math.round(c + (red[j] - c) * evil));
       const ink = rgb('--strong');
       colors = Array.from({ length: SHADES }, (_, i) => {
         const k = i / (SHADES - 1);

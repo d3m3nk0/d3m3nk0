@@ -1236,7 +1236,7 @@ body:not(.starting) #transcript { padding-bottom: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
   #start-bg { transition: none; }
-  .cat-tail, .cat-lid, .cat-glow, .cat-wave, .cat-spark, .companion.thinking::after { animation: none; }
+  .cat-tail, .cat-lid, .cat-glow, .evil-glow, .cat-wave, .cat-spark, .companion.thinking::after { animation: none; }
 }
 
 /* ---------------------------- папки-проекты слева ---------------------------- */
@@ -1376,6 +1376,26 @@ body.rail #profile-menu { right: auto; width: 240px; }
 .mode-wrap { flex: none; position: relative; display: inline-flex; }
 #cautious-badge { flex: none; color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
 #cautious-badge[hidden] { display: none; }
+
+/* «Плохой кот» — модель без отказов (app.js, data-cat). Красный акцент поверх любой палитры
+   и выбранного цвета, лёгкий отсвет на всём окне, у котов рожки, глаза и зарево. */
+:root { --evil: #ff6047; }
+:root[data-theme='light'] { --evil: #cc3a22; }
+:root[data-cat='bad'] { --accent: var(--evil) !important; --on-accent: #2b0903 !important; }
+:root[data-cat='bad'][data-theme='light'] { --on-accent: #ffffff !important; }
+:root[data-cat='bad'] body::after { content: ''; position: fixed; inset: 0; z-index: 40; pointer-events: none; background: radial-gradient(ellipse 85% 70% at 50% 0%, color-mix(in srgb, var(--evil) 11%, transparent), transparent), color-mix(in srgb, var(--evil) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--evil) 45%, transparent), inset 0 0 70px color-mix(in srgb, var(--evil) 13%, transparent); }
+:root[data-cat='bad'] #cautious-badge { color: var(--evil); border-color: color-mix(in srgb, var(--evil) 45%, transparent); }
+:root[data-cat='bad'] #cautious-badge.off { color: #fff; background: #b3261e; }
+.cat-evil, .evil-note { display: none; }
+:root[data-cat='bad'] .cat-evil { display: inline; }
+:root[data-cat='bad'] .evil-note { display: block; color: var(--evil); }
+:root[data-cat='bad'] svg.cat { overflow: visible; }
+.evil-glow { fill: var(--evil); filter: blur(8px); opacity: 0.42; animation: aura-breathe 3.6s ease-in-out infinite alternate; }
+.evil-eyes, .evil-horns { fill: var(--evil); }
+/* У «Создателя» и «Защитника» своя аура: зарево уступает ей, рожки остаются. */
+:is(body.creator, body.defender) .evil-glow { display: none; }
+:root[data-cat='bad'] body:not(.creator, .defender) .companion { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--evil) 60%, transparent)); }
+:root[data-cat='bad'] body:not(.creator, .defender) .brand-cat { border-color: color-mix(in srgb, var(--evil) 65%, var(--line)); }
 .mode-wrap .popover { right: auto; width: 340px; }
 .mode-item > span:first-child { display: flex; flex-direction: column; gap: 2px; }
 #mode-badge[data-mode="allow-edits"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
@@ -1467,7 +1487,7 @@ main > #find-bar[hidden] { display: none; }
 #splash-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 12px; max-width: 92vw; -webkit-app-region: no-drag; }
 #splash-choices[hidden] { display: none; }
 .splash-card { --tone: var(--accent); display: flex; flex-direction: column; gap: 3px; width: 270px; padding: 14px 16px; text-align: left; border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--tone) 7%, var(--bg)); color: var(--muted); cursor: pointer; transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
-.splash-card.bad { --tone: var(--err); }
+.splash-card.bad { --tone: var(--evil); }
 .splash-card:hover, .splash-card:focus { transform: translateY(-3px); border-color: var(--tone); outline: none; box-shadow: 0 8px 28px color-mix(in srgb, var(--tone) 26%, transparent); }
 .splash-card:focus-visible { box-shadow: 0 0 0 2px var(--tone); }
 .splash-card:disabled { opacity: 0.6; cursor: default; }

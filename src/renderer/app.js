@@ -644,10 +644,32 @@ function folderName(dir) {
 }
 
 // Чипы зависят от настроек: обновляются и при их смене, пока экран открыт.
+/**
+ * «Плохой кот»: у модели убраны отказы, и окно показывает это целиком — красный оттенок
+ * и рожки у кота (style.css, data-cat). Метка внизу говорит, включён ли «Осторожный режим».
+ */
+function showBadCat(cur) {
+  const bad = !!cur.uncensored;
+  const careful = !!cur.cautious?.active;
+  if (bad) document.documentElement.dataset.cat = 'bad';
+  else delete document.documentElement.dataset.cat;
+  const badge = $('cautious-badge');
+  badge.hidden = !bad && !careful;
+  badge.classList.toggle('off', bad && !careful);
+  badge.textContent = !bad ? tr('Осторожно') : careful ? tr('Плохой кот · осторожный режим') : tr('Плохой кот · осторожный режим выключен');
+  badge.title = careful
+    ? tr('Осторожный режим: модель без отказов. Команды спрашивают каждый раз, ваши файлы — один раз за чат, yolo закрыт.')
+    : tr('У модели убраны отказы, а «Осторожный режим» выключен. Включить — «Настройки → Профили провайдеров».');
+}
+
 function updateStartChips() {
   const box = transcript.querySelector('.start-chips');
   if (!box) return;
   const cur = currentConfig?.live || currentConfig || {};
+  transcript.querySelector('.start h3').textContent = cur.uncensored ? tr('Что натворим?') : tr('Чем займёмся?');
+  transcript.querySelector('.start-sub').textContent = cur.uncensored
+    ? tr('С вами «плохой кот» — модель без отказов. Важные и чужие файлы лучше открывать на обычной.')
+    : tr('Опишите задачу — агент сам прочитает нужные файлы и покажет, что делает.');
   const dir = cur.workdir || currentConfig?.workdir || '';
   const mode = shownMode();
   const chip = (icon, text, title, tab) => {
@@ -671,8 +693,7 @@ function showEmptyState() {
   if (transcript.querySelector('.msg.user, .msg.assistant')) return;
   const box = el('div', 'empty start');
   box.append(window.StartScreen.catLogo('start-cat'));
-  box.append(el('h3', null, tr('Чем займёмся?')));
-  box.append(el('p', 'start-sub', tr('Опишите задачу — агент сам прочитает нужные файлы и покажет, что делает.')));
+  box.append(el('h3'), el('p', 'start-sub')); // текст зависит от модели: updateStartChips
   box.append(el('div', 'start-chips'));
   transcript.append(box);
   updateStartChips();
@@ -1030,7 +1051,7 @@ async function refreshConfig() {
   $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
   renderMode(shownMode());
-  $('cautious-badge').hidden = !cur.cautious?.active;
+  showBadCat(cur);
   updateStartChips();
   // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
   for (const mode of ['creator', 'defender']) {

@@ -93,6 +93,19 @@ async function main() {
         await until(`/m-heretic/.test(document.getElementById('model-badge').textContent) && !document.getElementById('cautious-badge').hidden`);
       });
 
+      const look = `({ cat: document.documentElement.dataset.cat || '', horns: [...document.querySelectorAll('.start-cat .evil-horns')].some((n) => getComputedStyle(n.parentNode).display !== 'none'), title: document.querySelector('.start h3').textContent, badge: document.getElementById('cautious-badge').hidden ? '' : document.getElementById('cautious-badge').textContent })`;
+      await check('всё окно показывает «плохого кота»: рожки, красный акцент, метка; нажатия проходят сквозь отсвет', async () => {
+        assert.deepStrictEqual(await evaluate(look), { cat: 'bad', horns: true, title: 'Что натворим?', badge: 'Плохой кот · осторожный режим' });
+        assert.ok(await evaluate(`(() => { const r = document.getElementById('send').getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).closest('#send') !== null; })()`));
+        await snap('bad-window');
+        await evaluate(`window.wasTheme = Look.load().theme; Look.set('theme', 'light') && undefined`);
+        await snap('bad-window-light');
+        await evaluate(`Look.set('theme', window.wasTheme) && undefined`);
+        await evaluate(`window.d3.cautiousProfile('bad', 'off').then(refreshConfig)`);
+        assert.strictEqual((await evaluate(look)).badge, 'Плохой кот · осторожный режим выключен');
+        await evaluate(`window.d3.cautiousProfile('bad', 'auto').then(refreshConfig)`);
+      });
+
       await check('настройки: без согласия модель та же, с согласия — прежний сервер закрыт, поднят новый', async () => {
         await evaluate(`openSettings()`);
         const pick = (answer) => evaluate(`(() => { window.asked = 0; window.confirm = () => { window.asked++; return ${answer}; }; const s = document.getElementById('prov-active'); s.value = 'good'; s.onchange(); })()`);
@@ -104,6 +117,8 @@ async function main() {
         assert.deepStrictEqual([await serving(), active()], ['m-good', 'good']);
         assert.deepStrictEqual((await servers()).map((s) => s.profile.id), ['good']);
         await evaluate(`document.getElementById('settings').close()`);
+        assert.deepStrictEqual(await evaluate(look), { cat: '', horns: false, title: 'Чем займёмся?', badge: '' });
+        await snap('good-window');
       });
     });
   } finally {
