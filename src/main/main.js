@@ -17,11 +17,11 @@ const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
 const profiles = require('../core/profiles');
-const autostart = require('../core/autostart');
+const { switchServer, choicesFor } = require('../core/server-switch');
 const creator = require('../core/creator');
 const updater = require('../core/updater');
 const { defenderConfig } = require('../core/defender');
-const { cautiousState } = require('../core/cautious');
+const { cautiousState, isUncensored } = require('../core/cautious');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
 const { collectLibrary } = require('../core/library');
@@ -103,7 +103,8 @@ function emit(event) {
 }
 
 // Ход запуска для заставки (src/renderer/splash.js). Этапы: off — заставки нет (снимок,
-// самопроверка), idle — ждать нечего, check → start → load → ready | error — сервер модели.
+// самопроверка), idle — ждать нечего, check → [choose] → [stop] → start → load → ready | error —
+// сервер модели; choose — ждём, какую модель выберет человек.
 let startup = { stage: 'idle' };
 function setStartup(next) {
   startup = { ...next, lang: config.language };
@@ -244,20 +245,35 @@ function onRendererReady(fn) {
   else fn();
 }
 
+const isBad = (p) => isUncensored(p.model, p.name);
+let startRun = 0; // номер запуска: ответ прежнего после нового выбора не нужен
+
 /**
  * Поднять сервер активного профиля, если у него задан файл запуска. Окно не ждёт:
  * ход показывает заставка, а когда её закрыли — строки в чате.
+ *   ask — несколько моделей на одном адресе: сначала спросить на заставке, какую;
+ *   replace — модель выбрал человек: работающую другую можно остановить.
  */
-async function startActiveServer() {
+async function startActiveServer({ ask = false, replace = false } = {}) {
+  const run = ++startRun;
   const active = profiles.findProfile(config, config.activeProfile);
   if (!active?.startCommand) return;
   const t0 = Date.now();
-  const about = { name: active.name, model: active.model, since: t0 };
+  const about = { name: active.name, model: active.model, bad: isBad(active), since: t0 };
   setStartup({ stage: 'check', ...about });
-  const r = await autostart
-    .ensureServer(active, { onStage: (stage) => startup.stage !== stage && setStartup({ stage, ...about }) })
-    .catch((e) => ({ ok: false, error: String(e.message || e) }));
-  if (!r.ok) setStartup({ stage: 'error', ...about, error: r.error });
+  const list = choicesFor(active, config.profiles);
+  const choices = list.map((p) => ({ id: p.id, name: p.name, model: p.model, bad: isBad(p), last: p.id === active.id }));
+  if (ask && choices.length) {
+    const answers = await Promise.all(list.map((p) => profiles.probeProfile(p, { timeoutMs: 1000 }).catch(() => ({}))));
+    if (run === startRun) setStartup({ stage: 'choose', ...about, choices: choices.map((c, i) => ({ ...c, running: !!answers[i].ok })) });
+    return;
+  }
+  const r = await switchServer(active, config.profiles, {
+    replace,
+    onStage: (stage) => run === startRun && startup.stage !== stage && setStartup({ stage, ...about }),
+  }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+  if (run !== startRun) return;
+  if (!r.ok) setStartup({ stage: 'error', ...about, error: r.error, choices });
   else setStartup({ stage: 'ready', ...about, sec: r.started ? Math.round((Date.now() - t0) / 1000) : 0 });
 }
 
@@ -342,7 +358,7 @@ app.whenReady().then(async () => {
   }
 
   // Сервер модели поднимается, пока подключаются плагины: ждать их ему незачем.
-  if (startup.stage !== 'off') startActiveServer();
+  if (startup.stage !== 'off') startActiveServer({ ask: true });
   await buildAgent();
 
   app.on('activate', () => {
@@ -368,6 +384,18 @@ app.on('before-quit', async () => {
 /* ---------------------------------- IPC ---------------------------------- */
 
 ipcMain.handle('startup:get', () => ({ ...startup, lang: config.language }));
+
+// Модель выбрали на заставке (или null — закрыли, не выбирая: прежняя, без остановки чужой).
+ipcMain.handle('startup:choose', (_e, id) => {
+  if (startup.stage !== 'choose' && startup.stage !== 'error') return { ok: false };
+  if (id != null) {
+    if (agent?.busy || !startup.choices?.some((c) => c.id === id) || !profiles.findProfile(config, id)) return { ok: false };
+    config = saveConfig({ activeProfile: id });
+    agent?.updateConfig(live());
+  }
+  startActiveServer({ replace: id != null });
+  return { ok: true };
+});
 
 ipcMain.handle('config:get', () => {
   const cur = live();
@@ -604,16 +632,18 @@ ipcMain.handle('profiles:cautious', (_e, id, value) => {
  * Сначала проверка сервера: недоступен, неверный адрес, нет модели — профиль НЕ
  * включается, остаётся прежний (автопереключения нет). Посреди ответа — отказ.
  * Применяется к следующему запросу без перезапуска: история и MCP остаются.
+ * На адресе работает модель другого профиля — ответ needReplace: окно спрашивает
+ * человека и повторяет с replace. Новая не поднялась — возвращается прежняя.
  */
-ipcMain.handle('profiles:activate', async (_e, id) => {
+ipcMain.handle('profiles:activate', async (_e, id, replace) => {
   if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — смените профиль после ответа'), ...profilesView() };
   let warning = null;
   if (id) {
     const p = profiles.findProfile(config, id);
     if (!p) return { ok: false, error: tr('Профиль не найден'), ...profilesView() };
     // Сервер не запущен, а у профиля есть файл запуска — поднимаем и ждём.
-    const probe = await autostart.ensureServer(p, { onStatus: (message) => emit({ type: 'info', message }) });
-    if (!probe.ok) return { ok: false, error: probe.error, ...profilesView() };
+    const probe = await switchServer(p, config.profiles, { replace: replace === true, restore: true, onStatus: (message) => emit({ type: 'info', message }) });
+    if (!probe.ok) return { ok: false, error: probe.error, needReplace: probe.needReplace, running: probe.running, ...profilesView() };
     warning = probe.warning || null;
   }
   if (agent?.busy) return { ok: false, error: tr('Агент начал отвечать — смените профиль после ответа'), ...profilesView() };

@@ -11,6 +11,9 @@
  * Кот рисуется на обычном canvas: фигура задана формулой (catShape), по её
  * поверхности штрихами лежат точки, каждый кадр они поворачиваются и освещаются.
  * При «уменьшении движения» в системе — один неподвижный кадр.
+ *
+ * Локальных моделей несколько — сначала вопрос, какую поднять (этап choose): карточки,
+ * стрелки, цифры, Enter. У модели без отказов кот «плохой»: красный и с рожками.
  */
 (function () {
   const box = document.getElementById('splash');
@@ -28,6 +31,7 @@
   let told = false; // о запуске сервера уже сказано в чате
   let cat = null;
   let timer = 0;
+  let bad = false; // кот «плохой»: у выбранной модели убраны отказы
   const tr = (ru, vars) => window.I18N.t(lang, ru, vars);
   const part = (name) => document.getElementById(`splash-${name}`);
 
@@ -215,19 +219,34 @@
     }
   }
 
+  /** Рожки «плохого» кота: растут между ушами, s — от корня к кончику. */
+  function horns(out) {
+    for (const side of [-1, 1]) {
+      for (let n = 0; n < 520; n++) {
+        const s = Math.random();
+        const turn = Math.random() * Math.PI * 2;
+        const r = 1.35 * (1 - s) + 0.12;
+        const [nx, nz] = [Math.cos(turn), Math.sin(turn)];
+        const x = side * (2.5 + 2.6 * Math.sin(s * 2.3)); // изгиб наружу и обратно внутрь
+        out.push({ x: x + nx * r, y: -20.5 - s * 10.5, z: 5.5 + s * 1.5 + nz * r, nx, ny: -0.2, nz, horn: s, tint: 0.45 + s * 0.4 + Math.random() * 0.2 });
+      }
+    }
+  }
+
   function buildCat() {
     const points = [];
     fur(points, 3900);
     atoms(points, 1700);
     face(points);
     tail(points, 800);
+    horns(points);
     for (const p of points) {
       p.loose = p.loose || 0;
       p.head = p.s === undefined ? 1 - smooth(-7, -1, p.y) : 0; // насколько точка идёт за головой
       p.phase = Math.random();
       p.rate = 0.14 + Math.random() * 0.2;
       p.size = p.whisker === undefined ? 0.65 + Math.random() * 0.5 : 0.6;
-      p.float = p.eye || p.whisker !== undefined || p.atom ? 0 : 0.35 + Math.random() ** 3 * 1.9; // большинство держит форму, часть парит над ней
+      p.float = p.eye || p.horn !== undefined || p.whisker !== undefined || p.atom ? 0 : 0.35 + Math.random() ** 3 * 1.9; // большинство держит форму, часть парит над ней
       // Откуда точка прилетает при появлении и куда улетает в конце.
       const a = Math.random() * Math.PI * 2;
       const b = Math.acos(2 * Math.random() - 1);
@@ -267,6 +286,7 @@
     let colors = [];
     let eyeColors = [];
     let lightTheme = false;
+    let evil = bad ? 1 : 0; // насколько кот «плохой»: цвет и рожки меняются плавно
     let w = 0;
     let h = 0;
 
@@ -279,7 +299,8 @@
         return [n >> 16, (n >> 8) & 255, n & 255];
       };
       lightTheme = document.documentElement.dataset.theme === 'light';
-      const accent = rgb(state.stage === 'error' ? '--err' : '--accent');
+      const [good, err] = [rgb('--accent'), rgb('--err')];
+      const accent = state.stage === 'error' ? err : good.map((c, j) => Math.round(c + (err[j] - c) * evil));
       const ink = rgb('--strong');
       colors = Array.from({ length: SHADES }, (_, i) => {
         const k = i / (SHADES - 1);
@@ -302,6 +323,11 @@
     function frame(now = performance.now()) {
       raf = 0;
       const t = still ? 3 : Math.max(0, now - t0) / 1000;
+      const want = bad ? 1 : 0;
+      if (evil !== want) {
+        evil = still || Math.abs(want - evil) < 0.02 ? want : evil + (want - evil) * 0.12;
+        paint();
+      }
       const born = still ? 9 : t / 1.15;
       // Время кадра бывает чуть раньше закрытия, а без движения растворения нет вовсе.
       const gone = leaving && LEAVE_MS ? Math.min(1, Math.max(0, now - leaving) / LEAVE_MS) : 0;
@@ -348,6 +374,7 @@
         const p = points[n];
         const i = n * STEP;
         seen[i + 6] = 0; // яркость 0 — не рисуем
+        if (p.horn > evil || (p.horn !== undefined && !evil)) continue;
         let { x, y, z, nx, ny, nz } = p;
         let dim = 1;
         if (p.atom) {
@@ -452,6 +479,10 @@
           if (c >= 0 && depth[c] - pz > 4.6) continue;
         }
         const size = dot * p.size * (1 + pz / 120);
+        if (p.horn !== undefined) {
+          if (dim > 0.3) eyes[Math.min(2, Math.floor(p.tint * 3))].push(px, py, size * 1.2);
+          continue;
+        }
         if (p.eye) {
           if (dim < 0.3) continue;
           eyes[p.eye === 'glint' ? 3 : Math.min(2, Math.floor(p.tint * 3))].push(px, py, size * (p.eye === 'nose' ? 1 : 1.25));
@@ -505,6 +536,7 @@
     paint();
     onResize();
     return {
+      fit: onResize,
       repaint() {
         paint();
         redraw();
@@ -524,12 +556,15 @@
   /* --------------------------------- статус ---------------------------------- */
 
   const seconds = () => Math.max(0, Math.round((Date.now() - (state.since || Date.now())) / 1000));
-  const lastStart = () => Number(localStorage.getItem(LAST_KEY)) || 0;
+  const lastKey = (model) => `${LAST_KEY}:${model}`; // у каждой модели своё время
+  const lastStart = (model = state.model) => Number(localStorage.getItem(lastKey(model)) || localStorage.getItem(LAST_KEY)) || 0;
 
   function texts() {
     const model = state.model || state.name || '';
     switch (state.stage) {
       case 'check': return [tr('Ищу сервер модели'), model];
+      case 'choose': return [tr('Какого кота разбудить?'), tr('Выберите модель: мышью или стрелками и Enter.')];
+      case 'stop': return [tr('Останавливаю прежнюю модель'), model];
       case 'start': return [tr('Запускаю сервер модели'), model];
       case 'load': {
         const sec = seconds();
@@ -554,16 +589,84 @@
     put(part('note'), note);
     box.dataset.stage = state.stage;
     const last = lastStart();
-    const waiting = state.stage === 'start' || state.stage === 'load';
+    const waiting = ['stop', 'start', 'load'].includes(state.stage);
     part('bar').hidden = !(waiting && last) && !(state.stage === 'ready' && state.sec);
     part('bar').firstElementChild.style.width = state.stage === 'ready' ? '100%' : `${Math.min(96, (seconds() / (last || 1)) * 100)}%`;
     const skip = part('skip');
     put(skip, tr('Открыть окно'));
-    const canSkip = waiting || state.stage === 'error' || (state.stage === 'check' && performance.now() - shownAt > 1000);
+    const canSkip = waiting || state.stage === 'choose' || state.stage === 'error' || (state.stage === 'check' && performance.now() - shownAt > 1000);
     if (canSkip && skip.hidden) {
       skip.hidden = false;
-      skip.focus({ focusVisible: false });
+      if (part('choices').hidden) skip.focus({ focusVisible: false });
     }
+  }
+
+  /* ------------------------------- выбор модели ------------------------------ */
+
+  const cards = () => [...part('choices').children];
+
+  function setBad(on) {
+    if (bad === !!on) return;
+    bad = !!on;
+    cat?.repaint();
+  }
+
+  function card(choice, i) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = `splash-card${choice.bad ? ' bad' : ''}`;
+    node.dataset.id = choice.id;
+    const line = (cls, text) => {
+      const s = document.createElement('span');
+      s.className = cls;
+      s.textContent = text;
+      node.append(s);
+    };
+    line('card-kind', choice.bad ? tr('Плохой кот') : tr('Хороший кот'));
+    line('card-name', choice.name);
+    line('card-about', choice.bad ? tr('Без отказов. Включится «Осторожный режим».') : tr('Обычная модель, осторожнее с чужими файлами.'));
+    const sec = Number(localStorage.getItem(lastKey(choice.model)));
+    const marks = [choice.running ? tr('уже работает') : sec ? tr('загрузка {sec} с', { sec }) : '', choice.last ? tr('в прошлый раз') : ''];
+    line('card-mark', marks.filter(Boolean).join(' · ') || tr('клавиша {n}', { n: i + 1 }));
+    node.onclick = () => choose(choice);
+    node.onpointerenter = () => setBad(choice.bad);
+    node.onfocus = () => setBad(choice.bad);
+    return node;
+  }
+
+  /** Карточки моделей: при выборе и после ошибки, чтобы взять другую. */
+  function renderChoices() {
+    const list = (state.stage === 'choose' || state.stage === 'error') && state.choices?.length ? state.choices : [];
+    const had = part('choices').contains(document.activeElement);
+    part('choices').replaceChildren(...list.map(card));
+    part('choices').hidden = !list.length;
+    if (list.length) cards()[Math.max(0, list.findIndex((c) => c.last))].focus({ focusVisible: false });
+    else if (had) part('skip').focus({ focusVisible: false });
+  }
+
+  function choose(choice) {
+    for (const n of cards()) n.disabled = true; // второй щелчок не запустит вторую модель
+    setBad(choice.bad);
+    window.d3.chooseModel(choice.id).then((r) => {
+      if (r.ok) window.StartScreen.modelChosen?.();
+      else for (const n of cards()) n.disabled = false;
+    });
+  }
+
+  /** Клавиши карточек; true — клавиша обработана. */
+  function chooseKey(e) {
+    const list = cards();
+    if (!list.length || e.key === 'Escape') return false;
+    const at = list.indexOf(document.activeElement);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (step) {
+      e.preventDefault();
+      list[(at + step + list.length) % list.length].focus();
+    } else if (list[Number(e.key) - 1]) {
+      e.preventDefault();
+      list[Number(e.key) - 1].click();
+    }
+    return true; // Enter и пробел нажимают кнопку сами, случайная клавиша ничего не закрывает
   }
 
   /** Строка в чате: о сервере рассказывает он, когда заставки уже нет. */
@@ -574,7 +677,7 @@
   }
 
   function report() {
-    if (state.stage === 'start' || state.stage === 'load') {
+    if (['stop', 'start', 'load'].includes(state.stage)) {
       if (!told) say(tr('Модель ещё загружается. Когда она будет готова, здесь появится строка.'));
       told = true;
     } else if (state.stage === 'error') say(state.error);
@@ -600,6 +703,7 @@
     clearInterval(tick);
     document.removeEventListener('keydown', onKey, true);
     for (const n of others()) n.inert = false;
+    if (state.stage === 'choose') window.d3.chooseModel(null); // не выбрали — прежняя
     report();
     if (!cat) return box.remove();
     box.classList.add('leaving');
@@ -616,6 +720,7 @@
     if (!cat || ['Control', 'Shift', 'Alt', 'Meta', 'Tab'].includes(e.key)) return;
     e.stopPropagation(); // сочетания окна под заставкой не действуют
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (chooseKey(e)) return;
     e.preventDefault();
     close();
   }
@@ -626,8 +731,9 @@
     const first = state.stage === 'wait';
     state = next;
     if (first && state.stage === 'ready') state = { ...state, sec: 0 }; // поднялся ещё до загрузки страницы
-    if (state.stage === 'ready' && state.sec) localStorage.setItem(LAST_KEY, String(state.sec));
-    if (closed) return report();
+    if (state.stage === 'ready' && state.sec) localStorage.setItem(lastKey(state.model), String(state.sec));
+    if (closed) return state.stage === 'choose' ? window.d3.chooseModel(null) : report();
+    bad = !!state.bad; // при выборе — прежняя модель, дальше цвет меняют карточки
     if (state.stage === 'off' || mode === 'off') return close();
     const quick = state.stage === 'idle' || (state.stage === 'ready' && !state.sec);
     if (mode === 'server' && !cat) {
@@ -635,6 +741,8 @@
       if (state.stage === 'check') return;
     }
     open();
+    renderChoices();
+    cat.fit(); // с карточками в низком окне кот меньше
     cat.repaint();
     render();
     clearTimeout(timer);

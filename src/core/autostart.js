@@ -53,7 +53,7 @@ function launchServer(file, { spawnFn = spawn, platform = process.platform, onEr
   child.unref();
 }
 
-const pending = new Map(); // baseUrl → Promise: два вызова подряд не запускают две копии
+const pending = new Map(); // адрес и файл → Promise: два вызова подряд не запускают две копии
 
 /**
  * Убедиться, что сервер профиля отвечает; при необходимости запустить его.
@@ -77,7 +77,7 @@ async function ensureServer(profile, opts = {}) {
   const first = await probe(profile, { timeoutMs: probeTimeoutMs });
   if (first.ok || first.reachable !== false || !profile?.startCommand) return first;
 
-  const key = profile.baseUrl;
+  const key = `${profile.baseUrl}\n${profile.startCommand}`; // у другой модели на том же адресе ожидание своё
   if (pending.has(key)) return pending.get(key);
   const job = (async () => {
     const file = profile.startCommand;

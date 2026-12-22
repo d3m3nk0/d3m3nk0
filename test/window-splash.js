@@ -73,7 +73,7 @@ async function main() {
       assert.strictEqual(await evaluate(stage('load')), true);
       loading = false;
       await until(GONE, 10000);
-      const at = await evaluate(`({ inert: document.querySelector('main').inert, focus: document.activeElement.id, chat: ${chat}, last: Number(localStorage.getItem('d3m3nk0.modelStartSec')) })`);
+      const at = await evaluate(`({ inert: document.querySelector('main').inert, focus: document.activeElement.id, chat: ${chat}, last: Number(localStorage.getItem('d3m3nk0.modelStartSec:m-test')) })`);
       assert.deepStrictEqual([at.inert, at.focus, at.chat], [false, 'input', []]);
       assert.ok(at.last > 0, 'время загрузки не запомнилось');
     });

@@ -187,6 +187,7 @@ function maskProfiles(profiles) {
 /**
  * Проверить профиль перед включением: GET <baseUrl>/v1/models.
  *   ok: false — сервер не отвечает, адрес неверный, ключ отклонён, модели нет;
+ *   mismatch: true — сервер работает, но с другой моделью (server-switch.js может её сменить);
  *   ok: true, warning — сервер отвечает, но список моделей не отдаёт.
  * Не дольше PROBE_TIMEOUT_MS: выбор профиля не должен вешать окно.
  */
@@ -255,7 +256,7 @@ async function probeWith(url, headers, signal, profile) {
   const bare = (id) => String(id).replace(/:latest$/i, '');
   if (ids.length && !ids.some((id) => bare(id) === bare(profile.model))) {
     const shown = ids.slice(0, 10).join(', ') + (ids.length > 10 ? ` ${tr('и ещё {n}', { n: ids.length - 10 })}` : '');
-    return { ok: false, error: tr('Модель «{model}» не найдена на сервере. Есть: {shown}', { model: profile.model, shown }) };
+    return { ok: false, mismatch: true, error: tr('Модель «{model}» не найдена на сервере. Есть: {shown}', { model: profile.model, shown }) };
   }
   return { ok: true, models: ids.length };
 }

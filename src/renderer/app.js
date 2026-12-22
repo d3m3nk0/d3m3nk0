@@ -131,6 +131,7 @@ function addInfo(text) {
 }
 
 window.StartScreen.say = addInfo; // заставка (splash.js) закрыта — о сервере расскажет чат
+window.StartScreen.modelChosen = () => refreshConfig(); // на заставке выбрали модель — обновить шапку
 
 function addError(text) {
   transcript.append(el('div', 'msg error', text));
@@ -2316,7 +2317,18 @@ $('prov-active').onchange = async () => {
   const id = sel.value || null;
   sel.disabled = true;
   setProvStatus(id ? tr('Проверяю сервер профиля…') : tr('Переключаю…'));
-  const res = await window.d3.activateProfile(id);
+  let res = await window.d3.activateProfile(id);
+  if (res.needReplace) {
+    const name = [...sel.options].find((o) => o.value === id)?.textContent || '';
+    if (confirm(tr('Сейчас работает «{running}». Остановить её и запустить «{name}»? Загрузка займёт минуту-две. Если этой моделью пользуется другая программа, её ответ оборвётся.', { running: res.running, name }))) {
+      setProvStatus(tr('Меняю модель…'));
+      res = await window.d3.activateProfile(id, true);
+    } else {
+      sel.disabled = false;
+      renderProviderProfiles(res);
+      return setProvStatus('');
+    }
+  }
   sel.disabled = false;
   renderProviderProfiles(res);
   if (!res.ok) {
