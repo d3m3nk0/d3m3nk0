@@ -43,6 +43,7 @@ const FILES = [
   'src/core/tts.js',
   'src/core/azure-tts.js',
   'src/core/agent.js',
+  'src/core/agents.js',
   'src/core/profiles.js',
   'src/core/providers.js',
   'src/core/resilience.js',

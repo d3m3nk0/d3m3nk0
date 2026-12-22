@@ -50,6 +50,7 @@ function renderSkills(list) {
 
 /** keepText — не трогать поля: в них может быть несохранённая правка. */
 function renderLearn(view, { keepText = false } = {}) {
+  $('learn-agent').textContent = tr('Память агента «{name}». Скиллы общие для всех агентов.', { name: agentName() });
   learnLimits = view.limits;
   $('learn-on').checked = view.enabled;
   learnLoaded = { user: view.user, notes: view.notes };

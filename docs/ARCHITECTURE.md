@@ -132,6 +132,7 @@ flowchart TB
 | `src/core/outside-paths.js` | пути вне рабочей папки в тексте команды: такая команда спрашивает в любом режиме, карточка перечисляет пути | `outsidePaths()` |
 | `src/core/session.js` | журнал сессии, имя, закрепление, удаление | `Session` |
 | `src/core/memory.js` | память между чатами: `memory/USER.md` и `MEMORY.md` в папке настроек, пределы длины, отказ от ключей, перенос из Hermes; инструмент `memory` | `readMemory()`, `editMemory()`, `mergeMemory()` |
+| `src/core/agents.js` | агенты с раздельной памятью: главный и добавленные (`agents/<id>/memory` в папке настроек), у добавленных список скиллов не в промпте | `agentConfig()`, `addAgent()`, `useAgent()` |
 | `src/core/skills.js` | скиллы агента `skills/<имя>/SKILL.md` в папке настроек: в промпте имена и описания, текст — через `skill_read`; скиллы «Защитника» лежат в программе, `src/skills/defender/` | `listSkills()`, `readSkill()`, `saveSkill()` |
 | `src/core/library.js` | «Библиотека»: вложения, файлы агента и ссылки из журналов всех чатов, без модели и индекса | `collectLibrary()` |
 | `src/core/session-search.js` | поиск подстроки по журналам всех чатов, без модели и индекса | `searchSessions()` |
@@ -268,8 +269,8 @@ sequenceDiagram
    дожидается сборки агента (`buildAgent()`) и запускает `agent.send()` без
    ожидания: ответ идёт событиями, а не возвращаемым значением.
 3. **Сборка агента.** `doBuildAgent()` переподключает MCP-серверы и создаёт
-   `Agent` с настройками `live()` = `defenderConfig(creatorConfig(effectiveConfig(config)))`:
-   обычные настройки, поверх них активный профиль, поверх — режим создателя
+   `Agent` с настройками `live()` = `defenderConfig(creatorConfig(agentConfig(effectiveConfig(config))))`:
+   обычные настройки, поверх них активный профиль и агент (его память), поверх — режим создателя
    или «Защитник».
    Сборки идут строго по очереди, чтобы не запускать MCP-серверы дважды.
 4. **Подготовка запроса.** `compactIfNeeded()` выбрасывает начало истории, если
@@ -395,10 +396,10 @@ flowchart LR
 - Основные поля: `provider`, `model`, `baseUrl`, `apiKey`, `maxTokens`,
   `workdir`, `temperature`, `permissionMode` (`ask` | `allow-edits` | `yolo`), `notify`,
   `contextBudget`, `toolResultTruncateTokens`, `mcpServers`, тайм-ауты и
-  `fallbackModels`, `alwaysAllow`, `profiles` и `activeProfile`, `language`,
+  `fallbackModels`, `alwaysAllow`, `profiles` и `activeProfile`, `agents` и `activeAgent`, `language`,
   `uiTheme`, `creatorMode`, `creatorRepo` и `defenderMode`.
 - **Действующие** настройки считаются на лету и не сохраняются:
-  `defenderConfig(creatorConfig(effectiveConfig(loadConfig())))`. Профиль накладывается поверх
+  `defenderConfig(creatorConfig(agentConfig(effectiveConfig(loadConfig()))))`. Профиль накладывается поверх
   обычных полей и не перетирает их.
 - Ключи API живут только здесь. В окно они не уходят: `config:get` отдаёт вместо ключа
   маску и признак `hasKey`, ключи профилей убирает `maskProfiles()`.

@@ -325,6 +325,7 @@ async function loadMemoryPage() {
       part(tr('Заметки агента'), used('notes'), notes('notes'), tr('Пока пусто. Скажите агенту: «запомни, что…».')),
       part(tr('Скиллы'), view.skills.length ? String(view.skills.length) : '', view.skills.map(skill), tr('Пока нет: агент сохранит первый после сложной задачи.')),
     ];
+    if (currentConfig?.agents?.length > 1) parts.unshift(el('p', 'page-col pane-note', tr('Память агента «{name}». Скиллы общие для всех агентов.', { name: agentName() })));
     if (!view.enabled) parts.unshift(el('p', 'page-col pane-note warn-note', tr('Память выключена: агент этого сейчас не видит. Включить — кнопка «Изменить».')));
     pageBody.replaceChildren(...parts);
   };

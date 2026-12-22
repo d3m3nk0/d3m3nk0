@@ -17,6 +17,7 @@ const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
 const profiles = require('../core/profiles');
+const agents = require('../core/agents');
 const { spawn } = require('node:child_process');
 const { launchServer, serverFailed } = require('../core/autostart');
 const { switchServer, choicesFor, trayServer, listProcesses, killTree } = require('../core/server-switch');
@@ -56,10 +57,10 @@ let win = null;
 let config = loadConfig();
 I18N.setLang(config.language); // язык меню, диалогов и сообщений ядра
 // Настройки, по которым идут запросы: активный профиль провайдера поверх обычных полей.
-// Профиль поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0) или «Защитник» (доступ ask).
-const live = () => defenderConfig(creator.creatorConfig(profiles.effectiveConfig(config)));
+// Профиль и агент (его память) поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0) или «Защитник» (доступ ask).
+const live = () => defenderConfig(creator.creatorConfig(agents.agentConfig(profiles.effectiveConfig(config))));
 // Новая сессия запоминает папку, в которой начата: по ней чаты группируются слева.
-const freshSession = () => new Session(undefined, { workdir: config.workdir });
+const freshSession = () => new Session(undefined, { workdir: config.workdir, agent: live().agentId });
 let session = freshSession();
 let mcp = new McpManager();
 let agent = null;
@@ -678,6 +679,8 @@ ipcMain.handle('config:get', () => {
     voice: voiceView(),
     profiles: profiles.maskProfiles(config.profiles), // ключи профилей в окно не уходят
     live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive, defender: cur.defenderActive, cautious: cautiousState(cur), uncensored: isUncensored(cur.model, cur.activeProfileName) },
+    agents: agents.listAgents(config),
+    activeAgent: agents.activeId(config),
     creatorSuggest: creator.suggestRepo(),
   };
 });
@@ -693,6 +696,8 @@ ipcMain.handle('config:set', async (_e, patch) => {
   // Профили меняются только своими командами (profiles:*) — с проверкой и без ключей в окне.
   delete clean.profiles;
   delete clean.activeProfile;
+  delete clean.agents; // агенты — через agents:*
+  delete clean.activeAgent;
   delete clean.voice; // голос — через voice:save
   if ('backgroundProfile' in clean && clean.backgroundProfile != null && !profiles.findProfile(config, clean.backgroundProfile)) {
     return { ok: false, error: tr('Профиль для фоновых задач не найден') };
@@ -1193,7 +1198,7 @@ ipcMain.handle('shell:openPlace', async (_e, place) => {
   const places = {
     workdir: config.workdir,
     help: path.join(__dirname, '..', '..', 'README.md'),
-    memory: memory.DIR,
+    memory: memoryDir(),
     skills: skills.DIR,
   };
   const target = places[place];
@@ -1304,14 +1309,17 @@ ipcMain.handle('session:new', async (_e, opts) => {
   return { ok: true, id: session.id, workdir: config.workdir };
 });
 
-// Чат открывается в своей папке: рабочая папка переключается на неё.
+// Чат открывается в своей папке и у своего агента: они становятся текущими.
+// Агента удалили — чат продолжает главный.
 ipcMain.handle('session:load', async (_e, id) => {
   const loaded = Session.load(id);
   const dir = loaded.meta.workdir;
   const missing = dir && !switchWorkdir(dir) && !folders.sameDir(dir, config.workdir) ? dir : null;
-  session = new Session(id, { workdir: dir || config.workdir });
+  const own = agents.findAgent(config, loaded.meta.agent)?.id || agents.MAIN;
+  if (own !== agents.activeId(config)) config = saveConfig(agents.useAgent(config, own));
+  session = new Session(id, { workdir: dir || config.workdir, agent: live().agentId });
   await buildAgent({ history: loaded.messages, summary: loaded.summary, backgroundUsage: loaded.backgroundUsage });
-  return { id, messages: loaded.messages, workdir: config.workdir, missing };
+  return { id, messages: loaded.messages, workdir: config.workdir, agent: own, missing };
 });
 
 // «Новая папка»: системный выбор папки, она становится рабочей, в ней — новый чат.
@@ -1360,9 +1368,43 @@ ipcMain.handle('memory:save', (_e, text) => {
   }
 });
 
+/* ---------------------------------- агенты --------------------------------- */
+
+/** Правка списка агентов. fresh — сменился текущий: ему новый чат, прежний остаётся в журнале. */
+async function agentsChange(patchOf, { fresh = false } = {}) {
+  if (fresh && agent?.busy) return { ok: false, error: tr('Агент сейчас работает. Остановите его и повторите.') };
+  try {
+    config = saveConfig(patchOf());
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+  if (fresh) {
+    session = freshSession();
+    await buildAgent({ history: [] });
+  }
+  return { ok: true };
+}
+
+ipcMain.handle('agents:use', (_e, id) => agentsChange(() => agents.useAgent(config, id), { fresh: true }));
+ipcMain.handle('agents:add', (_e, name) => agentsChange(() => agents.addAgent(config, name), { fresh: true }));
+ipcMain.handle('agents:rename', (_e, id, name) => agentsChange(() => agents.renameAgent(config, id, name)));
+// Память удалённого агента — в Корзину, его чаты остаются и открываются у главного.
+ipcMain.handle('agents:remove', async (_e, id) => {
+  const known = agents.findAgent(config, id);
+  const res = await agentsChange(() => agents.removeAgent(config, id), { fresh: id === agents.activeId(config) });
+  if (!res.ok || !known || !fs.existsSync(agents.agentDir(id))) return res;
+  try {
+    await shell.trashItem(agents.agentDir(id));
+    return res;
+  } catch (e) {
+    return { ...res, warning: tr('Агент удалён, но его память осталась на диске: {error}', { error: e.message }) };
+  }
+});
+
 /* ----------------------------- память и скиллы ----------------------------- */
 
-const learnView = () => ({ enabled: config.memory !== false, limits: memory.LIMITS, ...memory.readMemory(), skills: skills.listSkills() });
+const memoryDir = () => live().memoryDir || memory.DIR; // у каждого агента своя
+const learnView = () => ({ enabled: config.memory !== false, limits: memory.LIMITS, ...memory.readMemory(memoryDir()), skills: skills.listSkills() });
 
 /** Правка памяти или скиллов из настроек. Текущий чат видит её сразу, если агент свободен. */
 async function learnChange(fn) {
@@ -1376,7 +1418,7 @@ async function learnChange(fn) {
 }
 
 ipcMain.handle('learn:get', learnView);
-ipcMain.handle('learn:save', (_e, next) => learnChange(() => memory.saveMemory({ user: String(next?.user ?? ''), notes: String(next?.notes ?? '') })));
+ipcMain.handle('learn:save', (_e, next) => learnChange(() => memory.saveMemory({ user: String(next?.user ?? ''), notes: String(next?.notes ?? '') }, memoryDir())));
 ipcMain.handle('learn:enable', (_e, on) => learnChange(() => {
   if (agent?.busy) throw new Error(tr('Агент сейчас отвечает — повторите после ответа'));
   config = saveConfig({ memory: !!on });
@@ -1384,7 +1426,7 @@ ipcMain.handle('learn:enable', (_e, on) => learnChange(() => {
 ipcMain.handle('learn:hermes', () => learnChange(() => {
   const found = memory.hermesMemory();
   if (!found) throw new Error(tr('Память Hermes не найдена'));
-  memory.mergeMemory(found);
+  memory.mergeMemory(found, memoryDir());
 }));
 ipcMain.handle('learn:skill', (_e, name) => {
   try {

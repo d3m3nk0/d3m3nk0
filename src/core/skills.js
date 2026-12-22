@@ -82,9 +82,13 @@ function saveSkill({ name, description, content }, dir = DIR) {
 const tools = [
   {
     name: 'skill_read',
-    description: 'Открыть свой скилл из списка «Скиллы».',
-    input_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+    description: 'Открыть свой скилл из списка «Скиллы». Без name — показать список.',
+    input_schema: { type: 'object', properties: { name: { type: 'string' } } },
     run: async (input, ctx) => {
+      if (!input?.name) {
+        const dirs = [ctx?.defenderActive && DEFENDER_DIR, ctx?.ownSkills !== false && DIR].filter(Boolean);
+        return dirs.flatMap((dir) => listSkills(dir)).map((s) => `- ${s.name}: ${s.description}`).join('\n') || tr('(пока пусто)');
+      }
       // Скилл режима важнее своего с тем же именем. ownSkills: false — память и скиллы выключены.
       if (ctx?.defenderActive && listSkills(DEFENDER_DIR).some((s) => s.name === input?.name)) return readSkill(input.name, DEFENDER_DIR);
       return readSkill(input?.name, ctx?.ownSkills === false ? DEFENDER_DIR : DIR);

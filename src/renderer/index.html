@@ -81,9 +81,13 @@
           </button>
           <div id="agent-menu" class="popover" role="menu" hidden>
             <div class="pop-head">d3m3nk0 <span id="app-version"></span></div>
+            <div id="agent-list"></div>
+            <button class="pop-item" role="menuitem" data-act="add" title="Чистый агент: своя пустая память, список скиллов открывает сам, когда нужен">+ Новый агент</button>
+            <div class="pop-sep"></div>
             <button class="pop-item" role="menuitem" data-act="rename">Переименовать</button>
             <button class="pop-item" role="menuitem" data-act="memory">Что я помню о сессии</button>
             <button class="pop-item" role="menuitem" data-act="learn">Память и скиллы</button>
+            <button id="agent-remove" class="pop-item" role="menuitem" data-act="remove" hidden>Удалить агента</button>
             <div class="pop-sep"></div>
             <button class="pop-item" role="menuitem" data-act="update">Проверить обновление</button>
             <button class="pop-item" role="menuitem" data-act="about">О программе</button>
@@ -678,6 +682,7 @@
 
             <section data-pane="learn" hidden>
               <div class="sv2-title"><h3>Память</h3><span class="apply">Тексты — по кнопке «Сохранить»</span></div>
+              <p id="learn-agent" class="pane-note"></p>
               <p class="pane-note">Агент помнит это в каждом новом чате и дописывает сам, спросив разрешение. Файлы лежат только на этом компьютере, но их текст уходит модели вместе с запросом: в облачной модели его увидит провайдер.</p>
               <div class="look-rows">
                 <div class="look-row">

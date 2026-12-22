@@ -407,7 +407,7 @@ async function main() {
       const closed = () => evaluate(`document.getElementById('agent-menu').hidden`);
       for (const rail of [false, true]) {
         await evaluate(`setRail(${rail}); document.getElementById('agent-card').click()`);
-        assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#agent-menu .pop-item')].filter((b) => {
+        assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#agent-menu .pop-item')].filter((b) => b.checkVisibility()).filter((b) => {
           const r = b.getBoundingClientRect();
           return ![r.left + 4, r.right - 4].every((x) => b.contains(document.elementFromPoint(x, r.top + r.height / 2)));
         }).map((b) => b.dataset.act)`), []);
@@ -457,6 +457,47 @@ async function main() {
       await evaluate(`setSidebarWidth(SIDEBAR.def)`);
       assert.strictEqual(await rename('   ', 'Enter'), 'd3m3nk0');
       assert.strictEqual(await evaluate(`localStorage.getItem('d3m3nk0.agentName')`), null);
+    });
+
+    await check('агенты: новый — с пустой памятью и своим чатом, имя в карточке; старый чат возвращает главного; удаление', async () => {
+      const act = (sel) => evaluate(`document.getElementById('agent-card').click(); document.querySelector('#agent-menu ${sel}').click()`);
+      const name = `document.getElementById('agent-name').textContent`;
+      const saved = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
+      const old = await evaluate(`window.d3.learn()`); // вернуть в конце: память проверяют и дальше
+      await evaluate(`window.d3.saveLearn({ user: 'Любит чай', notes: '' }).then(() => window.d3.enableLearn(true))`);
+      await evaluate(say('чат главного'));
+      await until(IDLE);
+      const mainChat = await evaluate(`window.d3.listSessions().then((l) => l.find((s) => s.current).id)`);
+      const before = await evaluate(`window.d3.usage().then((u) => u.sessionId)`);
+      await evaluate(`setAgentMenu(true)`);
+      assert.ok(await evaluate(`!document.getElementById('agent-remove').checkVisibility()`), 'главного предлагают удалить');
+      await evaluate(`setAgentMenu(false)`);
+      await act('[data-act=add]');
+      await until(`!!document.querySelector('.agent-rename')`);
+      await evaluate(`(() => { const f = document.querySelector('.agent-rename'); f.value = 'Код'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+      await until(`${name} === 'Код'`);
+      assert.notStrictEqual(await evaluate(`window.d3.usage().then((u) => u.sessionId)`), before);
+      assert.strictEqual(await evaluate(`window.d3.learn().then((v) => v.user)`), '', 'новый агент знает о пользователе');
+      assert.strictEqual(saved().agents[0].name, 'Код');
+      await evaluate(`document.getElementById('agent-card').click()`);
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('.agent-item')].map((b) => [b.textContent, b.getAttribute('aria-checked')])`), [['d3m3nk0', 'false'], ['Код', 'true']]);
+      await snap('agents');
+      await evaluate(`setAgentMenu(false)`);
+      await evaluate(say('чат кода'));
+      await until(IDLE);
+      const codeChat = await evaluate(`window.d3.listSessions().then((l) => l.find((s) => s.current).id)`);
+      await evaluate(`openSession('${mainChat}')`);
+      await until(`${name} === 'd3m3nk0'`);
+      assert.strictEqual(await evaluate(`window.d3.learn().then((v) => v.user)`), 'Любит чай');
+      await evaluate(`openSession('${codeChat}')`);
+      await until(`${name} === 'Код'`);
+      await evaluate(`window.confirm = () => true`);
+      await act('[data-act=remove]');
+      await until(`${name} === 'd3m3nk0'`);
+      assert.deepStrictEqual([saved().agents, saved().activeAgent], [[], null]);
+      await evaluate(`openSession('${codeChat}')`);
+      assert.strictEqual(await evaluate(name), 'd3m3nk0', 'чат удалённого агента открывается у главного');
+      await evaluate(`window.d3.saveLearn(${JSON.stringify({ user: old.user, notes: old.notes })}).then(() => window.d3.enableLearn(${old.enabled}))`);
     });
 
     if (SHOTS) await check('полоса иконок: снимки в двух темах, со стеклом и без, 900×600', async () => {

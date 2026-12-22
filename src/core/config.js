@@ -48,6 +48,9 @@ const DEFAULTS = {
   // activeProfile — id или null (тогда обычные поля provider/baseUrl/model/apiKey выше).
   profiles: [],
   activeProfile: null,
+  // Агенты с отдельной памятью (agents.js): [{ id, name }]; activeAgent — id или null (главный).
+  agents: [],
+  activeAgent: null,
   // Язык ответов агента и его системного промпта: 'ru' | 'en' (agent.js).
   language: 'ru',
   // Память о пользователе и скиллы (memory.js, skills.js): инструменты и разделы промпта.

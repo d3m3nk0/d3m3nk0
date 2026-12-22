@@ -11,6 +11,8 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'd3m3nk0-memory-'));
 process.env.D3M3NK0_HOME = path.join(TMP, 'home');
 const M = require('../src/core/memory');
 const S = require('../src/core/skills');
+const A = require('../src/core/agents');
+const { Session } = require('../src/core/session');
 const { Agent, buildSystemPrompt } = require('../src/core/agent');
 const { checkAction } = require('../src/core/rules');
 const { runTool } = require('../src/core/tools');
@@ -88,6 +90,48 @@ async function main() {
     assert.deepStrictEqual(names(off), []);
     const a = new Agent({ config: cfg });
     assert.strictEqual(a.contextParts().reduce((n, p) => n + p.tokens, 0), a.requestTokens());
+  });
+
+  await check('агенты: у добавленного своя пустая память и нет списка скиллов; главный прежний', async () => {
+    const saved = { ...cfg, ...A.addAgent(cfg, '  Код\n ') };
+    assert.deepStrictEqual(A.listAgents(saved).map((a) => a.name), [null, 'Код']);
+    const own = A.agentConfig(saved);
+    const prompt = buildSystemPrompt(own);
+    assert.ok(!/Бельгии|make-pdf/.test(prompt), 'в промпте нового агента чужая память или список скиллов');
+    assert.match(prompt, /всего 1\..*skill_read без name/);
+    assert.match(await runTool('skill_read', {}, own), /^- make-pdf: Собрать PDF$/);
+    assert.strictEqual(await runTool('skill_read', { name: 'make-pdf' }, own), '1. другой');
+    await runTool('memory', { action: 'add', target: 'notes', text: 'Пишет на Rust' }, own);
+    assert.strictEqual(M.readMemory(own.memoryDir).notes, 'Пишет на Rust');
+    assert.ok(!M.readMemory().notes.includes('Rust'), 'запись попала к главному');
+    assert.match(buildSystemPrompt(own), /Rust/);
+    const a = new Agent({ config: own });
+    assert.strictEqual(a.contextParts().reduce((n, p) => n + p.tokens, 0), a.requestTokens());
+    assert.strictEqual(buildSystemPrompt(A.agentConfig({ ...saved, ...A.useAgent(saved, 'main') })), buildSystemPrompt(cfg));
+  });
+
+  await check('агенты: переименовать, удалить; чужой id и пустое имя — отказ; id не выводит из папки', () => {
+    let c = { ...A.addAgent({}, 'Код') };
+    const id = c.activeAgent;
+    c = { ...c, ...A.renameAgent(c, id, 'Программист') };
+    assert.strictEqual(A.findAgent(c, id).name, 'Программист');
+    assert.throws(() => A.renameAgent(c, id, '  '), /пустым/);
+    for (const fn of ['useAgent', 'removeAgent']) assert.throws(() => A[fn](c, 'a-net'), /не найден/);
+    assert.throws(() => A.removeAgent(c, 'main'), /не найден/);
+    assert.deepStrictEqual(A.removeAgent(c, id), { agents: [], activeAgent: null });
+    const evil = { agents: [{ id: 'a-/../../x', name: 'x' }], activeAgent: 'a-/../../x' };
+    assert.strictEqual(A.agentConfig(evil).memoryDir, undefined);
+  });
+
+  await check('агенты: чат помнит своего агента, у главного записи нет', () => {
+    const talk = (opts) => {
+      const s = new Session(undefined, { workdir: TMP, ...opts });
+      s.append({ kind: 'message', message: { role: 'user', blocks: [{ type: 'text', text: 'привет' }] } });
+      return Session.load(s.id).meta;
+    };
+    assert.strictEqual(talk({ agent: 'a-1' }).agent, 'a-1');
+    assert.deepStrictEqual([talk({}).agent, talk({}).workdir], [null, TMP]);
+    assert.ok(Session.list().some((s) => s.agent === 'a-1'));
   });
 
   await check('права: запись в память и скиллы спрашивает и в allow-edits, чтение скилла — нет', () => {

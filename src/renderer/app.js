@@ -1052,6 +1052,7 @@ async function refreshConfig() {
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
   renderMode(shownMode());
   showBadCat(cur);
+  syncAgentCard();
   updateStartChips();
   // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
   for (const mode of ['creator', 'defender']) {
@@ -1230,9 +1231,10 @@ function setCollapsed(key, on) {
   localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
 }
 
-// После смены папки (чат из другой папки, новая папка): шапка и стартовый экран — по ней.
+// После смены папки или агента (чат из другой папки, новая папка): шапка, карточка и стартовый экран — по ним.
 async function afterFolderSwitch(res) {
-  if (res?.workdir && dirKey(res.workdir) !== dirKey((currentConfig?.live || currentConfig)?.workdir)) await refreshConfig();
+  const moved = res?.workdir && dirKey(res.workdir) !== dirKey((currentConfig?.live || currentConfig)?.workdir);
+  if (moved || (res?.agent && res.agent !== currentConfig?.activeAgent)) await refreshConfig();
 }
 
 async function newChatIn(dir) {
@@ -1262,7 +1264,8 @@ async function openSession(id) {
 function sessionButton(s, box) {
   // Короткое имя (session-name.js) — в списке; начало сообщения и id — при наведении.
   const btn = el('button', 'session', s.name || s.title || s.id);
-  btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\n${tr('Правый клик — переименовать, закрепить или удалить')}`;
+  const owner = currentConfig?.agents?.find((a) => a.name && a.id === s.agent);
+  btn.title = `${s.title ? `${s.title}\n` : ''}${s.id}\n${owner ? `${tr('Агент: {name}', { name: owner.name })}\n` : ''}${tr('Правый клик — переименовать, закрепить или удалить')}`;
   btn.dataset.id = s.id;
   if (s.pinned) btn.classList.add('pinned');
   if (s.current) btn.classList.add('active');
@@ -2774,14 +2777,19 @@ async function checkUpdate() {
 
 /* ------------------------------ карточка агента ------------------------------ */
 
-// Вверху панели — агент: кот, имя, чем занят. Имя — только подпись в окне (как
-// ширина панели, в localStorage): в промпт и настройки оно не попадает.
+// Вверху панели — агент: кот, имя, чем занят. Имя главного — только подпись в окне (как
+// ширина панели, в localStorage): в промпт и настройки оно не попадает. Остальные агенты
+// (src/core/agents.js) — в config.json, но в промпт имя тоже не идёт.
 const AGENT = { def: 'd3m3nk0', key: 'd3m3nk0.agentName', max: 40 };
 const agentCard = $('agent-card');
 const agentMenu = $('agent-menu');
 
+const activeExtra = () => currentConfig?.agents?.find((a) => a.name && a.id === currentConfig.activeAgent) || null;
+const mainName = () => localStorage.getItem(AGENT.key) || AGENT.def;
+const agentName = () => activeExtra()?.name || mainName();
+
 function syncAgentCard() {
-  const name = localStorage.getItem(AGENT.key) || AGENT.def;
+  const name = agentName();
   const state = permissionArea.childElementCount ? 'wait' : busy ? 'busy' : 'ready';
   const text = { wait: tr('Ждёт разрешения'), busy: tr('Работает…'), ready: tr('Готов') }[state];
   agentCard.dataset.state = state;
@@ -2795,7 +2803,54 @@ function syncAgentCard() {
 // Карточки запросов убирают в нескольких местах — следим за самим списком.
 new MutationObserver(syncAgentCard).observe(permissionArea, { childList: true });
 
+function renderAgentList() {
+  const { agents = [], activeAgent } = currentConfig || {};
+  $('agent-list').replaceChildren(...agents.map((a) => {
+    const b = el('button', 'pop-item agent-item', a.name || mainName());
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(a.id === activeAgent));
+    b.dataset.act = 'use';
+    b.dataset.id = a.id;
+    return b;
+  }));
+  $('agent-remove').hidden = !activeExtra();
+}
+
+/** Показать итог смены агента: у него новый пустой чат. false — не вышло, причина в чате. */
+async function agentSwitched(res) {
+  if (!res.ok) {
+    addError(res.error);
+    return false;
+  }
+  await refreshConfig();
+  showPage('chats');
+  renderHistory([]);
+  if (res.warning) addError(res.warning);
+  refreshSessions();
+  return true;
+}
+
+async function useAgent(id) {
+  if (id === currentConfig?.activeAgent) return;
+  stopTalk();
+  await agentSwitched(await window.d3.useAgent(id));
+}
+
+/** Новый агент сразу становится текущим, имя вводят в открывшемся поле. */
+async function addAgent() {
+  stopTalk();
+  if (await agentSwitched(await window.d3.addAgent(tr('Новый агент')))) renameAgent();
+}
+
+async function removeAgent() {
+  const extra = activeExtra();
+  if (!extra || !confirm(tr('Удалить агента «{name}»? Его память уйдёт в Корзину, чаты останутся и будут открываться у главного агента.', { name: extra.name }))) return;
+  stopTalk();
+  await agentSwitched(await window.d3.removeAgent(extra.id));
+}
+
 function setAgentMenu(open) {
+  if (open) renderAgentList();
   agentMenu.hidden = !open;
   agentCard.setAttribute('aria-expanded', String(open));
   if (open) agentMenu.querySelector('.pop-item').focus();
@@ -2803,18 +2858,27 @@ function setAgentMenu(open) {
 
 /** Имя правится прямо в карточке. Enter или уход фокуса — сохранить, Esc — отмена, пусто — исходное. */
 function renameAgent() {
+  const extra = activeExtra();
   setRail(false);
   const field = el('input', 'session-rename agent-rename');
   field.value = $('agent-name').textContent;
   field.maxLength = AGENT.max;
-  field.placeholder = AGENT.def;
+  field.placeholder = extra?.name || AGENT.def;
   field.setAttribute('aria-label', tr('Имя агента'));
   field.title = tr('Enter — сохранить, Esc — отмена');
   let done = false;
-  const finish = (save) => {
+  const finish = async (save) => {
     if (done) return;
     done = true;
     const name = field.value.trim();
+    if (extra) {
+      field.remove();
+      if (!save || !name || name === extra.name) return;
+      const res = await window.d3.renameAgent(extra.id, name);
+      if (!res.ok) addError(res.error);
+      await refreshConfig();
+      return;
+    }
     if (save && name && name !== AGENT.def) localStorage.setItem(AGENT.key, name);
     else if (save) localStorage.removeItem(AGENT.key);
     field.remove();
@@ -2835,10 +2899,11 @@ function renameAgent() {
 
 agentCard.onclick = () => setAgentMenu(agentMenu.hidden);
 agentMenu.addEventListener('click', (e) => {
-  const act = e.target.closest('.pop-item')?.dataset.act;
+  const item = e.target.closest('.pop-item');
+  const act = item?.dataset.act;
   if (!act) return;
   setAgentMenu(false);
-  ({ rename: renameAgent, memory: openMemory, learn: () => openSettings('learn'), update: checkUpdate, about: showAbout })[act]();
+  ({ use: () => useAgent(item.dataset.id), add: addAgent, remove: removeAgent, rename: renameAgent, memory: openMemory, learn: () => openSettings('learn'), update: checkUpdate, about: showAbout })[act]();
 });
 // Захват: кнопка профиля останавливает всплытие клика, а меню должно закрыться и от неё.
 document.addEventListener('click', (e) => {

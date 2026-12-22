@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Долгая память агента: два файла в папке настроек, memory/USER.md (кто
+ * Долгая память агента: два файла в папке настроек (у добавленных агентов —
+ * в своей, см. agents.js), memory/USER.md (кто
  * пользователь, чего он хочет) и memory/MEMORY.md (заметки о машине и работе).
  *
  * Оба целиком уходят в системный промпт каждого нового чата, поэтому короткие:
@@ -130,7 +131,7 @@ const tool = {
     },
     required: ['action', 'target'],
   },
-  run: async (input) => editMemory(input || {}),
+  run: async (input, ctx) => editMemory(input || {}, ctx?.memoryDir),
 };
 
 module.exports = { DIR, FILES, LIMITS, readMemory, writeMemory, saveMemory, editMemory, hermesMemory, mergeMemory, tool };

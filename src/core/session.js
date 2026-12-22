@@ -19,7 +19,8 @@ const { tr } = require('../i18n/i18n');
  * Рабочая папка сессии — { kind: 'meta', meta: { workdir } }, пишется при первом
  * сообщении пользователя (папка, в которой начат разговор); действует последняя.
  * По ней окно группирует чаты под папками-проектами. Старые журналы без неё
- * получают папку, в которой их продолжили.
+ * получают папку, в которой их продолжили. Там же agent — id добавленного
+ * агента (agents.js); у чатов главного его нет.
  *
  * Резюме кота-суммаризатора — { kind: 'summary', summary: { sections, covered, at, edited } }:
  * covered — сколько первых сообщений журнала оно заменяет в АКТИВНОЙ истории.
@@ -76,7 +77,7 @@ function cleanManualName(raw) {
 
 /** Из журнала: действующее имя (pickName) и текст первого сообщения пользователя. */
 function scanJournal(file) {
-  const out = { name: null, firstText: null, workdir: null };
+  const out = { name: null, firstText: null, workdir: null, agent: null };
   let raw = '';
   try {
     raw = fs.readFileSync(file, 'utf8');
@@ -95,6 +96,7 @@ function scanJournal(file) {
     if (entry?.kind === 'meta') {
       metas.push(entry.meta);
       if (typeof entry.meta?.workdir === 'string' && entry.meta.workdir) out.workdir = entry.meta.workdir;
+      if (typeof entry.meta?.agent === 'string' && entry.meta.agent) out.agent = entry.meta.agent;
     }
     else if (out.firstText == null && isUserText(entry)) out.firstText = textOf(entry.message);
   }
@@ -150,8 +152,8 @@ function backgroundUsage(entries) {
 }
 
 class Session {
-  /** @param {string} [id] @param {{ workdir?: string }} [opts] папка, где идёт разговор */
-  constructor(id, { workdir } = {}) {
+  /** @param {string} [id] @param {{ workdir?: string, agent?: string }} [opts] папка, где идёт разговор, и добавленный агент */
+  constructor(id, { workdir, agent } = {}) {
     ensureHome();
     // id приходит из окна (session:load): проверяем, чтобы «../…» не вывел журнал из папки сессий.
     this.id = id ? checkId(id) : newId();
@@ -159,6 +161,7 @@ class Session {
     this.meta = { name: null };
     this.named = false; // имя уже определено (или его не из чего сделать) — больше не трогаем
     this.workdir = workdir || null;
+    this.agent = agent || null;
     this.workdirSaved = false;
   }
 
@@ -168,13 +171,14 @@ class Session {
     if (!this.workdirSaved && isUserText(entry)) this.ensureWorkdir();
   }
 
-  /** Записать папку сессии, если в журнале её ещё нет (одна запись на журнал). */
+  /** Записать папку и агента сессии, если в журнале их ещё нет (одна запись на журнал). */
   ensureWorkdir() {
     this.workdirSaved = true;
-    if (!this.workdir) return;
-    const { workdir } = scanJournal(this.file);
-    if (workdir) return;
-    fs.appendFileSync(this.file, JSON.stringify({ ts: Date.now(), entry: { kind: 'meta', meta: { workdir: this.workdir } } }) + '\n', 'utf8');
+    if (!this.workdir && !this.agent) return;
+    const saved = scanJournal(this.file);
+    const meta = { ...(this.workdir && !saved.workdir && { workdir: this.workdir }), ...(this.agent && !saved.agent && { agent: this.agent }) };
+    if (!Object.keys(meta).length) return;
+    fs.appendFileSync(this.file, JSON.stringify({ ts: Date.now(), entry: { kind: 'meta', meta } }) + '\n', 'utf8');
   }
 
   /**
@@ -216,9 +220,10 @@ class Session {
     const messages = entries.filter((e) => e.entry && e.entry.kind === 'message').map((e) => e.entry.message);
     const metas = entries.filter((e) => e.entry?.kind === 'meta').map((e) => e.entry.meta);
     const workdir = metas.filter((m) => typeof m?.workdir === 'string' && m.workdir).pop()?.workdir || null;
+    const agent = metas.filter((m) => typeof m?.agent === 'string' && m.agent).pop()?.agent || null;
     // Резюме кота-суммаризатора: действует последнее; сообщения журнала не трогаются.
     const summaries = entries.filter((e) => e.entry?.kind === 'summary' && e.entry.summary).map((e) => e.entry.summary);
-    return { id, messages, entries, meta: { name: pickName(metas), workdir }, summary: summaries.pop() || null, backgroundUsage: backgroundUsage(entries) };
+    return { id, messages, entries, meta: { name: pickName(metas), workdir, agent }, summary: summaries.pop() || null, backgroundUsage: backgroundUsage(entries) };
   }
 
   /**
@@ -272,11 +277,11 @@ class Session {
       .map((f) => {
         const file = path.join(SESSIONS_DIR, f);
         const st = fs.statSync(file);
-        const { name, firstText, workdir } = scanJournal(file);
+        const { name, firstText, workdir, agent } = scanJournal(file);
         const title = (firstText || '').slice(0, 60);
         const id = f.replace(/\.jsonl$/, '');
         // Старые журналы без записи meta: имя считается на лету, в журнал не пишется.
-        return { id, mtime: st.mtimeMs, name: name ?? sessionName(firstText), title, pinned: pinned.has(id), workdir };
+        return { id, mtime: st.mtimeMs, name: name ?? sessionName(firstText), title, pinned: pinned.has(id), workdir, agent };
       })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.mtime - a.mtime);
   }

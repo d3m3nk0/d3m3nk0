@@ -15,6 +15,7 @@ const { stdin, stdout } = require('node:process');
 const { loadConfig } = require('./src/core/config');
 const { effectiveConfig, findProfile } = require('./src/core/profiles');
 const { ensureServer } = require('./src/core/autostart');
+const { agentConfig, findAgent } = require('./src/core/agents');
 const { creatorConfig } = require('./src/core/creator');
 const { defenderConfig } = require('./src/core/defender');
 const { cautiousState } = require('./src/core/cautious');
@@ -28,7 +29,7 @@ const { Agent } = require('./src/core/agent');
 async function main() {
   // Активный профиль накладывается так же, как в окне: иначе CLI молча шёл бы
   // в модель из обычных настроек, а не в ту, что выбрана в «Профилях».
-  const config = defenderConfig(creatorConfig(effectiveConfig(loadConfig())));
+  const config = defenderConfig(creatorConfig(agentConfig(effectiveConfig(loadConfig()))));
   I18N.setLang(config.language); // язык сообщений CLI и ядра — как в настройках
   // Сервер активного профиля не запущен, а файл запуска задан — поднимаем его.
   const raw = loadConfig();
@@ -39,7 +40,7 @@ async function main() {
   }
   if (cautiousState(config).active) console.log(tr('Осторожный режим: модель без отказов. Команды спрашивают каждый раз, ваши файлы — один раз за чат, yolo закрыт.'));
   const mcp = new McpManager();
-  const session = new Session();
+  const session = new Session(undefined, { agent: config.agentId });
   const rl = readline.createInterface({ input: stdin, output: stdout });
 
   const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
@@ -153,7 +154,8 @@ async function main() {
   rl.on('SIGINT', onInterrupt); // терминал: readline перехватывает Ctrl+C сам
   process.on('SIGINT', onInterrupt); // stdin не терминал (pipe)
   const profileTag = config.activeProfileName ? ` · ${tr('профиль «{name}»', { name: config.activeProfileName })}` : '';
-  console.log(`d3m3nk0 · ${config.provider}/${config.model}${profileTag} · ${config.workdir}`);
+  const agentTag = config.agentId ? ` · ${tr('агент «{name}»', { name: findAgent(config, config.agentId).name })}` : '';
+  console.log(`d3m3nk0${agentTag} · ${config.provider}/${config.model}${profileTag} · ${config.workdir}`);
   console.log(`${tr('Сессия: {id}', { id: session.id })}\n`);
 
   const once = process.argv.slice(2).join(' ').trim();

@@ -340,7 +340,7 @@ body.resizing #sidebar-resizer::after { background: var(--accent); }
 .pf-sub.warn { color: var(--warn); }
 .pf-sub[hidden] { display: none; }
 #profile-menu { text-align: center; }
-#profile-menu .pop-item[hidden] { display: none; }
+:is(#profile-menu, #agent-menu) .pop-item[hidden] { display: none; }
 #pm-avatar { width: 88px; height: 88px; margin: 10px auto; font-size: 36px; }
 
 .popover {
@@ -1080,6 +1080,11 @@ svg.cat { display: block; fill: currentColor; }
 .agent-card[data-state="busy"] .brand-cat::after { background: var(--accent); }
 .agent-card[data-state="wait"] .brand-cat::after { background: var(--warn); }
 #agent-menu { top: calc(100% + 6px); bottom: auto; }
+#agent-list { max-height: 240px; overflow-y: auto; }
+#agent-list .agent-item { display: block; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-item[aria-checked="true"] { font-weight: 700; }
+.agent-item::before { content: '✓'; display: inline-block; width: 1.4em; visibility: hidden; }
+.agent-item[aria-checked="true"]::before { visibility: visible; }
 .agent-rename { position: absolute; left: 46px; right: 5px; top: 50%; width: auto; transform: translateY(-50%); }
 
 /* Фон стартового экрана: за всем содержимым main, виден только на старте. */
