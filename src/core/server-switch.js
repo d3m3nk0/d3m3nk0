@@ -18,7 +18,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { tr } = require('../i18n/i18n');
 const { probeProfile } = require('./profiles');
-const { ensureServer, launchServer } = require('./autostart');
+const { ensureServer, launchServer, trayMark } = require('./autostart');
 
 const PROBE_MS = 3000;
 const STOP_TIMEOUT_MS = 20000;
@@ -86,7 +86,7 @@ function runsFile(proc, file) {
 }
 
 /**
- * Работающие серверы профилей: [{ profile, pid }]. Окно cmd, в котором программа
+ * Работающие серверы профилей: [{ profile, pid, command }]. Окно cmd, в котором программа
  * уже завершилась (в нём остался текст ошибки), сервером не считается.
  */
 function findServers(profiles, procs) {
@@ -94,10 +94,15 @@ function findServers(profiles, procs) {
   for (const proc of procs) {
     const profile = profiles.find((p) => runsFile(proc, p.startCommand));
     if (!profile) continue;
-    const busy = /\.exe$/i.test(profile.startCommand) || procs.some((p) => p.parent === proc.pid && p.pid !== proc.pid && !/^conhost\.exe$/i.test(p.name || ''));
-    if (busy) out.push({ profile, pid: proc.pid });
+    const busy = /d3m3nk0-tray-/.test(proc.command) || /\.exe$/i.test(profile.startCommand) || procs.some((p) => p.parent === proc.pid && p.pid !== proc.pid && !/^conhost\.exe$/i.test(p.name || ''));
+    if (busy) out.push({ profile, pid: proc.pid, command: String(proc.command || '') });
   }
   return out;
+}
+
+/** Сервер, который эта копия d3m3nk0 запустила без окна (метка — autostart.js); null — нет такого. */
+function trayServer(profiles, procs, id) {
+  return findServers(profiles, procs).find((s) => s.command.includes(trayMark(id))) || null;
 }
 
 /**
@@ -162,4 +167,4 @@ async function switchServer(profile, all, opts = {}) {
   return { ...res, restored: running.name, error: `${res.error}. ${tr('Запускаю прежнюю модель «{name}»', { name: running.name })}` };
 }
 
-module.exports = { switchServer, choicesFor, neighbours, findServers, listProcesses, killTree };
+module.exports = { switchServer, choicesFor, neighbours, findServers, trayServer, listProcesses, killTree };

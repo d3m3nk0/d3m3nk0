@@ -53,7 +53,7 @@ function createNotifier({ Notification, getWindow, tr, onOpen, onUpdate = () => 
       onClick();
     });
     n.show();
-    onSound(sound);
+    if (sound) onSound(sound);
     return true;
   }
 
@@ -71,7 +71,11 @@ function createNotifier({ Notification, getWindow, tr, onOpen, onUpdate = () => 
   const updateFound = (version) =>
     show({ title: tr('d3m3nk0: вышла версия {version}', { version }), body: tr('Нажмите, чтобы посмотреть, что нового, и обновить'), sound: 'update', onClick: onUpdate, always: true });
 
-  return { turnDone, question, updateFound, clear };
+  /** Окно закрыли, а модель работает: где теперь искать программу. */
+  const inTray = () =>
+    show({ title: tr('d3m3nk0 остался в трее'), body: tr('Модель работает. Выйти совсем и остановить её — правый щелчок по коту возле часов.'), onClick: () => {}, always: true });
+
+  return { turnDone, question, updateFound, inTray, clear };
 }
 
 module.exports = { createNotifier, TITLES };

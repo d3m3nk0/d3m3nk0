@@ -1973,6 +1973,8 @@ async function testAppIcon() {
     assert.strictEqual(name(path.join(root, '.d3m3nk0'), 'linux'), 'icon-sandbox.png');
     for (const platform of ['win32', 'linux']) {
       for (const home of [root, path.join(root, '.d3m3nk0')]) assert.ok(fs.existsSync(iconFile(home, root, platform)));
+      for (const home of [root, path.join(root, '.d3m3nk0')]) assert.match(iconFile(home, root, platform, true), /-bad\./);
+      for (const home of [root, path.join(root, '.d3m3nk0')]) assert.ok(fs.existsSync(iconFile(home, root, platform, true)));
     }
   });
 }

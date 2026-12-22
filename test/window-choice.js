@@ -12,7 +12,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { withWindow } = require('./helpers/window');
-const { findServers, listProcesses, killTree } = require('../src/core/server-switch');
+const { findServers, trayServer, listProcesses, killTree } = require('../src/core/server-switch');
+const { copyId, wakeHidden } = require('../src/main/tray');
 
 if (process.env.D3M3NK0_NO_GUI === '1' || process.platform !== 'win32') {
   console.log('выбор модели: пропущено (нужны Windows и рабочий стол)');
@@ -50,7 +51,15 @@ async function main() {
   const servers = async () => findServers(saved, await listProcesses());
 
   try {
-    return await withWindow({ title: 'выбор модели', config: { activeProfile: 'good', profiles: PROFILES }, prepare, keepSplash: true }, async ({ evaluate, until, check, shot, page, home }) => {
+    return await withWindow({ title: 'выбор модели', config: { activeProfile: 'good', profiles: PROFILES }, prepare, keepSplash: true }, async ({ evaluate, inMain, until, check, shot, page, home }) => {
+      // Значок и его меню тест держит сам: щёлкнуть по настоящему трею нельзя.
+      await inMain(`electron.Tray.prototype.setToolTip = function (t) { globalThis.tray = this; globalThis.tip = t; }; electron.Tray.prototype.popUpContextMenu = (m) => { globalThis.menu = m; }; const set = electron.BrowserWindow.prototype.setIcon; electron.BrowserWindow.prototype.setIcon = function (f) { globalThis.icon = f; return set.call(this, f); };`);
+      const menu = (label) => inMain(`globalThis.tray.emit('right-click'); const items = globalThis.menu.items; ${label ? `items.find((i) => i.label === ${JSON.stringify(label)}).click();` : ''} return items.filter((i) => i.visible && i.enabled && i.label).map((i) => i.label);`);
+      const visible = () => inMain(`return electron.BrowserWindow.getAllWindows()[0].isVisible()`);
+      const wait = async (fn, ms = 15000) => {
+        for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (await fn()) return;
+        throw new Error(`не дождались: ${fn}`);
+      };
       const snap = async (name) => {
         if (!SHOTS) return;
         await new Promise((r) => setTimeout(r, 2500)); // кот собрался, цвет сменился
@@ -90,6 +99,9 @@ async function main() {
         await until(GONE, 30000);
         assert.strictEqual(await serving(), 'm-heretic');
         assert.strictEqual(active(), 'bad');
+        assert.match(await inMain(`return globalThis.icon`), /icon-bad\.ico$/);
+        assert.match(await inMain(`return globalThis.tip`), /Heretic/);
+        assert.strictEqual(trayServer(saved, await listProcesses(), copyId(home))?.profile.id, 'bad', 'сервер не узнан как запущенный без окна');
         await until(`/m-heretic/.test(document.getElementById('model-badge').textContent) && !document.getElementById('cautious-badge').hidden`);
       });
 
@@ -118,7 +130,44 @@ async function main() {
         assert.deepStrictEqual((await servers()).map((s) => s.profile.id), ['good']);
         await evaluate(`document.getElementById('settings').close()`);
         assert.deepStrictEqual(await evaluate(look), { cat: '', horns: false, title: 'Чем займёмся?', badge: '' });
+        assert.match(await inMain(`return globalThis.icon`), /icon\.ico$/);
         await snap('good-window');
+      });
+
+      await check('закрыли окно при работающей модели — оно в трее; повторный запуск показывает его, а не второе', async () => {
+        await inMain(`electron.BrowserWindow.getAllWindows()[0].close()`);
+        await wait(async () => !(await visible()));
+        assert.strictEqual(await serving(), 'm-good');
+        assert.strictEqual(await inMain(`return globalThis.notified.length`), 1);
+        assert.strictEqual(await wakeHidden(copyId(home)), true);
+        assert.strictEqual(await visible(), true);
+        assert.strictEqual(await wakeHidden(copyId(home)), false, 'открытое окно не должно перехватывать запуск');
+      });
+
+      await check('меню трея: остановить модель, потом снова выбрать на заставке', async () => {
+        assert.deepStrictEqual(await menu(), ['Открыть d3m3nk0', 'Сменить модель…', 'Журнал сервера', 'Остановить модель', 'Выйти и остановить модель']);
+        await menu('Остановить модель');
+        await wait(async () => (await serving()) === null);
+        assert.deepStrictEqual(await menu(), ['Открыть d3m3nk0', 'Запустить модель…', 'Журнал сервера', 'Выйти']);
+        await menu('Запустить модель…');
+        await until(stage('choose'), 15000);
+        await evaluate(`document.querySelector('.splash-card:not(.bad)').click()`);
+        await until(GONE, 30000);
+        assert.strictEqual(await serving(), 'm-good');
+      });
+
+      await check('сервер закрылся сразу после запуска — ошибка сразу, а не через пять минут', async () => {
+        await menu('Остановить модель');
+        await wait(async () => (await serving()) === null);
+        fs.writeFileSync(saved[0].startCommand, `@echo off\r\n"${process.execPath}" -e "console.log('no memory'); process.exit(3)"\r\nif errorlevel 1 pause\r\n`);
+        await menu('Запустить модель…');
+        await until(stage('choose'), 15000);
+        await evaluate(`document.querySelector('.splash-card:not(.bad)').click()`);
+        await until(stage('error'), 20000);
+        assert.match(await evaluate(`document.getElementById('splash-note').textContent`), /закрылся, не запустившись/);
+        assert.match(fs.readFileSync(path.join(home, 'server.log'), 'latin1'), /no memory/);
+        await evaluate(`document.getElementById('splash-skip').click()`);
+        await until(GONE);
       });
     });
   } finally {

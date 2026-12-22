@@ -30,13 +30,29 @@ const QUICK_PROBE_MS = 3000;
  * подставляются cmd уже как значения — повторно они не разбираются, а «&», «^»
  * и пробелы внутри кавычек остаются буквами (кавычки в путях Windows невозможны).
  * spawnFn и platform подменяются в тестах.
+ * tray — запустить без окна (Windows): вывод идёт в logFile, а tray — метка копии
+ * d3m3nk0 в командной строке, по ней server-switch.js узнаёт свой сервер. Путь со
+ * знаками, особыми для cmd, так не передать — тогда обычное свёрнутое окно.
  * onError(e) — запуск не удался (нет прав, не исполняемый файл): ждать
  * ответа сервера тогда бессмысленно.
  */
-function launchServer(file, { spawnFn = spawn, platform = process.platform, onError = () => {} } = {}) {
+function launchServer(file, { spawnFn = spawn, platform = process.platform, onError = () => {}, tray = null, logFile = null } = {}) {
   const cwd = path.dirname(file);
   let child;
-  if (platform === 'win32') {
+  if (platform === 'win32' && tray && !/[%&<>()@^|!;,=]/.test(file)) {
+    // Внешний cmd без окна сразу выходит, внутренний остаётся в его невидимой консоли:
+    // так сервер переживает d3m3nk0 (прямого потомка Node гасит вместе с собой).
+    let log = 'ignore';
+    try {
+      if (logFile) log = fs.openSync(logFile, 'w');
+    } catch {
+      // журнал недоступен — сервер важнее
+    }
+    child = spawnFn('cmd.exe', [`/d /c start "" /b cmd.exe /d /q /c "title ${trayMark(tray)}& call "${file}" || echo ${FAIL_MARK}"`], {
+      cwd, stdio: ['ignore', log, log], windowsHide: true, windowsVerbatimArguments: true,
+    });
+    if (log !== 'ignore') fs.closeSync(log);
+  } else if (platform === 'win32') {
     // start "заголовок" /min /d "папка" "файл" — своё окно консоли, свёрнутое.
     child = spawnFn('cmd.exe', ['/d /c start "d3m3nk0 server" /min /d "%D3M3NK0_START_DIR%" "%D3M3NK0_START_FILE%"'], {
       cwd,
@@ -53,6 +69,19 @@ function launchServer(file, { spawnFn = spawn, platform = process.platform, onEr
   child.unref();
 }
 
+// Строка в журнале: файл запуска закончился с ошибкой. Просто закончиться он может и
+// при удаче, если сам отделил сервер, — это не сбой.
+const FAIL_MARK = '[d3m3nk0: server failed]';
+function serverFailed(logFile) {
+  try {
+    return fs.readFileSync(logFile, 'latin1').includes(FAIL_MARK);
+  } catch {
+    return false;
+  }
+}
+
+const trayMark = (id) => `d3m3nk0-tray-${id}`;
+
 const pending = new Map(); // адрес и файл → Promise: два вызова подряд не запускают две копии
 
 /**
@@ -61,12 +90,14 @@ const pending = new Map(); // адрес и файл → Promise: два выз�
  *   onStatus(text) — сообщения для человека: «Запускаю…», «готов».
  *   onStage(stage) — ход для заставки окна: 'start' — файл запущен, 'load' — сервер
  *     ещё не отвечает: он открывает порт (или перестаёт отвечать 503), когда прочитал модель.
+ *   isGone() — запущенный сервер закрылся с ошибкой: ждать ответа незачем.
  *   probe, launch, sleep — подменяются в тестах.
  */
 async function ensureServer(profile, opts = {}) {
   const {
     onStatus = () => {},
     onStage = () => {},
+    isGone = () => false,
     timeoutMs = START_TIMEOUT_MS,
     pollMs = POLL_MS,
     probe = probeProfile,
@@ -106,6 +137,7 @@ async function ensureServer(profile, opts = {}) {
         return { ...last, started: true };
       }
       if (last.reachable !== false && !last.loading) return last; // отвечает, но с ошибкой — ждать нечего
+      if (isGone()) return { ok: false, error: tr('Сервер модели закрылся, не запустившись. Причина — в журнале: значок кота возле часов → «Журнал сервера»') };
       onStage('load');
     }
     return { ok: false, error: tr('Сервер модели не ответил за {sec} с после запуска', { sec: Math.round(timeoutMs / 1000) }) };
@@ -118,4 +150,4 @@ async function ensureServer(profile, opts = {}) {
   }
 }
 
-module.exports = { ensureServer, launchServer, START_TIMEOUT_MS };
+module.exports = { ensureServer, launchServer, trayMark, serverFailed, START_TIMEOUT_MS };

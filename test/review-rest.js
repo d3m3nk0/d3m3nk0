@@ -199,6 +199,11 @@ async function main() {
     assert.strictEqual(seen.opts.env.D3M3NK0_START_FILE, file);
     assert.strictEqual(seen.opts.env.D3M3NK0_START_DIR, path.dirname(file));
     assert.match(line, /"%D3M3NK0_START_FILE%"/);
+    // Без окна путь стоит в команде целиком, поэтому такой файл идёт прежним способом.
+    launchServer(file, { spawnFn, platform: 'win32', tray: 'x1' });
+    assert.strictEqual(seen.args.join(' '), line);
+    launchServer('C:\\a b\\go.bat', { spawnFn, platform: 'win32', tray: 'x1' });
+    assert.match(seen.args.join(' '), /title d3m3nk0-tray-x1& call "C:\\a b\\go\.bat" \|\|/);
   });
 }
 

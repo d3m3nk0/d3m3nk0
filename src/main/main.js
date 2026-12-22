@@ -7,7 +7,7 @@
  * Это принципиально: у рендерера нет доступа к файловой системе и процессам.
  */
 
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeImage, Notification, Tray } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -17,7 +17,9 @@ const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
 const profiles = require('../core/profiles');
-const { switchServer, choicesFor } = require('../core/server-switch');
+const { launchServer, serverFailed } = require('../core/autostart');
+const { switchServer, choicesFor, trayServer, listProcesses, killTree } = require('../core/server-switch');
+const { createTray, copyId, wakeHidden, answerWakes } = require('./tray');
 const creator = require('../core/creator');
 const updater = require('../core/updater');
 const { defenderConfig } = require('../core/defender');
@@ -203,6 +205,20 @@ const windowText = () => (nativeTheme.shouldUseDarkColors ? '#e6e9ef' : '#1d1f24
 const VERSION = app.getVersion();
 const VERSION_SHORT = VERSION.split('.').slice(0, 2).join('.');
 
+// Модель без отказов — иконка с «плохим котом» на панели задач и в трее.
+const catIcon = () => {
+  const cur = live();
+  return iconFile(HOME, app.getAppPath(), process.platform, isUncensored(cur.model, cur.activeProfileName));
+};
+let shownIcon = null;
+function paintIcons() {
+  const icon = catIcon();
+  if (!win || win.isDestroyed() || icon === shownIcon) return;
+  shownIcon = icon;
+  win.setIcon(icon);
+  if (serverTray.shown) serverTray.update();
+}
+
 function createWindow() {
   glassOn = false;
   win = new BrowserWindow({
@@ -213,7 +229,7 @@ function createWindow() {
     backgroundColor: windowBg(),
     ...titleBarOptions({ bg: windowBg(), text: windowText() }), // до загрузки страницы; дальше — titlebar:set
     title: `d3m3nk0 ${VERSION_SHORT}`,
-    icon: iconFile(HOME, app.getAppPath()), // кот: окно и панель задач
+    icon: (shownIcon = catIcon()), // кот: окно и панель задач
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -221,6 +237,19 @@ function createWindow() {
       sandbox: true, // preload.js берёт из electron только то, что доступно в песочнице
     },
   });
+  // Своё имя окна для Windows: под общим «electron.app.Electron» панель задач берёт
+  // иконку из ярлыка «Electron» в меню «Пуск», а не из окна. Имя всей программы не
+  // меняем: от него зависят уведомления.
+  if (process.platform === 'win32') win.setAppDetails({ appId: `d3m3nk0.${COPY_ID}` });
+  // Модель работает без окна: закрытая программа остаётся в трее, иначе её не остановить.
+  win.on('close', (e) => {
+    if (quitting || !serverAlive()) return;
+    e.preventDefault();
+    win.webContents.send('window:hidden');
+    win.hide();
+    if (!config.trayNoted && notifier.inTray()) config = saveConfig({ trayNoted: true });
+  });
+  win.on('query-session-end', () => (quitting = true)); // выключение Windows не задерживаем
   // Electron по умолчанию разрешает странице всё. Окну нужны только микрофон
   // (голосовой ввод, без камеры) и запись текста в буфер обмена.
   win.webContents.session.setPermissionRequestHandler((_wc, permission, callback, details) => {
@@ -244,6 +273,125 @@ function onRendererReady(fn) {
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', fn);
   else fn();
 }
+
+/* ------------------------- сервер без окна и значок в трее ------------------------ */
+
+const COPY_ID = copyId(HOME);
+const SERVER_LOG = path.join(HOME, 'server.log');
+let quitting = false;
+app.on('before-quit', () => (quitting = true));
+
+// Сервер, запущенный этой копией без окна: { pid, name }. pid — null, пока процесс не найден.
+let trayModel = null;
+let launchNo = 0; // список процессов, снятый до нового запуска, уже ничего не значит
+
+const serverTray = createTray({
+  Tray, Menu, tr,
+  getState: () => {
+    const active = profiles.findProfile(config, config.activeProfile);
+    return { icon: catIcon(), model: trayModel?.name || '', running: serverAlive(), busy: !!agent?.busy, several: choicesFor(active, config.profiles).length > 1 };
+  },
+  actions: {
+    open: () => showWindow(),
+    pick: () => pickModel(),
+    log: () => shell.openPath(SERVER_LOG),
+    stop: () => stopTrayModel(),
+    quit: async () => {
+      quitting = true;
+      await stopTrayModel();
+      app.quit();
+    },
+  },
+});
+
+function serverAlive() {
+  if (trayModel?.pid) {
+    try {
+      process.kill(trayModel.pid, 0); // сигнал 0 ничего не шлёт — только проверка
+    } catch {
+      trayModel = null;
+    }
+  }
+  return !!trayModel;
+}
+
+/** Найти свой сервер среди процессов: после запуска и если его поднял прошлый запуск d3m3nk0. */
+async function findTrayModel() {
+  if (process.platform !== 'win32') return;
+  const no = launchNo;
+  const procs = await listProcesses();
+  if (!procs.length || no !== launchNo) return; // список не получен — прежнее остаётся
+  const found = trayServer((config.profiles || []).filter((p) => p.startCommand), procs, COPY_ID);
+  trayModel = found ? { pid: found.pid, name: found.profile.name } : null;
+  if (trayModel || serverTray.shown) serverTray.update();
+}
+
+/** Запуск сервера для окна: без своего окна, со значком в трее. */
+function launchInTray(file, opts) {
+  launchServer(file, { ...opts, tray: COPY_ID, logFile: SERVER_LOG });
+  if (process.platform !== 'win32') return;
+  launchNo++;
+  trayModel = { pid: null, name: (config.profiles || []).find((p) => p.startCommand === file)?.name || path.basename(file) };
+  serverTray.update();
+}
+
+/** Настройки запуска для switchServer: ход, поиск процесса и «закрылся сам». */
+function trayLaunch(onStage = () => {}) {
+  let launched = false;
+  let looked = null;
+  return {
+    launch: (file, opts) => {
+      launched = true;
+      looked = null;
+      launchInTray(file, opts);
+    },
+    onStage: (stage) => {
+      if (stage === 'load' && launched) looked ||= findTrayModel();
+      onStage(stage);
+    },
+    isGone: () => launched && !!looked && process.platform === 'win32' && !serverAlive() && serverFailed(SERVER_LOG),
+  };
+}
+
+async function stopTrayModel() {
+  if (trayModel && !trayModel.pid) await findTrayModel();
+  if (!serverAlive()) return;
+  startRun++; // если модель ещё грузилась, её ожидание больше не нужно
+  launchNo++;
+  await killTree(trayModel.pid);
+  trayModel = null;
+  serverTray.update();
+  if (['stop', 'start', 'load'].includes(startup.stage)) setStartup({ stage: 'idle' }); // заставке ждать больше нечего
+  if (quitting) return;
+  if (win?.isVisible()) emit({ type: 'info', message: tr('Модель остановлена. Запустить снова — правый щелчок по коту возле часов.') });
+  else app.quit();
+}
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.setAlwaysOnTop(true); // иначе Windows может открыть окно позади других
+  win.show();
+  win.setAlwaysOnTop(false);
+  win.focus();
+}
+
+/** Снова спросить на заставке, какую модель поднять. Чат остаётся: страница читает его заново. */
+function pickModel() {
+  if (agent?.busy || !win || win.isDestroyed()) return;
+  startRun++;
+  setStartup({ stage: 'wait' });
+  win.webContents.once('did-finish-load', () => startActiveServer({ ask: true }));
+  win.webContents.reload();
+  showWindow();
+}
+
+// Сервер закрылся сам: значок обновить, а спрятанную программу не держать.
+setInterval(() => {
+  if (!trayModel || serverAlive()) return;
+  serverTray.update();
+  if (win && !win.isDestroyed() && !win.isVisible() && !agent?.busy) app.quit();
+}, 5000).unref();
 
 const isBad = (p) => isUncensored(p.model, p.name);
 let startRun = 0; // номер запуска: ответ прежнего после нового выбора не нужен
@@ -270,15 +418,25 @@ async function startActiveServer({ ask = false, replace = false } = {}) {
   }
   const r = await switchServer(active, config.profiles, {
     replace,
-    onStage: (stage) => run === startRun && startup.stage !== stage && setStartup({ stage, ...about }),
+    ...trayLaunch((stage) => run === startRun && startup.stage !== stage && setStartup({ stage, ...about })),
   }).catch((e) => ({ ok: false, error: String(e.message || e) }));
   if (run !== startRun) return;
+  findTrayModel();
   if (!r.ok) setStartup({ stage: 'error', ...about, error: r.error, choices });
   else setStartup({ stage: 'ready', ...about, sec: r.started ? Math.round((Date.now() - t0) / 1000) : 0 });
 }
 
 app.whenReady().then(async () => {
   if (process.env.D3M3NK0_SCREENSHOT || process.env.D3M3NK0_SMOKE) startup = { stage: 'off' };
+  else if (process.platform === 'win32') {
+    // Та же копия спрятана в трее: она показала своё окно, второе не нужно.
+    if (await wakeHidden(COPY_ID)) return app.exit(0);
+    answerWakes(COPY_ID, () => {
+      if (!win || win.isDestroyed() || win.isVisible()) return false;
+      showWindow();
+      return true;
+    });
+  }
   createWindow();
 
   // Обработчики регистрируются до buildAgent(): подключение MCP занимает
@@ -358,7 +516,10 @@ app.whenReady().then(async () => {
   }
 
   // Сервер модели поднимается, пока подключаются плагины: ждать их ему незачем.
-  if (startup.stage !== 'off') startActiveServer({ ask: true });
+  if (startup.stage !== 'off') {
+    findTrayModel(); // модель могла остаться от прошлого запуска
+    startActiveServer({ ask: true });
+  }
   await buildAgent();
 
   app.on('activate', () => {
@@ -399,6 +560,7 @@ ipcMain.handle('startup:choose', (_e, id) => {
 
 ipcMain.handle('config:get', () => {
   const cur = live();
+  paintIcons(); // окно перечитывает настройки после каждой смены модели
   return {
     ...config,
     apiKey: config.apiKey ? '••••••••' : '',
@@ -493,6 +655,7 @@ ipcMain.handle('creator:transfer', async () => {
 });
 
 app.on('will-quit', () => {
+  serverTray.remove();
   creator.stopCopy();
   // Команды агента (cmd.exe и потомки) иначе переживают закрытие окна.
   killRunning();
@@ -642,7 +805,8 @@ ipcMain.handle('profiles:activate', async (_e, id, replace) => {
     const p = profiles.findProfile(config, id);
     if (!p) return { ok: false, error: tr('Профиль не найден'), ...profilesView() };
     // Сервер не запущен, а у профиля есть файл запуска — поднимаем и ждём.
-    const probe = await switchServer(p, config.profiles, { replace: replace === true, restore: true, onStatus: (message) => emit({ type: 'info', message }) });
+    const probe = await switchServer(p, config.profiles, { replace: replace === true, restore: true, ...trayLaunch(), onStatus: (message) => emit({ type: 'info', message }) });
+    setTimeout(findTrayModel, probe.restored ? 1500 : 0); // прежняя модель только что запущена снова
     if (!probe.ok) return { ok: false, error: probe.error, needReplace: probe.needReplace, running: probe.running, ...profilesView() };
     warning = probe.warning || null;
   }
