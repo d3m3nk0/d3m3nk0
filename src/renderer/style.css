@@ -119,6 +119,10 @@ body {
 :root[data-glass="light"] { --glass: 74%; --glass-top: 86%; }
 :root[data-glass="strong"] { --glass: 50%; --glass-top: 70%; }
 :root[data-glass="max"] { --glass: 28%; --glass-top: 52%; }
+/* Linux: фон за окном не размыт, поэтому доли плотнее. */
+:root[data-os="linux"][data-glass="light"] { --glass: 92%; --glass-top: 94%; }
+:root[data-os="linux"][data-glass="strong"] { --glass: 85%; --glass-top: 90%; }
+:root:not([data-os="linux"]) .linux-only, :root[data-os="linux"] .not-linux, :root:not([data-glass-restart]) #glass-restart { display: none; }
 :root[data-glass], :root[data-glass] body { background: transparent; }
 /* Фон за стеклом любой: подписи и ссылки берут часть цвета текста, чтобы читаться. */
 :root[data-glass] {

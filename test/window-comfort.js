@@ -240,6 +240,14 @@ async function main() {
         await evaluate(`document.querySelector('#look-glass + .seg [data-value="max"]').click()`);
         await until(`document.documentElement.dataset.glass === 'max'`);
         assert.ok((await alpha('main')) < 0.3);
+      } else if (process.platform === 'linux') {
+        const file = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).uiGlass;
+        await until(`document.getElementById('glass-restart').checkVisibility()`);
+        assert.ok(!(await evaluate(`document.documentElement.dataset.glass`)), 'до перезапуска окно сплошное');
+        assert.strictEqual(file(), true);
+        await evaluate(`document.querySelector('#look-glass + .seg [data-value="off"]').click()`);
+        await until(`!document.getElementById('glass-restart').checkVisibility()`);
+        assert.strictEqual(file(), false);
       } else {
         await evaluate(`window.d3.setGlass('strong')`);
         assert.ok(!(await evaluate(`document.documentElement.dataset.glass`)));
@@ -250,6 +258,21 @@ async function main() {
       await until(`!document.documentElement.dataset.glass`);
       assert.strictEqual(await bg('main'), solid);
     });
+
+    if (process.platform === 'linux') {
+      await check('прозрачность на Linux: окно, созданное прозрачным, сквозит сразу и выключается без перезапуска', async () => {
+        await withWindow({ title: 'прозрачное окно', config: { baseUrl: fake.url('stream'), uiGlass: true } }, async (w) => {
+          const bg = () => w.evaluate(`getComputedStyle(document.querySelector('main')).backgroundColor`);
+          await w.evaluate(`window.Look.set('glass', 'strong')`);
+          await w.until(`document.documentElement.dataset.glass === 'strong'`);
+          assert.match(await bg(), /\/ 0\.85\)/);
+          assert.strictEqual(await w.inMain(`return electron.BrowserWindow.getAllWindows()[0].getBackgroundColor()`), '#000000');
+          await w.evaluate(`window.Look.set('glass', 'off')`);
+          await w.until(`!document.documentElement.dataset.glass`);
+          assert.doesNotMatch(await bg(), /\//);
+        }).then((ok) => assert.ok(ok));
+      });
+    }
 
     await check('без рамок: нет линий у шапки и поля ввода, ввод и кнопки — одна плашка', async () => {
       const css = (sel, prop) => evaluate(`getComputedStyle(document.querySelector('${sel}')).${prop}`);

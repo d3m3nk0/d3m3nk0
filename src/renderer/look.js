@@ -10,6 +10,8 @@
 
 (function () {
   const KEY = 'd3m3nk0.look';
+  const LINUX = window.d3?.platform === 'linux';
+  if (LINUX) document.documentElement.dataset.os = 'linux';
 
   // Варианты для меню. value — то, что хранится; css — что попадает в стиль.
   const OPTIONS = {
@@ -113,13 +115,14 @@
       { value: '1000', label: 'Широкая' },
       { value: '100%', label: 'Во всю ширину' },
     ],
-    // Прозрачность окна: материал Windows 11 (src/main/glass.js), доли фона — style.css.
+    // Прозрачность окна (src/main/glass.js), доли фона — style.css. «Почти стекло» — не для
+    // Linux: там фон за окном не размыт, и текст было бы не прочитать.
     glass: [
       { value: 'off', label: 'Выключена' },
       { value: 'light', label: 'Лёгкая' },
       { value: 'strong', label: 'Сильная' },
       { value: 'max', label: 'Почти стекло' },
-    ],
+    ].filter((o) => !LINUX || o.value !== 'max'),
     // Заставка при запуске (splash.js): всегда, только пока поднимается сервер модели или никогда.
     splash: [
       { value: 'always', label: 'Всегда' },
@@ -209,6 +212,8 @@
     if (ask !== glassAsk) return; // уже выбрали другое
     if (res?.on) root.dataset.glass = mode;
     else delete root.dataset.glass;
+    if (res?.restart) root.dataset.glassRestart = ''; // подсказка в настройках
+    else delete root.dataset.glassRestart;
   }
 
   function apply(look = load()) {

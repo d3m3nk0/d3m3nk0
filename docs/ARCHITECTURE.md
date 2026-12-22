@@ -166,7 +166,7 @@ flowchart TB
 | `src/core/folders.js` | папки-проекты в левой колонке окна (`config.folders`), сравнение путей без учёта регистра | `addFolder()`, `removeFolder()`, `sameDir()` |
 | `src/i18n/` | строки интерфейса и промпта на ru/en/fr; ключ словаря — русская строка | `tr()`, `t()`, `setLang()` |
 | `src/main/main.js` | окно Electron, сборка агента, IPC-обработчики, подтверждения, обрезка картинок через `nativeImage` | — |
-| `src/main/glass.js` | прозрачность окна: материал acrylic Windows 11 22H2+, иначе окно сплошное | `applyGlass()`, `glassSupported()` |
+| `src/main/glass.js` | прозрачность окна: материал acrylic Windows 11 22H2+; на Linux — прозрачное окно без размытия, включается при создании окна; иначе окно сплошное | `applyGlass()`, `glassSupported()`, `clearWindowOptions()`, `clearWindowGlass()` |
 | `src/main/titlebar.js` | окно без полосы заголовка (Windows): системные кнопки поверх шапки, их цвет; на Linux и macOS — обычная рамка | `titleBarOptions()`, `paintTitleBar()` |
 | `src/main/notify.js` | уведомления системы: ответ готов и нужно решение — когда на окно не смотрят, новая версия — всегда; конец хода с пустой очередью сообщает страница (`turn:done`), звук играет страница (`src/renderer/sounds.js`) | `createNotifier()` |
 | `src/main/window-guard.js` | запрет окну уходить со своей страницы и открывать новые окна | `guardWindow()`, `isOwnPage()` |
@@ -397,7 +397,7 @@ flowchart LR
   `workdir`, `temperature`, `permissionMode` (`ask` | `allow-edits` | `yolo`), `notify`,
   `contextBudget`, `toolResultTruncateTokens`, `mcpServers`, тайм-ауты и
   `fallbackModels`, `alwaysAllow`, `profiles` и `activeProfile`, `agents` и `activeAgent`, `language`,
-  `uiTheme`, `creatorMode`, `creatorRepo` и `defenderMode`.
+  `uiTheme`, `uiGlass` (прозрачное окно, только Linux), `creatorMode`, `creatorRepo` и `defenderMode`.
 - **Действующие** настройки считаются на лету и не сохраняются:
   `defenderConfig(creatorConfig(agentConfig(effectiveConfig(loadConfig()))))`. Профиль накладывается поверх
   обычных полей и не перетирает их.

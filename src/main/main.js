@@ -41,7 +41,7 @@ const tts = require('../core/tts');
 const azure = require('../core/azure-tts');
 const { cropPlan, killRunning, isWithin } = require('../core/tools');
 const { guardWindow } = require('./window-guard');
-const { applyGlass } = require('./glass');
+const { applyGlass, clearWindowOptions, clearWindowGlass } = require('./glass');
 const { titleBarOptions, paintTitleBar } = require('./titlebar');
 const { createNotifier } = require('./notify');
 const { createSidePanel } = require('./side-panel');
@@ -200,6 +200,7 @@ async function doBuildAgent({ history = [], summary = null, backgroundUsage = nu
 const THEMES = new Set(['system', 'light', 'dark']);
 nativeTheme.themeSource = THEMES.has(config.uiTheme) ? config.uiTheme : 'system';
 let glassOn = false; // прозрачность окна включает страница: glass:set
+let clearWindow = false; // Linux: окно создано прозрачным, его фон не закрашиваем
 const windowBg = () => (nativeTheme.shouldUseDarkColors ? '#12141a' : '#f7f7f5');
 const windowText = () => (nativeTheme.shouldUseDarkColors ? '#e6e9ef' : '#1d1f24');
 
@@ -223,12 +224,15 @@ function paintIcons() {
 
 function createWindow() {
   glassOn = false;
+  const clear = clearWindowOptions(config.uiGlass);
+  clearWindow = !!clear.transparent;
   win = new BrowserWindow({
     width: 1280,
     height: 860,
     minWidth: 900,
     minHeight: 600,
     backgroundColor: windowBg(),
+    ...clear,
     ...titleBarOptions({ bg: windowBg(), text: windowText() }), // до загрузки страницы; дальше — titlebar:set
     title: `d3m3nk0 ${VERSION_SHORT}`,
     icon: (shownIcon = catIcon()), // кот: окно и панель задач
@@ -1472,14 +1476,21 @@ ipcMain.handle('mcp:status', () => mcp.status);
 ipcMain.handle('theme:set', (_e, theme) => {
   if (!THEMES.has(theme)) return { ok: false };
   nativeTheme.themeSource = theme;
-  if (win && !win.isDestroyed() && !glassOn) win.setBackgroundColor(windowBg());
+  if (win && !win.isDestroyed() && !glassOn && !clearWindow) win.setBackgroundColor(windowBg());
   if (config.uiTheme !== theme) config = saveConfig({ uiTheme: theme });
   return { ok: true };
 });
 
 // «Внешний вид» → «Прозрачность окна»; значение хранит страница, как палитру.
+// На Linux оно нужно ещё до страницы, при создании окна: uiGlass в config.json.
 ipcMain.handle('glass:set', (_e, mode) => {
   if (!win || win.isDestroyed()) return { ok: false, on: false };
+  if (process.platform === 'linux') {
+    const res = clearWindowGlass(mode, clearWindow);
+    const wanted = mode !== 'off';
+    if (res.ok && (config.uiGlass === true) !== wanted) config = saveConfig({ uiGlass: wanted });
+    return res;
+  }
   const res = applyGlass(win, mode, windowBg());
   if (res.ok) glassOn = res.on;
   return res;

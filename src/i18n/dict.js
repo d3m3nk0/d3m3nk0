@@ -412,6 +412,8 @@
     ['Модель ещё загружается. Когда она будет готова, здесь появится строка.', 'The model is still loading. A line will appear here when it is ready.', 'Le modèle se charge encore. Une ligne apparaîtra ici quand il sera prêt.'],
     ['Прозрачность окна', 'Window transparency', 'Transparence de la fenêtre'],
     ['За окном виден размытый рабочий стол. Нужна Windows 11; окно не в фокусе становится сплошным.', 'The blurred desktop shows through the window. Needs Windows 11; an unfocused window turns solid.', 'Le bureau flouté est visible à travers la fenêtre. Nécessite Windows 11 ; sans le focus, la fenêtre devient opaque.'],
+    ['За окном виден рабочий стол, без размытия.', 'The desktop shows through the window, without blur.', 'Le bureau est visible à travers la fenêtre, sans flou.'],
+    ['Включится после перезапуска d3m3nk0.', 'Takes effect after restarting d3m3nk0.', 'Prend effet après le redémarrage de d3m3nk0.'],
     ['Выключена', 'Off', 'Désactivée'],
     ['Лёгкая', 'Light', 'Légère'],
     ['Сильная', 'Strong', 'Forte'],

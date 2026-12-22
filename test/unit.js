@@ -1395,7 +1395,7 @@ async function testLook() {
 }
 
 async function testGlass() {
-  const { glassSupported, applyGlass } = require('../src/main/glass');
+  const { glassSupported, applyGlass, clearWindowOptions, clearWindowGlass } = require('../src/main/glass');
   const tick = () => new Promise((r) => setImmediate(r));
 
   await check('стекло: только Windows 11 22H2 и новее', () => {
@@ -1436,6 +1436,31 @@ async function testGlass() {
     const b = loadLook({ glass: 'strong' }, true, answer(false));
     await tick();
     assert.ok(!('glass' in b.root.dataset), 'без поддержки фон должен остаться сплошным');
+  });
+
+  await check('стекло на Linux: окно прозрачно с рождения и только по настройке, иначе — перезапуск', () => {
+    assert.deepStrictEqual(clearWindowOptions(true, 'linux'), { transparent: true, backgroundColor: '#00000000' });
+    for (const off of [undefined, false, 'light', 1]) assert.deepStrictEqual(clearWindowOptions(off, 'linux'), {});
+    for (const os of ['win32', 'darwin']) assert.deepStrictEqual(clearWindowOptions(true, os), {});
+    assert.deepStrictEqual(clearWindowGlass('light', false), { ok: true, on: false, restart: true });
+    assert.deepStrictEqual(clearWindowGlass('strong', true), { ok: true, on: true, restart: false });
+    for (const clear of [true, false]) assert.deepStrictEqual(clearWindowGlass('off', clear), { ok: true, on: false, restart: false });
+    assert.strictEqual(clearWindowGlass('юг', true).ok, false);
+  });
+
+  await check('стекло на Linux: нет «Почти стекло», подсказка о перезапуске появляется и уходит', async () => {
+    const d3 = { platform: 'linux', setGlass: async (mode) => clearWindowGlass(mode, false) };
+    const { Look, root } = loadLook({ glass: 'max' }, true, d3);
+    assert.deepStrictEqual(Look.OPTIONS.glass.map((o) => o.value), ['off', 'light', 'strong']);
+    assert.strictEqual(Look.load().glass, 'off');
+    assert.strictEqual(root.dataset.os, 'linux');
+    Look.set('glass', 'light');
+    await tick();
+    assert.ok('glassRestart' in root.dataset && !('glass' in root.dataset));
+    Look.set('glass', 'off');
+    await tick();
+    assert.ok(!('glassRestart' in root.dataset));
+    assert.strictEqual(loadLook(null, true, { platform: 'win32' }).Look.OPTIONS.glass.length, 4);
   });
 }
 
