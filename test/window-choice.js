@@ -156,10 +156,14 @@ async function main() {
 
       await check('настройка «отдельный значок»: свой значок уходит, живёт отдельный, и обратно; ярлык ведёт на него', async () => {
         const separate = () => wakeHidden(`${copyId(home)}${SERVER}-alive`);
-        const toggle = () => evaluate(`document.getElementById('s-separate').click()`);
+        // Пока ответа нет, переключатель заблокирован и щелчок пропал бы: ждём итога в строке под ним.
+        const toggle = async (done) => {
+          await evaluate(`document.getElementById('s-separate').click()`);
+          await until(`!document.getElementById('s-separate').disabled && document.getElementById('prov-status').textContent.includes(${JSON.stringify(done)})`, 20000);
+        };
         assert.strictEqual(await separate(), false);
         await evaluate(`openSettings('profiles')`);
-        await toggle();
+        await toggle('Сервер модели отделён');
         await wait(separate);
         assert.strictEqual(await inMain(`return globalThis.tray.isDestroyed()`), true);
         assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).separateServer, true);
@@ -172,9 +176,8 @@ async function main() {
         assert.ok(link.args.includes('server-tray.js') && link.args.includes(`--home=${home}`) && link.args.includes('--pick'), link.args);
         await evaluate(`document.getElementById('s-separate').scrollIntoView({ block: 'center' })`);
         await snap('separate');
-        await toggle();
+        await toggle('снова под управлением');
         await wait(async () => !(await separate()));
-        await until(`!document.getElementById('s-separate').disabled`);
         await wait(() => inMain(`return !globalThis.tray.isDestroyed()`));
         assert.strictEqual(await serving(), 'm-good');
         await evaluate(`document.getElementById('settings').close()`);

@@ -131,7 +131,7 @@ async function main() {
     await check('остановили; ярлык спрашивает модель и поднимает выбранную', async () => {
       await menu('Остановить модель');
       await wait(async () => (await serving()) === null, 'остановка');
-      assert.strictEqual(await icon(), 'server-off.ico');
+      await wait(async () => (await icon()) === 'server-off.ico', 'серый значок'); // перекрашивается после выхода процесса
       launch('--pick');
       await wait(async () => (await serving()) === 'm-heretic', 'выбранная модель');
       assert.deepStrictEqual(await inMain(`return globalThis.asked`), ['Qwen4', 'Qwen4 Heretic', 'Отмена']);
@@ -143,6 +143,14 @@ async function main() {
       await wait(() => first.exitCode !== null, 'выход значка');
       assert.strictEqual(await serving(), 'm-heretic');
       assert.strictEqual(fs.readFileSync(configFile, 'utf8'), before);
+    });
+
+    await check('настройку выключили, пока значок загружался, — он не остаётся', async () => {
+      fs.writeFileSync(configFile, JSON.stringify({ ...JSON.parse(before), separateServer: false }));
+      const late = launch();
+      await wait(() => late.exitCode !== null, 'выход опоздавшего значка', 10000);
+      assert.strictEqual(await wakeHidden(`${id}${SERVER}-alive`), false);
+      assert.strictEqual(await serving(), 'm-heretic', 'модель остановлена');
     });
   } finally {
     clearTimeout(watchdog);

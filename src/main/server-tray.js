@@ -147,6 +147,8 @@ app.on('window-all-closed', () => {}); // окон нет, программа ж
 app.whenReady().then(async () => {
   I18N.setLang(loadConfig().language);
   if (await wakeHidden(ID + (process.argv.includes('--pick') ? SERVER : `${SERVER}-alive`))) return app.exit(0);
+  // Настройку выключили, пока мы загружались: значок снова ведёт d3m3nk0. Ярлык работает и без неё.
+  if (!process.argv.includes('--pick') && !loadConfig().separateServer) return app.exit(0);
   answerWakes(ID + SERVER, () => {
     pick();
     return true;
