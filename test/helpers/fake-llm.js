@@ -112,6 +112,11 @@ function startFakeLlm(opts = {}) {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ object: 'list', data: models.map((id) => ({ id, object: 'model' })) }));
     }
+    // Панель сервера (server-stats.js) спрашивает по таймеру: это не запрос к модели.
+    if (req.method === 'GET' && /\/metrics$/.test(req.url)) {
+      res.writeHead(404);
+      return res.end();
+    }
     const payload = JSON.parse(body || '{}');
     // Для проверок картинок: порядок ролей и data-URL всех image_url в запросе.
     const msgsIn = payload.messages || [];
