@@ -91,14 +91,21 @@ async function main() {
       live = { state: 'generating', prompt_tokens: 24000, generated: 512, tok_s: 37.2 };
       await until(`document.getElementById('srv-title').textContent === 'Пишет · 37,2 ток/с'`);
       const slow = await evaluate(run);
+      // На машине GitHub анимации Windows выключены, поэтому настройку задаёт сам тест.
+      const motion = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+      const legs = `getComputedStyle(document.querySelector('.bd-leg')).animationName`;
+      await motion('reduce');
+      assert.strictEqual(await evaluate(legs), 'none', 'при «уменьшении движения» сервачок бежит');
+      await motion('no-preference');
       assert.strictEqual(await evaluate(`${nav('server')}.dataset.server`), 'generating');
-      assert.notStrictEqual(await evaluate(`getComputedStyle(document.querySelector('.bd-leg')).animationName`), 'none');
+      assert.notStrictEqual(await evaluate(legs), 'none');
       await snap('generating');
       live = { ...live, tok_s: 93 };
       await until(`${run} < ${slow}`);
       await evaluate(`document.documentElement.dataset.cat = 'bad'`);
       await snap('bad');
       await evaluate(`delete document.documentElement.dataset.cat`);
+      await page.send('Emulation.setEmulatedMedia', { features: [] });
     });
 
     await check('монитор: своя страница без моста d3, наружу не уходит, под диалогом прячется', async () => {
