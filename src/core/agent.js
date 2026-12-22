@@ -18,7 +18,9 @@ const path = require('node:path');
 const { runTurn, estimateMessagesTokens } = require('./providers');
 const { runWithRetry } = require('./resilience');
 const { suggestRule, sameRule } = require('./permissions');
-const { isDangerous } = require('./dangerous');
+const { isDangerous, commandCwd } = require('./dangerous');
+const { alwaysAsks, explainAction } = require('./command-risks');
+const { cautiousState, effectiveMode } = require('./cautious');
 const rulesMod = require('./rules');
 const { toolSchemas, defenderTools, runTool, outsidePath, overwriteTarget } = require('./tools');
 const { cloudReceivers } = require('./defender');
@@ -33,7 +35,7 @@ const { tr } = I18N;
 
 const MAX_STEPS = 40;
 
-const RULES_FILES = ['D3M3NK0.md', 'AGENTS.md', 'CLAUDE.md'];
+const RULES_FILES = rulesMod.INSTRUCTION_FILES;
 const RULES_MAX_CHARS = 8000; // ~2000 токенов: правила уходят в каждый запрос
 
 /**
@@ -267,7 +269,7 @@ function untilAborted(promise, signal) {
 
 function needsApproval(mode, toolName, input, rules, workdir) {
   // Опасный вызов спрашивает всегда: ни yolo, ни «Разрешать всегда» его не снимают.
-  if (isDangerous(toolName, input, workdir)) return true;
+  if (isDangerous(toolName, input, workdir) || (toolName === 'run_command' && alwaysAsks(input?.command).length)) return true;
   // Режим и «Разрешать всегда» — та же функция, что в единой точке checkAction().
   return rulesMod.modeAsks(mode, toolName, input, rules);
 }
@@ -289,6 +291,8 @@ class Agent {
     // Файлы, которые агент сам записал целиком в этой сессии: их замена в
     // allow-edits не спрашивает. Чужой файл попадает сюда после «Разрешить».
     this.ownFiles = new Set();
+    // «Осторожный режим»: файлы, которые агент создал сам или на правку которых получил «да».
+    this.clearedFiles = new Set();
     this.messages = [];
     this.system = buildSystemPrompt(config);
     this.busy = false;
@@ -311,6 +315,7 @@ class Agent {
    */
   loadHistory(messages, { summary = null, backgroundUsage = null } = {}) {
     this.ownFiles.clear();
+    this.clearedFiles.clear();
     this.journalCount = messages.length;
     this.journalIndex = new WeakMap();
     messages.forEach((m, i) => this.journalIndex.set(m, i));
@@ -336,7 +341,8 @@ class Agent {
   checkAction(action, snap = rulesMod.loadRules(this.config.workdir)) {
     const workdir = this.config.workdir;
     return rulesMod.checkAction(action, {
-      mode: this.config.permissionMode,
+      mode: effectiveMode(this.config),
+      cautious: cautiousState(this.config).active,
       workdir,
       snap,
       alwaysAllow: this.config.alwaysAllow,
@@ -350,7 +356,19 @@ class Agent {
         const file = overwriteTarget(raw, workdir);
         return file && !this.ownFiles.has(file) ? file : null;
       },
+      foreign: (raw) => {
+        const file = overwriteTarget(raw, workdir);
+        return file && !this.clearedFiles.has(file) ? file : null;
+      },
     });
+  }
+
+  /** Пояснение для карточки: что сделает вызов и чем грозит (command-risks.js). */
+  explain(call) {
+    const { workdir } = this.config;
+    const input = call.input || {};
+    const exists = call.name === 'write_file' && !!overwriteTarget(input.path, workdir);
+    return explainAction(call.name, input, { cwd: commandCwd(input, workdir), exists });
   }
 
   /**
@@ -360,7 +378,7 @@ class Agent {
    */
   async confirmProjectRules(snap, signal) {
     if (!snap.rules || !snap.allows.length) return;
-    if (this.config.defenderActive) return; // в «Защитнике» allow не действуют — спрашивать не о чем
+    if (this.config.defenderActive || cautiousState(this.config).active) return; // allow в этих режимах не действуют — спрашивать не о чем
     if (rulesMod.isTrusted(snap, this.config.rulesTrust)) return;
     if (this.rulesNoticed === snap.hash) return;
     const answer = await untilAborted(this.askPermission({
@@ -644,7 +662,7 @@ class Agent {
           // опасное, ask-правило и выход наружу спросят всё равно.
           const suggestion = decision.offerAlways ? suggestRule(call.name, call.input) : null;
           const answer = decision.verdict === 'ask'
-            ? await untilAborted(this.askPermission({ id: call.id, name: call.name, input: call.input, always: suggestion?.label || null, reason: decision.reason || null }), sig)
+            ? await untilAborted(this.askPermission({ id: call.id, name: call.name, input: call.input, always: suggestion?.label || null, reason: decision.reason || null, explain: this.explain(call) }), sig)
             : true;
           // «Стоп», пока висел вопрос: вызов не выполняется, даже если на
           // карточку нажмут «Разрешить» потом.
@@ -666,6 +684,8 @@ class Agent {
           this.emit({ type: 'tool_start', id: call.id, name: call.name, input: call.input });
           let output = '';
           let isError = false;
+          const writes = call.name === 'write_file' || call.name === 'edit_file';
+          const existed = writes && !!overwriteTarget(call.input?.path, this.config.workdir);
           try {
             const ctx = {
               workdir: this.config.workdir,
@@ -688,6 +708,10 @@ class Agent {
             if (call.name === 'write_file') {
               const file = overwriteTarget(call.input?.path, this.config.workdir);
               if (file) this.ownFiles.add(file);
+            }
+            if (writes && (!existed || decision.verdict === 'ask')) {
+              const file = overwriteTarget(call.input?.path, this.config.workdir);
+              if (file) this.clearedFiles.add(file);
             }
           } catch (e) {
             output = tr('Ошибка инструмента: {error}', { error: e.message });

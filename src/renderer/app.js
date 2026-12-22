@@ -569,11 +569,28 @@ function permissionText({ name, input = {} }) {
   return JSON.stringify(input, null, 2);
 }
 
+/** Пояснение простыми словами. Его пишет код (command-risks.js), а не модель. */
+function permissionExplain({ items, more }) {
+  const box = el('div', 'perm-explain');
+  for (const { what, risk, undo } of items) {
+    const item = el('div', 'perm-explain-item');
+    for (const [label, text] of [[tr('Что сделает:'), what], [tr('Чем грозит:'), risk], [tr('Можно вернуть:'), undo]]) {
+      const line = el('div');
+      line.append(el('b', null, label), ` ${text}`);
+      item.append(line);
+    }
+    box.append(item);
+  }
+  if (more) box.append(el('div', 'perm-explain-more', tr('… и ещё действий: {n}', { n: more })));
+  return box;
+}
+
 function showPermission(req) {
   if (req.kind === 'rules_trust') return showRulesTrust(req);
   const box = el('div', 'perm');
   box.append(el('div', 'perm-title', tr('Запрос доступа: {name}', { name: req.name })));
   // Почему спрашиваем вопреки режиму: правило проекта, путь наружу, опасное.
+  if (req.explain) box.append(permissionExplain(req.explain));
   if (req.reason) box.append(el('div', 'perm-reason', req.reason));
   box.append(el('pre', null, permissionText(req)));
 
@@ -926,9 +943,11 @@ function renderAlways() {
 const modeBtn = $('mode-badge');
 const modeMenu = $('mode-menu');
 
-/** Действующий доступ: в «Защитнике» — ask, что бы ни было выбрано. */
+/** Действующий доступ: в «Защитнике» — ask, что бы ни было выбрано; где yolo закрыт — allow-edits. */
 function shownMode() {
-  return currentConfig?.live?.defender ? 'ask' : currentConfig?.permissionMode || 'ask';
+  if (currentConfig?.live?.defender) return 'ask';
+  const mode = currentConfig?.permissionMode || 'ask';
+  return mode === 'yolo' && currentConfig?.live?.cautious?.noYolo ? 'allow-edits' : mode;
 }
 
 function renderMode(mode) {
@@ -943,7 +962,7 @@ function setModeMenu(open) {
   modeBtn.setAttribute('aria-expanded', String(open));
   if (!open) return;
   modeMenu.replaceChildren(...Object.keys(MODE_TEXT).map((mode) => {
-    const on = mode === currentConfig?.permissionMode;
+    const on = mode === shownMode();
     const item = el('button', 'pop-item mode-item');
     item.setAttribute('role', 'menuitemradio');
     item.setAttribute('aria-checked', String(on));
@@ -1010,6 +1029,7 @@ async function refreshConfig() {
   $('workdir-badge').title = cur.creator ? tr('Режим создателя: агент правит копию d3m3nk0 в {dir}', { dir: workdir }) : workdir;
   $('workdir-badge').classList.toggle('creator', !!cur.creator);
   renderMode(shownMode());
+  $('cautious-badge').hidden = !cur.cautious?.active;
   updateStartChips();
   // Переключатель в шапке и рамка окна: режим видно всегда, не только в настройках.
   for (const mode of ['creator', 'defender']) {
@@ -2260,9 +2280,35 @@ function renderProviderProfiles({ profiles, active }) {
       renderProviderProfiles(res);
       setProvStatus(tr('Профиль «{name}» удалён', { name: p.name }), 'ok');
     };
-    row.append(text, del);
+    row.append(text, cautiousSelect(p), del);
     list.append(row);
   }
+}
+
+/** «Осторожный режим» профиля. Выключить его для модели без отказов — только после предупреждения. */
+function cautiousSelect(p) {
+  const sel = el('select', 'prov-cautious');
+  sel.setAttribute('aria-label', `${tr('Осторожный режим')}: ${p.name}`);
+  sel.append(
+    new Option(tr('Осторожный режим: сам'), 'auto'),
+    new Option(tr('Осторожный режим: включён'), 'on'),
+    new Option(tr('Осторожный режим: выключен'), 'off'),
+  );
+  const saved = p.cautious || 'auto';
+  sel.value = saved;
+  sel.onchange = async () => {
+    const value = sel.value;
+    if (value === 'off' && p.uncensored && !confirm(tr('Выключить «Осторожный режим» для «{name}»? У этой модели убраны отказы: она может выполнить указание, спрятанное в документе, и изменить ваши файлы без вопроса. Режим yolo останется закрыт.', { name: p.name }))) {
+      sel.value = saved;
+      return;
+    }
+    const res = await window.d3.cautiousProfile(p.id, value);
+    renderProviderProfiles(res);
+    if (!res.ok) return setProvStatus(res.error, 'err');
+    await refreshConfig();
+    setProvStatus(tr('Осторожный режим для «{name}» сохранён', { name: p.name }), 'ok');
+  };
+  return sel;
 }
 
 $('prov-active').onchange = async () => {
@@ -2284,6 +2330,7 @@ $('prov-active').onchange = async () => {
   await refreshConfig();
   await refreshProfile();
   addInfo(tr('Подключение: {what}', { what }));
+  if (currentConfig?.live?.cautious?.active) addInfo(tr('Осторожный режим включён: у этой модели убраны отказы. Команды спрашивают каждый раз, ваши файлы — один раз за чат.'));
 };
 
 $('prov-background').onchange = async () => {

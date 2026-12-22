@@ -22,6 +22,7 @@ const { tr } = require('../i18n/i18n');
  */
 
 const { endpoint } = require('./providers');
+const { SETTINGS: CAUTIOUS, isUncensored } = require('./cautious');
 
 const PROVIDERS = new Set(['openai', 'anthropic']);
 const NAME_MAX = 60;
@@ -66,6 +67,7 @@ function normalizeProfile(raw, existing = null) {
     id: existing?.id || raw?.id || newId(), name, provider, baseUrl, model, apiKey, contextBudget, maxResponseTokens,
     ...(summarizeThreshold != null ? { summarizeThreshold } : {}),
     ...(startCommand ? { startCommand } : {}),
+    ...(CAUTIOUS.has(raw?.cautious) ? { cautious: raw.cautious } : {}),
   };
 }
 
@@ -147,7 +149,7 @@ function findProfile(config, id) {
 function effectiveConfig(config) {
   const p = config.activeProfile ? findProfile(config, config.activeProfile) : null;
   const backgroundConfig = backgroundConfigOf(config);
-  if (!p) return { ...config, activeProfileName: null, backgroundConfig };
+  if (!p) return { ...config, cautious: 'auto', activeProfileName: null, backgroundConfig };
   return {
     ...config,
     provider: p.provider,
@@ -160,14 +162,26 @@ function effectiveConfig(config) {
     contextBudget: Number.isInteger(p.contextBudget) ? p.contextBudget : config.contextBudget,
     maxTokens: Number.isInteger(p.maxResponseTokens) ? p.maxResponseTokens : config.maxTokens,
     summarizeThreshold: Number.isInteger(p.summarizeThreshold) ? p.summarizeThreshold : config.summarizeThreshold,
+    // «Осторожный режим» (cautious.js): on, off или auto — по имени модели.
+    cautious: CAUTIOUS.has(p.cautious) ? p.cautious : 'auto',
     activeProfileName: p.name,
     backgroundConfig,
   };
 }
 
-/** Профили для окна: без ключей, только признак «ключ задан». */
+/** Профиль с другим значением «Осторожного режима»: 'on', 'off' или 'auto' (сам, по имени). */
+function withCautious(profiles, id, value) {
+  if (value !== 'auto' && !CAUTIOUS.has(value)) throw new Error(tr('Неизвестное значение настройки {field}', { field: 'cautious' }));
+  return profiles.map((p) => {
+    if (p.id !== id) return p;
+    const { cautious, ...rest } = p;
+    return value === 'auto' ? rest : { ...rest, cautious: value };
+  });
+}
+
+/** Профили для окна: без ключей, только признаки «ключ задан» и «модель без отказов». */
 function maskProfiles(profiles) {
-  return (Array.isArray(profiles) ? profiles : []).map(({ apiKey, ...rest }) => ({ ...rest, hasKey: !!apiKey }));
+  return (Array.isArray(profiles) ? profiles : []).map(({ apiKey, ...rest }) => ({ ...rest, hasKey: !!apiKey, ...(isUncensored(rest.model, rest.name) ? { uncensored: true } : {}) }));
 }
 
 /**
@@ -246,4 +260,4 @@ async function probeWith(url, headers, signal, profile) {
   return { ok: true, models: ids.length };
 }
 
-module.exports = { parseLimits, parseThreshold, backgroundConfigOf, checkStartCommand, normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };
+module.exports = { withCautious, parseLimits, parseThreshold, backgroundConfigOf, checkStartCommand, normalizeProfile, effectiveConfig, maskProfiles, probeProfile, findProfile, checkBaseUrl, PROBE_TIMEOUT_MS };

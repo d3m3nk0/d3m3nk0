@@ -17,7 +17,7 @@ if (process.env.D3M3NK0_NO_GUI === '1') {
 
 const PROFILE = { id: 'p1', name: 'Запасной', provider: 'openai', baseUrl: 'http://127.0.0.1:9', model: 'm2', apiKey: '' };
 
-withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, async ({ evaluate, until, check, home, page, inMain }) => {
+withWindow({ title: 'настройки', config: { profiles: [PROFILE, { ...PROFILE, id: 'h1', name: 'Быстрая', model: 'q-heretic' }] } }, async ({ evaluate, until, check, home, page, inMain, shot }) => {
   const saved = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
   const open = (tab) => evaluate(`openSettings(${tab ? `'${tab}'` : ''})`);
   const close = () => evaluate(`document.getElementById('settings').close()`);
@@ -225,6 +225,28 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE] } }, asy
     assert.ok((await evaluate(visible)).includes('Рабочая папка'));
     assert.strictEqual(await evaluate(`document.querySelector('details.more').open`), false, 'раскрытое поиском не свернулось');
     await close();
+  });
+
+  await check('«Осторожный режим» профиля: сохраняется; выключить для модели без отказов — после предупреждения', async () => {
+    const pick = (id, v) => evaluate(`(() => { const s = document.querySelector('#prov-list [data-id=${id}] .prov-cautious'); s.value = '${v}'; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
+    const stored = (id) => saved().profiles.find((p) => p.id === id).cautious;
+    await open('profiles');
+    await evaluate(`window.asked = []; window.realConfirm = window.confirm; window.confirm = (t) => { asked.push(t); return false; }; 0`);
+    try {
+      await pick('p1', 'on');
+      await until(`document.getElementById('prov-status').textContent.includes('Запасной')`);
+      assert.strictEqual(stored('p1'), 'on');
+      assert.strictEqual(await pick('h1', 'off'), 'auto', 'отказ в предупреждении возвращает прежнее');
+      assert.deepStrictEqual([await evaluate(`asked.length`), stored('h1')], [1, undefined]);
+      await evaluate(`window.confirm = () => true; 0`);
+      await pick('h1', 'off');
+      await until(`document.getElementById('prov-status').textContent.includes('Быстрая')`);
+      assert.strictEqual(stored('h1'), 'off');
+      if (process.env.D3M3NK0_TEST_SHOTS) await shot(path.join(process.env.D3M3NK0_TEST_SHOTS, 'cautious-profiles.png'));
+    } finally {
+      await evaluate(`window.confirm = window.realConfirm; 0`);
+      await close();
+    }
   });
 
   await check('окно 900×600, три языка: ничего не вылезает вбок', async () => {

@@ -71,6 +71,23 @@ async function main() {
       await evaluate(`window.d3.setMode('ask').then(refreshConfig)`);
     });
 
+    await check('осторожный режим: метка внизу, yolo закрыт, после смены модели всё как было', async () => {
+      const look = `[document.getElementById('cautious-badge').checkVisibility(), document.getElementById('mode-badge').textContent]`;
+      const model = await evaluate(`currentConfig.model`);
+      const use = (m, mode) => evaluate(`window.d3.setConfig(${JSON.stringify({ model: m, permissionMode: mode })}).then(refreshConfig)`);
+      assert.deepStrictEqual(await evaluate(look), [false, 'ask']);
+      try {
+        await use('q-abl-x', 'yolo');
+        assert.deepStrictEqual(await evaluate(look), [true, 'allow-edits']);
+        assert.strictEqual(await evaluate(`document.getElementById('mode-badge').dataset.mode`), 'allow-edits', 'цвет как у yolo');
+        assert.match((await evaluate(`window.d3.setMode('yolo')`)).error, /yolo закрыт/);
+        await snap('cautious');
+      } finally {
+        await use(model, 'ask');
+      }
+      assert.deepStrictEqual(await evaluate(look), [false, 'ask']);
+    });
+
     await check('работа агента складывается после ответа, раскрывается кликом; в истории — тоже', async () => {
       fs.writeFileSync(path.join(work, 'a.txt'), 'раз');
       await evaluate(say('вызови {"name":"edit_file","input":{"path":"a.txt","old_string":"раз","new_string":"два"}}'));
@@ -275,9 +292,11 @@ async function main() {
         assert.deepStrictEqual(edges, [...edges].sort((a, b) => a - b), `панель ${w}: значки налезают`);
         assert.ok(edges.at(-1) <= free.x, `панель ${w}: язык под кнопками окна`);
       }
+      await evaluate(`document.getElementById('cautious-badge').hidden = false`);
       const bar = await evaluate(`[...document.querySelectorAll('#statusbar .badge')].map((n) => n.getBoundingClientRect()).flatMap((r) => [Math.round(r.left), Math.round(r.right)])`);
       assert.deepStrictEqual(bar, [...bar].sort((a, b) => a - b), 'строка состояния: значки налезают');
-      assert.ok(bar.length === 8 && bar.at(-1) <= size.inner.width && (await box('#statusbar')).bottom <= size.inner.height);
+      await evaluate(`document.getElementById('cautious-badge').hidden = true`);
+      assert.ok(bar.length === 10 && bar.at(-1) <= size.inner.width && (await box('#statusbar')).bottom <= size.inner.height);
       await snap('narrow');
       await evaluate(`setSidebarWidth(SIDEBAR.def); document.getElementById('mode-badge').textContent = ${JSON.stringify(mode)}; void refreshConfig()`);
       await evaluate(`openSettings('appearance')`);
@@ -375,6 +394,8 @@ async function main() {
       await evaluate(say('вызови {"name":"edit_file","input":{"path":"b.txt","old_string":"раз","new_string":"два"}}'));
       await until(`document.querySelector('.perm')`);
       assert.deepStrictEqual((await card()).slice(0, 2), ['wait', 'Ждёт разрешения']);
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('.perm-explain b')].map((b) => b.textContent)`), ['Что сделает:', 'Чем грозит:', 'Можно вернуть:']);
+      assert.match(await evaluate(`document.querySelector('.perm-explain').textContent`), /Изменит часть файла/);
       await snap('agent-wait');
       await evaluate(`[...document.querySelectorAll('.perm button')].pop().click()`);
       await until(`document.getElementById('agent-card').dataset.state !== 'wait'`);

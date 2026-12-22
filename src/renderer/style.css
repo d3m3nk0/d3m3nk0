@@ -1331,6 +1331,9 @@ body.rail #profile-menu { right: auto; width: 240px; }
 
 /* Причина вопроса и список allow-правил в запросе доступа. */
 .perm-reason { margin: 4px 0 6px; opacity: 0.85; font-size: 0.92em; white-space: pre-wrap; word-break: break-word; }
+.perm-explain { margin: 6px 0; padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--panel-2); border-radius: 6px; font-size: 0.95em; }
+.perm-explain div { word-break: break-word; }
+.perm-explain-item + .perm-explain-item, .perm-explain-more { margin-top: 8px; }
 .perm-list { margin: 4px 0 6px 18px; padding: 0; }
 .perm-list li { margin: 2px 0; font-family: var(--mono, monospace); font-size: 0.92em; }
 
@@ -1371,6 +1374,8 @@ body.rail #profile-menu { right: auto; width: 240px; }
 
 /* Режим доступа: меню раскрывается вверх из строки состояния. */
 .mode-wrap { flex: none; position: relative; display: inline-flex; }
+#cautious-badge { flex: none; color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+#cautious-badge[hidden] { display: none; }
 .mode-wrap .popover { right: auto; width: 340px; }
 .mode-item > span:first-child { display: flex; flex-direction: column; gap: 2px; }
 #mode-badge[data-mode="allow-edits"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }

@@ -21,6 +21,7 @@ const autostart = require('../core/autostart');
 const creator = require('../core/creator');
 const updater = require('../core/updater');
 const { defenderConfig } = require('../core/defender');
+const { cautiousState } = require('../core/cautious');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
 const { collectLibrary } = require('../core/library');
@@ -376,7 +377,7 @@ ipcMain.handle('config:get', () => {
     hasKey: !!config.apiKey,
     voice: voiceView(),
     profiles: profiles.maskProfiles(config.profiles), // ключи профилей в окно не уходят
-    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive, defender: cur.defenderActive },
+    live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive, defender: cur.defenderActive, cautious: cautiousState(cur) },
     creatorSuggest: creator.suggestRepo(),
   };
 });
@@ -419,6 +420,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
 ipcMain.handle('mode:set', (_e, mode) => {
   if (!['ask', 'allow-edits', 'yolo'].includes(mode)) return { ok: false, error: tr('Неизвестный режим доступа') };
   if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — смените режим после ответа') };
+  if (mode === 'yolo' && cautiousState(live()).noYolo) return { ok: false, error: tr('Для этой модели yolo закрыт: у неё убраны отказы, или вы включили «Осторожный режим»') };
   config = saveConfig({ permissionMode: mode });
   agent?.updateConfig(live());
   return { ok: true };
@@ -581,6 +583,19 @@ ipcMain.handle('profiles:save', (_e, raw) => {
 ipcMain.handle('profiles:delete', (_e, id) => {
   if (id && id === config.activeProfile) return { ok: false, error: tr('Это активный профиль — сначала выберите другой') };
   config = saveConfig({ profiles: (config.profiles || []).filter((p) => p.id !== id) });
+  return { ok: true, ...profilesView() };
+});
+
+// «Осторожный режим» профиля: 'on', 'off' или 'auto'. Предупреждение перед 'off' показывает окно.
+ipcMain.handle('profiles:cautious', (_e, id, value) => {
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — смените профиль после ответа'), ...profilesView() };
+  if (!profiles.findProfile(config, id)) return { ok: false, error: tr('Профиль не найден'), ...profilesView() };
+  try {
+    config = saveConfig({ profiles: profiles.withCautious(config.profiles, id, value) });
+  } catch (e) {
+    return { ok: false, error: e.message, ...profilesView() };
+  }
+  if (id === config.activeProfile) agent?.updateConfig(live());
   return { ok: true, ...profilesView() };
 });
 

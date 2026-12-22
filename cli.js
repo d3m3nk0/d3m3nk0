@@ -17,6 +17,7 @@ const { effectiveConfig, findProfile } = require('./src/core/profiles');
 const { ensureServer } = require('./src/core/autostart');
 const { creatorConfig } = require('./src/core/creator');
 const { defenderConfig } = require('./src/core/defender');
+const { cautiousState } = require('./src/core/cautious');
 const I18N = require('./src/i18n/i18n');
 
 const { tr } = I18N;
@@ -36,6 +37,7 @@ async function main() {
     const r = await ensureServer(active, { onStatus: (m) => console.log(m) });
     if (!r.ok) console.log(r.error);
   }
+  if (cautiousState(config).active) console.log(tr('Осторожный режим: модель без отказов. Команды спрашивают каждый раз, ваши файлы — один раз за чат, yolo закрыт.'));
   const mcp = new McpManager();
   const session = new Session();
   const rl = readline.createInterface({ input: stdin, output: stdout });
@@ -104,7 +106,7 @@ async function main() {
     }
   };
 
-  const askPermission = async ({ name, input, kind, reason }) => {
+  const askPermission = async ({ name, input, kind, reason, explain }) => {
     let ans;
     try {
       if (kind === 'rules_trust') {
@@ -112,6 +114,8 @@ async function main() {
         ans = await ask(`\n${tr('Этот проект ({file}) разрешает агенту без вопроса:', { file: name })}\n${lines}\n${tr('Принять правила проекта? [y/N] ')}`);
         return /^y/i.test(ans.trim());
       }
+      for (const e of explain?.items || []) console.log(`\n${tr('Что сделает:')} ${e.what}\n${tr('Чем грозит:')} ${e.risk}\n${tr('Можно вернуть:')} ${e.undo}`);
+      if (explain?.more) console.log(tr('… и ещё действий: {n}', { n: explain.more }));
       if (reason) console.log(`\n${reason}`);
       // Команду показываем целиком: удаление в хвосте длинной цепочки не должно прятаться за обрезкой.
       const shown = name === 'run_command' ? JSON.stringify(input) : JSON.stringify(input).slice(0, 200);

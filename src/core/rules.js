@@ -24,6 +24,8 @@
  *      разбор программы (reverse_open) — всегда вопрос; после него чтение этого файла
  *      инструментами плагина (reverse.js) идёт без вопроса, кроме смены модели на облачную;
  *      список «это моё» (security_known) меняется только через вопрос;
+ *   4а. «Осторожный режим» (cautious.js): команды и MCP спрашивают каждый раз, чужой
+ *      файл — один раз за чат, файл инструкций — всегда; п. 5 и 6 не действуют;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
  *      write_file поверх чужого непустого файла спрашивает.
@@ -41,6 +43,7 @@ const crypto = require('node:crypto');
 const { tr } = require('../i18n/i18n');
 const { coveredByProgramRule, isAlwaysAllowed, isInterpreter, programOf } = require('./permissions');
 const { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, WRITE_HINTS } = require('./dangerous');
+const { alwaysAsks } = require('./command-risks');
 const { outsidePaths } = require('./outside-paths');
 const { creatorBlock } = require('./creator');
 const { knownQuestion } = require('./scan-compare');
@@ -58,6 +61,9 @@ const READ_ONLY_TOOLS = new Set(['read_file', 'list_dir', 'glob_search', 'grep_s
 // не должно попасть туда молча, поэтому спрашивают и в allow-edits.
 const LASTING_TOOLS = new Set(['memory', 'skill_save']);
 const WRITE_TOOLS = new Set(['write_file', 'edit_file']);
+// Эти файлы агент читает как правила в каждом новом чате (см. agent.js, projectRuleFiles).
+const INSTRUCTION_FILES = ['D3M3NK0.md', 'AGENTS.md', 'CLAUDE.md'];
+const INSTRUCTION_KEYS = new Set(INSTRUCTION_FILES.map((f) => f.toLowerCase()));
 const PATH_TOOLS = new Set([...READ_ONLY_TOOLS, ...WRITE_TOOLS, 'reverse_open']);
 // Осмотр компьютера: только читает, но пути в проекте у него нет — правила paths не про него.
 READ_ONLY_TOOLS.add('security_scan');
@@ -537,6 +543,8 @@ function dangerReason(tool, input, workdir) {
     parts.push(tr('Закодированная команда PowerShell: подтверждение нужно всегда, даже в yolo. Внутри:') + '\n' + list(shown));
   }
   if (starts.length) parts.push(tr('Запуск отдельного процесса: подтверждение нужно всегда, даже в yolo. Запускает:') + '\n' + list(starts.map(cardText)));
+  const risky = alwaysAsks(input?.command);
+  if (risky.length) parts.push(tr('Важное действие: подтверждение нужно всегда, даже в yolo. Команда:') + '\n' + list(risky.map(cardText)));
   return parts.length ? parts.join('\n') : tr('Опасное действие: подтверждение нужно всегда');
 }
 
@@ -565,12 +573,13 @@ function modeAsks(mode, toolName, input, alwaysAllow) {
 /**
  * Решение по действию — одна точка для всех инструментов и внутренних операций.
  *   action: { tool, input } | { kind: 'internal', op }
- *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, defenderActive, trusted, outside(raw) → abs|null,
+ *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, defenderActive, cautious, trusted, outside(raw) → abs|null,
  *         cloud — кому, кроме этого компьютера, уйдёт история (defender.js),
  *         reverse — разбор программ в этом чате (reverse.js),
- *         overwrites(raw) → abs|null — чужой файл, который заменит write_file }
+ *         overwrites(raw) → abs|null — чужой файл, который заменит write_file,
+ *         foreign(raw) → abs|null — файл, который агент в этом чате не создавал и о котором не спрашивал }
  * → { verdict: 'allow'|'ask'|'deny', reason, source, outside?, offerAlways }
- *   source: hard | cloud | rules | outside | danger | opaque | overwrite | always | mode | internal.
+ *   source: hard | cloud | rules | outside | danger | opaque | cautious | overwrite | always | mode | internal.
  */
 function checkAction(action, ctx) {
   // Фоновые операции кота (замена истории при сжатии, правка резюме): у них нет
@@ -578,8 +587,9 @@ function checkAction(action, ctx) {
   if (action.kind === 'internal') return { verdict: 'allow', source: 'internal', reason: null };
 
   const { tool, input = {} } = action;
-  const { workdir, snap = { exists: false }, alwaysAllow = [], creatorActive = false, defenderActive = false, trusted = false } = ctx;
-  const mode = defenderActive ? 'ask' : ctx.mode || 'ask';
+  const { workdir, snap = { exists: false }, alwaysAllow = [], creatorActive = false, defenderActive = false, cautious = false, trusted = false } = ctx;
+  const chosen = ctx.mode || 'ask';
+  const mode = defenderActive ? 'ask' : cautious && chosen === 'yolo' ? 'allow-edits' : chosen;
   const deny = (reason, source) => ({ verdict: 'deny', reason, source, offerAlways: false });
   const ask = (reason, source, extra = {}) => ({ verdict: 'ask', reason, source, offerAlways: false, ...extra });
 
@@ -691,7 +701,7 @@ function checkAction(action, ctx) {
   const away = tool === 'run_command' && ctx.outside
     ? outsidePaths(input.command, { workdir, cwd: commandCwd(input, workdir), outside: ctx.outside })
     : [];
-  const dangerous = isDangerous(tool, input, workdir);
+  const dangerous = isDangerous(tool, input, workdir) || (tool === 'run_command' && alwaysAsks(input.command).length > 0);
   const reasons = [];
   if (outside && mode === 'yolo') reasons.push(tr('Путь вне рабочей папки: {path}. В yolo выход наружу — только с подтверждения', { path: outside }));
   // Проверка файла наружу выходит, но каждый раз с вопросом: возвращает сведения о файле, а не содержимое.
@@ -714,6 +724,23 @@ function checkAction(action, ctx) {
   // allow из файла, ни «Разрешать всегда» (поэтому и не предлагаем).
   if (defenderActive) {
     if (reading?.allow) return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
+    return modeAsks('ask', tool, input, []) ? ask(null, 'mode') : { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
+  }
+
+  // 4а. «Осторожный режим»: модель без отказов может выполнить указание из документа.
+  if (cautious) {
+    if (WRITE_TOOLS.has(tool)) {
+      const keys = keysOf(workdir, absPath(workdir, input.path || '.'));
+      if (keys.some((k) => INSTRUCTION_KEYS.has(k.split('/').pop()))) {
+        return ask(tr('Осторожный режим: это файл инструкций, агент будет следовать ему в новых чатах'), 'cautious');
+      }
+      // Путь наружу не спрашиваем: инструмент всё равно откажет.
+      if (mode === 'allow-edits') {
+        const target = outside || !ctx.foreign ? null : ctx.foreign(input.path);
+        if (target) return ask(tr('Осторожный режим: этот файл агент не создавал. Вопрос — один раз на файл за чат: {path}', { path: cardText(target) }), 'cautious');
+        return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
+      }
+    }
     return modeAsks('ask', tool, input, []) ? ask(null, 'mode') : { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
   }
 
@@ -747,6 +774,7 @@ function isTrusted(snap, rulesTrust) {
 
 module.exports = {
   RULES_FILE,
+  INSTRUCTION_FILES,
   READ_ONLY_TOOLS,
   loadRules,
   parseRules,

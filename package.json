@@ -8,14 +8,14 @@
     "start": "node scripts/launch.js app",
     "cli": "node scripts/launch.js cli",
     "shortcut": "node scripts/linux-shortcut.js",
-    "test": "node test/smoke.js && node test/security.js && node test/review-fixes.js && node test/unit.js && node test/review-rest.js && node test/error-handling.js && node test/env-allowlist.js && node test/summarizer.js && node test/rules.js && node test/memory.js && node test/creator-guard.js && node test/defender.js && node test/security-scan.js && node test/scan-compare.js && node test/file-check.js && node test/network-check.js && node test/reverse.js && node test/updater.js",
+    "test": "node test/smoke.js && node test/security.js && node test/review-fixes.js && node test/unit.js && node test/review-rest.js && node test/error-handling.js && node test/env-allowlist.js && node test/summarizer.js && node test/rules.js && node test/memory.js && node test/creator-guard.js && node test/defender.js && node test/cautious.js && node test/security-scan.js && node test/scan-compare.js && node test/file-check.js && node test/network-check.js && node test/reverse.js && node test/updater.js",
     "test:summarizer": "node test/summarizer.js",
     "test:rules": "node test/rules.js",
     "test:unit": "node test/unit.js",
     "test:mcp": "node test/mcp-smoke.js",
     "test:regression": "node test/regression.js",
     "test:window": "node test/window-attachments.js && node test/window-comfort.js && node test/window-settings.js && node test/window-splash.js",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/summarizer.js test/rules.js test/memory.js test/creator-guard.js test/defender.js test/security-scan.js test/scan-compare.js test/file-check.js test/network-check.js test/reverse.js test/updater.js test/regression.js"
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/summarizer.js test/rules.js test/memory.js test/creator-guard.js test/defender.js test/cautious.js test/security-scan.js test/scan-compare.js test/file-check.js test/network-check.js test/reverse.js test/updater.js test/regression.js"
   },
   "license": "MIT",
   "dependencies": {
