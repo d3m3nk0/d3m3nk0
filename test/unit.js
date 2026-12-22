@@ -1207,6 +1207,13 @@ function loadMarkdownInWindow(windowExtra = {}) {
 }
 
 async function testMarkdown() {
+  await check('окно: запуск ждёт все скрипты страницы, прежде чем звать их функции', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'app.js'), 'utf8');
+    const init = src.slice(src.indexOf('(async function init()'));
+    const wait = init.indexOf("addEventListener('DOMContentLoaded'");
+    assert.ok(wait > 0 && wait < init.indexOf('await refreshConfig()'), 'при EN/FR окно могло не дорисовать стартовый экран');
+  });
+
   const { parseBlocks } = require('../src/renderer/markdown');
 
   await check('markdown: заголовки, линия, цитата с вложенным списком, нумерация не с 1, продолжение пункта', () => {

@@ -3060,6 +3060,9 @@ $('new-folder').replaceChildren(window.StartScreen.icon('folder-plus'));
 /* --------------------------------- старт --------------------------------- */
 
 (async function init() {
+  // Ниже на странице ещё search.js, learn.js, pages.js: при языке не по умолчанию
+  // refreshConfig() зовёт их функции, а ответ главного процесса мог прийти раньше них.
+  if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   await refreshConfig();
   await refreshProfile();
   await refreshSessions();
