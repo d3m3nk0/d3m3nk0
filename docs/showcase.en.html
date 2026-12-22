@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (19.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (22.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -167,9 +167,58 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="defender">
+<section class="band alt" id="v061">
   <div class="wrap">
-    <h2>New in 0.6.0: Defender mode</h2>
+    <h2>New in 0.6.1: the model at your fingertips</h2>
+    <p class="lead">You pick the model right at startup, a side panel shows what it is doing, every agent has its own memory, and before an important action the card explains what could go wrong.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">choosing a model</span>
+        <h3>Which cat should I wake up?</h3>
+        <p>If you have several local models, the splash screen asks which one to start. A regular model is the “good cat”, a model without refusals is the “bad” one. You can switch later too: the agent stops the old server and starts the new one. The server runs without a window, with an icon in the tray.</p>
+        <p class="lim">Starting and switching servers from the window works on Windows. Only servers from your own profiles are stopped.</p>
+        <img src="screenshots/en/choice.png" alt="Splash screen asking “Which cat should I wake up?” with two models to choose from" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">side panel</span>
+        <h3>See what the model is doing</h3>
+        <p><code>Ctrl+J</code> opens the panel: answer speed, context, video memory. The faster the model writes, the faster the little server runs. Next to it are a terminal in the working folder (<code>Ctrl+Shift+J</code>) and the monitor page.</p>
+        <p class="lim">Limitation: the details come from a PolyStrata server; for others you only see that they are running. The data in the screenshot is made up.</p>
+        <img src="screenshots/en/panel.png" alt="Side panel: the model server is writing, with a speed chart and video memory" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">careful mode</span>
+        <h3>Know what you agree to</h3>
+        <p>The card says in plain words what the command does, what could go wrong and whether it can be undone. The text comes from code, not from the model. With a model without refusals, “Careful mode” turns on by itself: commands ask every time, <code>yolo</code> is locked and the window turns red.</p>
+        <p class="lim">Limitation: for an unfamiliar command it says honestly that the consequences are unknown.</p>
+        <img src="screenshots/en/careful.png" alt="Card before git push: what it does, what could go wrong, whether it can be undone" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">agents</span>
+        <h3>Each one has its own memory</h3>
+        <p>“+ New agent” in the card on the left: it starts with an empty memory, and a new chat takes less context. A chat remembers whose it is. Skills are shared by all agents and can now consist of several files.</p>
+        <p class="lim">Limitation: agents work one at a time, not together. They share the model, permissions and working folder.</p>
+        <img src="screenshots/en/agents.png" alt="Agent menu: three agents and the “+ New agent” button" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">updates</span>
+        <h3>A new version in one click</h3>
+        <p>The program notices a new version on GitHub, shows what changed and, once you agree, updates and restarts. If that fails, it goes back to the previous version. Notifications now have their own sounds: cat, drop, wood or demon.</p>
+        <p class="lim">The update does not touch your own edits in the program folder.</p>
+      </article>
+      <article class="feat">
+        <span class="tag">Linux</span>
+        <h3>A transparent window on Linux too</h3>
+        <p>Transparency used to work only on Windows 11. Now you can turn it on in Linux as well, at two levels; tested on Linux Mint.</p>
+        <p class="lim">The background behind the window is not blurred, so the window is more solid than on Windows. It takes effect after a restart.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="defender">
+  <div class="wrap">
+    <h2>From 0.6.0: Defender mode</h2>
     <p class="lead">One switch in the window header, and the agent helps keep your own devices safe: it looks, explains in plain words what it found, and changes nothing without asking. Windows only. It works best with a local model, and it asks before any results go to a cloud one.</p>
     <div class="new">
       <article class="feat">
@@ -202,7 +251,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="since">
+<section class="band alt" id="since">
   <div class="wrap">
     <h2>Added in 0.5.4–0.5.9</h2>
     <p class="lead">Hands-free voice chat, scanned PDFs, a new settings window and a splash screen with the cat.</p>
@@ -237,7 +286,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="new">
+<section class="band" id="new">
   <div class="wrap">
     <h2>New in 0.5.1–0.5.3</h2>
     <p class="lead">The agent remembers you between chats, the window is easier to use, voice has arrived, and commands that lose data always ask first. Version 0.5.2 added two icons: white for the main copy, black for the sandbox. Version 0.5.3 brings sections on the left, a library of files and links from all chats, a status bar, window transparency on Windows 11 and a Linux shortcut.</p>
@@ -274,7 +323,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="before">
+<section class="band alt" id="before">
   <div class="wrap">
     <h2>Highlights of 0.5.0</h2>
     <p class="lead">Two changes from the December 6 version that the rest is built on.</p>
@@ -297,7 +346,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="how">
+<section class="band" id="how">
   <div class="wrap">
     <h2>What happens when you write a task</h2>
     <p class="lead">The agent loop: ask the model, run the tools it requested, return the result to it, and repeat until the answer is ready.</p>
@@ -305,29 +354,29 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="can">
+<section class="band alt" id="can">
   <div class="wrap">
     <h2>What it can do</h2>
     <div class="caps" id="caps"></div>
   </div>
 </section>
 
-<section class="band alt" id="story">
+<section class="band" id="story">
   <div class="wrap">
-    <h2>How it grew: 30 days</h2>
-    <p class="lead">First commit on November 21, 2026, more than 290 commits by December 20. Between November 24 and December 4 there was almost no work; more than half was done on December 5 and 6. The window, voice and Defender came between December 18 and 20.</p>
+    <h2>How it grew: 32 days</h2>
+    <p class="lead">First commit on November 21, 2026, more than 320 commits by December 22. Between November 24 and December 4 there was almost no work; more than a third was done on December 5 and 6. The window, voice and Defender came between December 18 and 20, the side panel and agents on December 22.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">Based on <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> and the git history.</p>
   </div>
 </section>
 
-<section class="band" id="tests">
+<section class="band alt" id="tests">
   <div class="wrap">
     <h2>Covered by tests</h2>
     <p class="lead">No suite needs an API key or a network: a fake server stands in for the model, and settings and sessions live in a temporary folder. CI on GitHub runs all three groups on every push and pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">571</span><small>automated checks, all passing in <code>main</code> (December 20, 2026). Plus a live check on Windows following <code>docs/archive/LIVE_CHECK.md</code>: 61 items out of 63.</small></div>
+      <div class="big"><span id="total">662</span><small>automated checks, all passing in <code>main</code> (December 22, 2026). Plus a live check on Windows following <code>docs/archive/LIVE_CHECK.md</code>: 61 items out of 63.</small></div>
       <table>
         <thead><tr><th>Suite</th><th>What it checks</th><th class="n">Checks</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -336,7 +385,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="not">
+<section class="band" id="not">
   <div class="wrap">
     <h2>What is missing for now</h2>
     <p class="lead">From the README (limitations) and docs/SAFETY.md (what the protection does not do).</p>
@@ -353,7 +402,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<footer class="band">
+<footer class="band alt">
   <div class="wrap">
     <span>d3m3nk0 is open source, built with Node.js and Electron, MIT license</span>
     <nav>
@@ -367,18 +416,22 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","tools, working folder limits, closed folders with keys, core, error handling, environment allowlist",[["summarizer cat",34],["project rules",43],["core (unit)",108],["Defender",86],["the other eight suites",94]]],
- ["npm run test:regression","the whole agent with a fake model: streaming, Ctrl+C, dropped connections, compression, a long session for the cat",[["",130]]],
- ["npm run test:window","the real Electron window: attachments, profiles, queue, search, memory, cards for dangerous commands, no console errors",[["",76]]]
+ ["npm test","tools, working folder limits, closed folders with keys, core, error handling, environment allowlist",[["summarizer cat",34],["project rules",43],["core (unit)",114],["Defender",86],["the other twelve suites",141]]],
+ ["npm run test:regression","the whole agent with a fake model: streaming, Ctrl+C, dropped connections, compression, a long session for the cat",[["",132]]],
+ ["npm run test:window","the real Electron window: attachments, profiles, queue, search, memory, cards for dangerous commands, no console errors",[["",112]]]
 ];
 const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l}: ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.6.0","version, December 20"],["290+","commits in 30 days"],["12 + MCP","built-in tools and plugins"],[String(total),"automated checks"],["3","languages: RU, EN, FR"]];
+const stats=[["0.6.1","version, December 22"],["320+","commits in 32 days"],["12 + MCP","built-in tools and plugins"],[String(total),"automated checks"],["3","languages: RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
+ ["screenshots/en/choice.png","Choosing a model","the “good” or the “bad” cat, before anything loads."],
+ ["screenshots/en/panel.png","Side panel","speed, context and graphics card; the data in the screenshot is made up."],
+ ["screenshots/en/careful.png","Careful mode","what the command does, what could go wrong and whether it can be undone."],
+ ["screenshots/en/agents.png","Agents","each with its own memory and chats."],
  ["screenshots/en/defender.png","Defender","a computer check explained in plain words; the data shown is made up."],
  ["screenshots/en/reverse.png","Program analysis","one question before it starts: what will be opened, and with which plugin."],
  ["screenshots/en/settings.png","Settings","groups, search and a short note on every section."],
@@ -438,13 +491,15 @@ const caps=[
  ["cat","Creator mode","The agent improves a copy of its own code and runs its tests; a button moves the changes into the working version."],
  ["shield","Defender mode","Computer check, file check, home network and program analysis. Five tools of its own, and none of them changes the system."],
  ["lang","Three languages","Interface and answers in Russian, English and French, switched on the fly."],
- ["term","Window and terminal","One core for the window and the command line, with shared settings and session logs."]
+ ["term","Window and terminal","One core for the window and the command line, with shared settings and session logs."],
+ ["you","Several agents","Each has its own memory and chats; skills, model and permissions are shared."],
+ ["chip","Side panel","The model server with its speed and video memory, a terminal in the working folder and a monitor."]
 ];
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':68,'18.12':78,'19.12':87,'20.12':96},day=d=>POS[d.join('.')];
-const NOW='0.6.0';
+const POS={'21.11':4,'23.11':17,'5.12':46,'6.12':59,'18.12':69,'19.12':78,'20.12':87,'22.12':96},day=d=>POS[d.join('.')];
+const NOW='0.6.1';
 const vers=[
  ["0.1.0",[21,11],"Nov 21",["window and terminal, streamed answers","MCP plugins and context compression"]],
  ["0.2.0",[23,11],"Nov 23",["provider profiles","token counter","project rules from AGENTS.md"]],
@@ -460,10 +515,11 @@ const vers=[
  ["0.5.4",[19,12],"Dec 19",["five Russian Vosk voices, offline"]],
  ["0.5.7",[19,12],"Dec 19",["hands-free conversation, scanned PDFs","retry, notifications, /compact"]],
  ["0.5.9",[19,12],"Dec 19",["new settings window with search","splash screen with loading progress"]],
- [NOW,[20,12],"Dec 20",["computer check and what changed since","file check and home network check","program analysis without running it"]]
+ ["0.6.0",[20,12],"Dec 20",["computer check and what changed since","file check and home network check","program analysis without running it"]],
+ [NOW,[22,12],"Dec 22",["model choice at startup, side panel","careful mode, explanations in cards","agents with separate memory","one-click updates, transparency on Linux"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'Nov 21'],[20,'Nov 23'],[37,'11-day break','gaptxt'],[54,'Dec 5'],[68,'Dec 6'],[78,'Dec 18'],[87,'Dec 19'],[96,'Dec 20']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'Nov 21'],[17,'Nov 23'],[31.5,'11-day break','gaptxt'],[46,'Dec 5'],[59,'Dec 6'],[69,'Dec 18'],[78,'Dec 19'],[87,'Dec 20'],[96,'Dec 22']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:31.5%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];

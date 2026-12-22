@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (19.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов в main (22.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -167,9 +167,58 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="defender">
+<section class="band alt" id="v061">
   <div class="wrap">
-    <h2>Nouveauté de la 0.6.0 : le mode Défenseur</h2>
+    <h2>Nouveauté de la 0.6.1 : le modèle à portée de main</h2>
+    <p class="lead">Le modèle se choisit dès le démarrage, un panneau latéral montre ce qu'il fait, chaque agent a sa propre mémoire et, avant une action importante, la carte explique ce qu'on risque.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">choix du modèle</span>
+        <h3>Quel chat réveiller ?</h3>
+        <p>S'il y a plusieurs modèles locaux, l'écran de démarrage demande lequel lancer. Un modèle ordinaire est le « gentil chat », un modèle sans refus le « méchant chat ». On peut aussi changer plus tard : l'agent arrête l'ancien serveur et lance le nouveau. Le serveur tourne sans fenêtre, avec une icône près de l'horloge.</p>
+        <p class="lim">Le lancement et le changement de serveur depuis la fenêtre fonctionnent sous Windows. Seuls les serveurs de vos profils sont arrêtés.</p>
+        <img src="screenshots/fr/choice.png" alt="Écran de démarrage : « Quel chat réveiller ? » et deux modèles au choix" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">panneau latéral</span>
+        <h3>Voir ce que fait le modèle</h3>
+        <p><code>Ctrl+J</code> ouvre le panneau : vitesse de réponse, contexte, mémoire de la carte graphique. Plus le modèle écrit vite, plus le petit serveur court vite. À côté, un terminal dans le dossier de travail (<code>Ctrl+Maj+J</code>) et la page du moniteur.</p>
+        <p class="lim">Limite : les détails viennent d'un serveur PolyStrata ; pour les autres, on voit seulement qu'ils fonctionnent. Les données de la capture sont inventées.</p>
+        <img src="screenshots/fr/panel.png" alt="Panneau latéral : le serveur du modèle écrit, courbe de vitesse et mémoire graphique" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">mode prudent</span>
+        <h3>Savoir ce que l'on accepte</h3>
+        <p>La carte dit simplement ce que fait la commande, ce qu'on risque et si l'on peut revenir en arrière. Le texte vient du code, pas du modèle. Avec un modèle sans refus, le « Mode prudent » s'active tout seul : chaque commande demande confirmation, <code>yolo</code> est bloqué et la fenêtre devient rouge.</p>
+        <p class="lim">Limite : pour une commande inconnue, la carte dit franchement que les conséquences sont inconnues.</p>
+        <img src="screenshots/fr/careful.png" alt="Carte avant git push : ce que ça fait, le risque, si c'est réversible" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">agents</span>
+        <h3>Chacun sa mémoire</h3>
+        <p>« + Nouvel agent » dans la carte à gauche : il commence avec une mémoire vide, et une nouvelle discussion prend moins de contexte. Chaque discussion sait à qui elle appartient. Les skills sont communs et peuvent maintenant contenir plusieurs fichiers.</p>
+        <p class="lim">Limite : les agents travaillent chacun leur tour, pas ensemble. Le modèle, les droits et le dossier de travail sont communs.</p>
+        <img src="screenshots/fr/agents.png" alt="Menu des agents : trois agents et le bouton « + Nouvel agent »" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">mise à jour</span>
+        <h3>La nouvelle version en un clic</h3>
+        <p>Le programme repère une nouvelle version sur GitHub, montre ce qui change puis, avec votre accord, se met à jour et redémarre. En cas d'échec, il revient à la version précédente. Les notifications ont leurs propres sons : chat, goutte, bois ou démon.</p>
+        <p class="lim">La mise à jour ne touche pas à vos propres modifications dans le dossier du programme.</p>
+      </article>
+      <article class="feat">
+        <span class="tag">Linux</span>
+        <h3>Fenêtre transparente aussi sous Linux</h3>
+        <p>La transparence ne marchait que sous Windows 11. On peut maintenant l'activer sous Linux, à deux niveaux ; vérifié sous Linux Mint.</p>
+        <p class="lim">L'arrière-plan n'est pas flouté, la fenêtre est donc plus opaque que sous Windows. Effet après redémarrage.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="defender">
+  <div class="wrap">
+    <h2>Depuis la 0.6.0 : le mode Défenseur</h2>
     <p class="lead">Un interrupteur dans l'en-tête, et l'agent aide à protéger vos propres appareils : il regarde, explique simplement ce qu'il a trouvé et ne change rien sans demander. Windows uniquement ; de préférence avec un modèle local, et l'agent demande avant d'envoyer un résultat dans le cloud.</p>
     <div class="new">
       <article class="feat">
@@ -202,7 +251,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="since">
+<section class="band alt" id="since">
   <div class="wrap">
     <h2>Arrivé entre la 0.5.4 et la 0.5.9</h2>
     <p class="lead">Conversation vocale mains libres, PDF scannés, nouvelle fenêtre de réglages et écran de démarrage avec le chat.</p>
@@ -237,7 +286,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="new">
+<section class="band" id="new">
   <div class="wrap">
     <h2>Nouveautés des 0.5.1 à 0.5.3</h2>
     <p class="lead">L'agent se souvient de vous d'une conversation à l'autre, la fenêtre est plus pratique, la voix arrive, et les commandes qui font perdre des données demandent toujours confirmation. La 0.5.2 ajoute deux icônes : blanche pour la copie principale, noire pour le bac à sable. La 0.5.3 apporte les sections à gauche, une bibliothèque des fichiers et liens de toutes les conversations, la barre d'état, la transparence de la fenêtre sous Windows 11 et un raccourci pour Linux.</p>
@@ -274,7 +323,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="before">
+<section class="band alt" id="before">
   <div class="wrap">
     <h2>L'essentiel de la 0.5.0</h2>
     <p class="lead">Deux changements de la version du 6 décembre, sur lesquels repose le reste.</p>
@@ -297,7 +346,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="how">
+<section class="band" id="how">
   <div class="wrap">
     <h2>Ce qui se passe quand on écrit une tâche</h2>
     <p class="lead">La boucle de l'agent : interroger le modèle, exécuter les outils qu'il a demandés, lui renvoyer le résultat — et ainsi de suite jusqu'à la réponse finale.</p>
@@ -305,29 +354,29 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="can">
+<section class="band alt" id="can">
   <div class="wrap">
     <h2>Ce qu'il sait faire</h2>
     <div class="caps" id="caps"></div>
   </div>
 </section>
 
-<section class="band alt" id="story">
+<section class="band" id="story">
   <div class="wrap">
-    <h2>Comment il a grandi : 30 jours</h2>
-    <p class="lead">Premier commit le 21 novembre 2026, plus de 290 commits au 20 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; plus de la moitié a été faite les 5 et 6 décembre. La fenêtre, la voix et le Défenseur datent du 18 au 20 décembre.</p>
+    <h2>Comment il a grandi : 32 jours</h2>
+    <p class="lead">Premier commit le 21 novembre 2026, plus de 320 commits au 22 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; plus d'un tiers a été fait les 5 et 6 décembre. La fenêtre, la voix et le Défenseur datent du 18 au 20 décembre, le panneau et les agents du 22.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">D'après <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> (en russe) et l'historique git.</p>
   </div>
 </section>
 
-<section class="band" id="tests">
+<section class="band alt" id="tests">
   <div class="wrap">
     <h2>Vérifié par des tests</h2>
     <p class="lead">Aucune suite n'a besoin d'une clé API ni du réseau : le modèle est remplacé par un faux serveur, les réglages et les sessions vivent dans un dossier temporaire. L'intégration continue (CI) sur GitHub exécute les trois groupes à chaque push et chaque pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">571</span><small>tests automatisés, tous réussis sur <code>main</code> (20.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
+      <div class="big"><span id="total">662</span><small>tests automatisés, tous réussis sur <code>main</code> (22.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
       <table>
         <thead><tr><th>Suite</th><th>Ce qu'elle vérifie</th><th class="n">Tests</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -336,7 +385,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="not">
+<section class="band" id="not">
   <div class="wrap">
     <h2>Ce qui manque encore</h2>
     <p class="lead">D'après le README (limites) et docs/SAFETY.md (ce que la protection ne fait pas).</p>
@@ -353,7 +402,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<footer class="band">
+<footer class="band alt">
   <div class="wrap">
     <span>d3m3nk0 — code source ouvert en Node.js et Electron, licence MIT</span>
     <nav>
@@ -367,18 +416,22 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","outils, limites du dossier de travail, dossiers fermés contenant des clés, noyau, gestion des erreurs, liste blanche de l'environnement",[["chat résumeur",34],["règles du projet",43],["noyau (unit)",108],["Défenseur",86],["huit autres suites",94]]],
- ["npm run test:regression","l'agent entier avec un faux modèle : streaming, Ctrl+C, coupures, compression, longue session pour le chat",[["",130]]],
- ["npm run test:window","la vraie fenêtre Electron : pièces jointes, profils, file d'attente, recherche, mémoire, cartes des commandes dangereuses, console sans erreurs",[["",76]]]
+ ["npm test","outils, limites du dossier de travail, dossiers fermés contenant des clés, noyau, gestion des erreurs, liste blanche de l'environnement",[["chat résumeur",34],["règles du projet",43],["noyau (unit)",114],["Défenseur",86],["douze autres suites",141]]],
+ ["npm run test:regression","l'agent entier avec un faux modèle : streaming, Ctrl+C, coupures, compression, longue session pour le chat",[["",132]]],
+ ["npm run test:window","la vraie fenêtre Electron : pièces jointes, profils, file d'attente, recherche, mémoire, cartes des commandes dangereuses, console sans erreurs",[["",112]]]
 ];
 const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.6.0","version, 20 décembre"],["290+","commits en 30 jours"],["12 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
+const stats=[["0.6.1","version, 22 décembre"],["320+","commits en 32 jours"],["12 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
+ ["screenshots/fr/choice.png","Choix du modèle","le « gentil » ou le « méchant » chat, avant tout chargement."],
+ ["screenshots/fr/panel.png","Panneau latéral","vitesse, contexte et carte graphique ; données inventées pour la capture."],
+ ["screenshots/fr/careful.png","Mode prudent","ce que fait la commande, le risque et si c'est réversible."],
+ ["screenshots/fr/agents.png","Agents","chacun sa mémoire et ses discussions."],
  ["screenshots/fr/defender.png","Défenseur","un contrôle de l'ordinateur expliqué simplement ; les données affichées sont fictives."],
  ["screenshots/fr/reverse.png","Analyse d'un programme","une seule question avant de commencer : ce qui sera ouvert et avec quel plugin."],
  ["screenshots/fr/settings.png","Réglages","des groupes, une recherche et une explication pour chaque section."],
@@ -438,13 +491,15 @@ const caps=[
  ["cat","Mode créateur","L'agent améliore une copie de son propre code et en exécute les tests ; les changements passent dans la version de travail d'un clic."],
  ["shield","Mode Défenseur","Contrôle de l'ordinateur, d'un fichier, du réseau domestique et analyse de programmes. Cinq outils dédiés, aucun ne modifie le système."],
  ["lang","Trois langues","Interface et réponses en russe, en anglais et en français, changement à la volée."],
- ["term","Fenêtre et terminal","Un seul noyau dans la fenêtre et en ligne de commande, avec des réglages et des journaux de session communs."]
+ ["term","Fenêtre et terminal","Un seul noyau dans la fenêtre et en ligne de commande, avec des réglages et des journaux de session communs."],
+ ["you","Plusieurs agents","Chacun a sa mémoire et ses discussions ; skills, modèle et droits sont communs."],
+ ["chip","Panneau latéral","Le serveur du modèle avec sa vitesse et la mémoire graphique, un terminal dans le dossier de travail et un moniteur."]
 ];
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':20,'5.12':54,'6.12':68,'18.12':78,'19.12':87,'20.12':96},day=d=>POS[d.join('.')];
-const NOW='0.6.0';
+const POS={'21.11':4,'23.11':17,'5.12':46,'6.12':59,'18.12':69,'19.12':78,'20.12':87,'22.12':96},day=d=>POS[d.join('.')];
+const NOW='0.6.1';
 const vers=[
  ["0.1.0",[21,11],"21.11",["fenêtre et terminal, réponses en streaming","plugins MCP et compression du contexte"]],
  ["0.2.0",[23,11],"23.11",["profils de fournisseurs","compteur de tokens","règles du projet depuis AGENTS.md"]],
@@ -460,10 +515,11 @@ const vers=[
  ["0.5.4",[19,12],"19.12",["cinq voix russes Vosk, hors ligne"]],
  ["0.5.7",[19,12],"19.12",["conversation mains libres, PDF scannés","nouvel essai, notifications, /compact"]],
  ["0.5.9",[19,12],"19.12",["nouvelle fenêtre de réglages avec recherche","écran de démarrage avec progression"]],
- [NOW,[20,12],"20.12",["contrôle de l'ordinateur et comparaison","contrôle de fichier et réseau domestique","analyse de programmes sans les lancer"]]
+ ["0.6.0",[20,12],"20.12",["contrôle de l'ordinateur et comparaison","contrôle de fichier et réseau domestique","analyse de programmes sans les lancer"]],
+ [NOW,[22,12],"22.12",["choix du modèle au démarrage, panneau latéral","mode prudent, explications dans les cartes","agents à mémoire séparée","mise à jour en un clic, transparence sous Linux"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[20,'23 nov.'],[37,'11 jours de pause','gaptxt'],[54,'5 déc.'],[68,'6 déc.'],[78,'18 déc.'],[87,'19 déc.'],[96,'20 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:37%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[17,'23 nov.'],[31.5,'11 jours de pause','gaptxt'],[46,'5 déc.'],[59,'6 déc.'],[69,'18 déc.'],[78,'19 déc.'],[87,'20 déc.'],[96,'22 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:31.5%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];
