@@ -64,6 +64,10 @@
       <button class="nav-item" data-open="plugins" data-icon="plug" title="Плагины"><span class="nav-label">Плагины</span></button>
       <button class="nav-item" data-open="profiles" data-icon="chip" title="Модели"><span class="nav-label">Модели</span></button>
       <button class="nav-item" data-open="appearance" data-icon="palette" title="Внешний вид"><span class="nav-label">Внешний вид</span></button>
+      <div class="nav-sep"></div>
+      <!-- Боковая панель справа (dock.js). Огоньки сервера живут по data-server. -->
+      <button class="nav-item" data-dock="server" data-icon="server" data-server="none" aria-pressed="false" title="Сервер модели (Ctrl+J)"><span class="nav-label">Сервер модели</span></button>
+      <button class="nav-item" data-dock="terminal" data-icon="terminal" aria-pressed="false" title="Терминал (Ctrl+Shift+J)"><span class="nav-label">Терминал</span></button>
       <div class="nav-gap"></div>
       <button class="nav-item" data-open="usage" data-icon="gauge" title="Использование"><span class="nav-label">Использование</span></button>
       <button class="nav-item" data-open="" data-icon="gear" title="Настройки (Ctrl+,)"><span class="nav-label">Настройки</span></button>
@@ -185,6 +189,69 @@
       <div id="page-error" class="page-col field-error" role="alert" hidden></div>
       <div id="page-body" class="page-body"></div>
     </section>
+
+    <!-- Боковая панель справа (dock.js): сервер модели, терминал, монитор PolyStrata. -->
+    <aside id="dock" aria-label="Панель справа" data-state="none" hidden>
+      <div id="dock-resizer" role="separator" aria-orientation="vertical" tabindex="0"
+           title="Потяните, чтобы изменить ширину. Двойной клик — исходная ширина"></div>
+      <div class="dock-drag"></div>
+      <div class="dock-head">
+        <div class="dock-tabs" role="tablist" aria-label="Панель справа">
+          <button type="button" class="page-tab" role="tab" id="dock-tab-server" data-tab="server" aria-controls="dock-server">Сервер</button>
+          <button type="button" class="page-tab" role="tab" id="dock-tab-terminal" data-tab="terminal" aria-controls="dock-terminal">Терминал</button>
+          <button type="button" class="page-tab" role="tab" id="dock-tab-monitor" data-tab="monitor" aria-controls="dock-monitor" hidden>Монитор</button>
+        </div>
+        <button type="button" id="dock-close" class="icon-btn" title="Закрыть" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div id="dock-server" class="dock-pane" role="tabpanel" aria-labelledby="dock-tab-server" hidden>
+        <svg id="buddy" viewBox="0 0 220 150" aria-hidden="true">
+          <g class="bd-ground"><path d="M0 137H440" /></g>
+          <g class="bd-tokens"><circle r="3" /><circle r="2.4" /><circle r="3" /><circle r="2" /><circle r="2.6" /></g>
+          <g class="bd-legs">
+            <path class="bd-leg a" d="M82 112v18h7" /><path class="bd-leg b" d="M96 112v18h7" />
+            <path class="bd-leg b" d="M128 112v18h7" /><path class="bd-leg a" d="M142 112v18h7" />
+          </g>
+          <g class="bd-body">
+            <path class="bd-tail" d="M68 98C44 98 52 72 38 66" />
+            <path class="bd-horn" d="M88 30c-3-9 0-15 6-19 0 7 2 11 6 16zM136 30c3-9 0-15-6-19 0 7-2 11-6 16z" />
+            <path class="bd-ear" d="M74 42l4-24 20 16zM150 42l-4-24-20 16z" />
+            <g class="bd-slab s1"><rect x="66" y="32" width="92" height="34" rx="8" /><g class="bd-eyes"><rect x="92" y="42" width="9" height="13" rx="4.5" /><rect x="123" y="42" width="9" height="13" rx="4.5" /></g></g>
+            <g class="bd-slab s2"><rect x="66" y="69" width="92" height="21" rx="6" /><circle cx="78" cy="79.5" r="3" /><circle cx="89" cy="79.5" r="3" /><circle cx="100" cy="79.5" r="3" /><path d="M118 76h28M118 83h28" /></g>
+            <g class="bd-slab s3"><rect x="66" y="93" width="92" height="21" rx="6" /><circle cx="78" cy="103.5" r="3" /><circle cx="89" cy="103.5" r="3" /><circle cx="100" cy="103.5" r="3" /><path d="M118 100h28M118 107h28" /></g>
+          </g>
+          <g class="bd-zzz"><text x="164" y="34">z</text><text x="174" y="22">z</text><text x="186" y="12">z</text></g>
+        </svg>
+        <div class="dock-now"><b id="srv-title" role="status"></b><span id="srv-sub"></span></div>
+        <div id="srv-read" class="srv-read" hidden><span></span></div>
+        <div id="srv-speed" class="srv-speed" hidden>
+          <div class="srv-speed-head"><span>Скорость за минуту</span><b id="srv-peak"></b></div>
+          <svg viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path id="srv-area" /><path id="srv-line" /></svg>
+        </div>
+        <div id="srv-meters" class="srv-meters"></div>
+        <div id="srv-facts" class="srv-facts"></div>
+        <div id="srv-error" class="field-error" role="alert" hidden></div>
+        <div class="srv-actions">
+          <button type="button" id="srv-start">Запустить модель…</button>
+          <button type="button" id="srv-stop" class="ghost">Остановить модель</button>
+        </div>
+        <details id="srv-log"><summary>Журнал сервера</summary><pre id="srv-log-text"></pre></details>
+      </div>
+
+      <div id="dock-terminal" class="dock-pane" role="tabpanel" aria-labelledby="dock-tab-terminal" hidden>
+        <div class="term-bar">
+          <span id="term-cwd" class="term-cwd"></span>
+          <button type="button" id="term-stop" class="ghost" title="Остановить команду (Ctrl+C)" hidden>Стоп</button>
+          <button type="button" id="term-clear" class="ghost">Очистить</button>
+          <button type="button" id="term-window" class="ghost" title="Открыть настоящее окно PowerShell в этой папке">Отдельным окном</button>
+        </div>
+        <pre id="term-out" class="term-out" tabindex="0" aria-label="Вывод терминала"></pre>
+        <div class="term-line"><span id="term-prompt" aria-hidden="true">›</span><textarea id="term-in" rows="1" spellcheck="false" autocapitalize="off" placeholder="Команда… Enter — выполнить" aria-label="Команда терминала"></textarea></div>
+      </div>
+
+      <!-- Сама страница монитора лежит поверх этого места: её рисует главный процесс (side-panel.js). -->
+      <div id="dock-monitor" class="dock-pane" role="tabpanel" aria-labelledby="dock-tab-monitor" hidden></div>
+    </aside>
 
     <!-- Строка состояния: папка и режим доступа видны из любого раздела. -->
     <div id="statusbar" role="group" aria-label="Строка состояния">
@@ -738,5 +805,6 @@
     <script src="search.js"></script>
     <script src="learn.js"></script>
     <script src="pages.js"></script>
+    <script src="dock.js"></script>
   </body>
 </html>

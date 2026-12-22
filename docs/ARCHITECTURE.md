@@ -141,6 +141,8 @@ flowchart TB
 | `src/core/profiles.js` | профили провайдеров поверх обычных настроек, проверка сервера `GET /v1/models`, маскировка ключей для окна | `effectiveConfig()`, `probeProfile()`, `maskProfiles()` |
 | `src/core/autostart.js` | запуск локального сервера модели по `startCommand` профиля, если сервер не отвечает | `ensureServer()` |
 | `src/core/server-switch.js` | смена локальной модели: найти и остановить сервер другого профиля на том же адресе, поднять нужный; из чего выбирать на заставке | `switchServer()`, `choicesFor()` |
+| `src/core/server-stats.js` | что делает локальный сервер модели, для боковой панели: числа из `GET /metrics` PolyStrata без текста запросов; другой сервер — только «отвечает» | `readStats()`, `parseMetrics()`, `pickServer()` |
+| `src/core/shell.js` | терминал боковой панели: живая PowerShell или bash через stdin (без псевдотерминала), метка конца команды с кодом и папкой; агенту недоступен | `createShell()`, `openWindow()` |
 | `src/core/attachments.js` | вставленные и перетащенные файлы копируются в подпапку `Вложения` рабочей папки | `saveBytes()`, `attachFile()` |
 | `src/core/creator.js` | режим создателя (см. раздел 8) | `creatorConfig()`, `transfer()` |
 | `src/core/creator-guard.js` | запреты режима создателя: папки с ключами (маски, ссылки, рекурсивное чтение, аргументы MCP) и git-команды (алиасы, обёртки); пути и команды разбирают `rules.js`, `outside-paths.js`, `dangerous.js` | `creatorBlock()` |
@@ -169,9 +171,10 @@ flowchart TB
 | `src/main/window-guard.js` | запрет окну уходить со своей страницы и открывать новые окна | `guardWindow()`, `isOwnPage()` |
 | `src/main/tray.js` | значок в трее для сервера модели без окна; повторный запуск показывает спрятанную копию (именованный канал) | `createTray()`, `wakeHidden()`, `answerWakes()` |
 | `src/main/server-tray.js` | отдельная программа Electron без окна: значок сервера модели, когда включено `separateServer`, и ярлык (`--pick`); с окном говорит через каналы `tray.js`, настройки только читает | — |
+| `src/main/side-panel.js` | боковая панель, сторона главного процесса: опрос сервера, терминал, страница монитора — отдельный `WebContentsView` без `window.d3`, запертый на адресе сервера | `createSidePanel()` |
 | `src/main/app-icon.js` | иконка окна: белая у основной копии, чёрная у песочницы, с рожками — у модели без отказов; значок сервера в трее | `iconFile()`, `serverIcon()`, `isSandboxCopy()` |
 | `src/main/preload.js` | единственный мост окна к главному процессу (`window.d3`) | — |
-| `src/renderer/` | интерфейс: `app.js` (чат, сессии, разделы настроек со своей логикой), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `work-fold.js` (работа агента одной строкой после ответа), `search.js` (поиск по чату и по всем чатам), `settings.js` (окно настроек: поля, черновик, сохранение, поиск), `learn.js` (настройки памяти и скиллов), `pages.js` (разделы слева, страницы «Библиотека» и «Память и скиллы»), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка, паузы в речи для разговора без рук; сам цикл разговора — в `app.js`), `start.js` (стартовый экран: кот и звёздный фон, переход между разделами), `splash.js` (заставка запуска: кот из точек и этапы сервера модели; этапы шлёт `setStartup()` из `main.js` событием `startup`) | — |
+| `src/renderer/` | интерфейс: `app.js` (чат, сессии, разделы настроек со своей логикой), `attach-view.js` (вложения в сообщении: миниатюры и карточки), `work-fold.js` (работа агента одной строкой после ответа), `search.js` (поиск по чату и по всем чатам), `settings.js` (окно настроек: поля, черновик, сохранение, поиск), `learn.js` (настройки памяти и скиллов), `pages.js` (разделы слева, страницы «Библиотека» и «Память и скиллы»), `dock.js` (боковая панель справа: сервер, терминал, место для монитора; опрос и анимация идут, только пока видны), `markdown.js` (Markdown и KaTeX), `look.js` (тема, палитры, шрифты), `voice.js` (запись с микрофона, озвучка, паузы в речи для разговора без рук; сам цикл разговора — в `app.js`), `start.js` (стартовый экран: кот и звёздный фон, переход между разделами), `splash.js` (заставка запуска: кот из точек и этапы сервера модели; этапы шлёт `setStartup()` из `main.js` событием `startup`) | — |
 | `cli.js` | тот же агент в терминале, подтверждения через readline | — |
 | `scripts/` | `launch.js` (запуск с `NODE_USE_SYSTEM_CA=1`, перезапуск окна и конец обновления), `session-tokens.js` (замер токенов сессии), `clean-test-sessions.js` (уборка тестовых сессий) | — |
 
@@ -473,10 +476,10 @@ flowchart LR
 
 | Команда | Файл | Что проверяет |
 |---|---|---|
-| `npm test` | `test/smoke.js`, `security.js`, `unit.js`, `rules.js`, `env-allowlist.js`, `summarizer.js`, `error-handling.js`, `review-fixes.js`, `review-rest.js`, `creator-guard.js`, `defender.js`, `cautious.js`, `security-scan.js`, `scan-compare.js`, `file-check.js`, `network-check.js`, `server-switch.js` | инструменты, границы папки, адаптеры провайдеров, опасные команды и правила доступа, окружение дочерних процессов, кот-суммаризатор, исправления из ревью, запреты режима создателя, режим «Защитник», осторожный режим и последствия команд, осмотр компьютера, сравнение с прошлым, проверка файла и сети, смена локальной модели (на подставных данных) |
+| `npm test` | `test/smoke.js`, `security.js`, `unit.js`, `rules.js`, `env-allowlist.js`, `summarizer.js`, `error-handling.js`, `review-fixes.js`, `review-rest.js`, `creator-guard.js`, `defender.js`, `cautious.js`, `security-scan.js`, `scan-compare.js`, `file-check.js`, `network-check.js`, `server-switch.js`, `side-panel.js` | инструменты, границы папки, адаптеры провайдеров, опасные команды и правила доступа, окружение дочерних процессов, кот-суммаризатор, исправления из ревью, запреты режима создателя, режим «Защитник», осторожный режим и последствия команд, осмотр компьютера, сравнение с прошлым, проверка файла и сети, смена локальной модели (на подставных данных) |
 | `npm run test:regression` | `test/regression.js` | цикл агента, стрим, отмена, контекст, сессии, профили, i18n; заодно — что каждый модуль `src/core/` описан в этом документе |
 | `npm run test:mcp` | `test/mcp-smoke.js` | клиент MCP |
-| `npm run test:window` | `test/window-attachments.js`, `window-comfort.js`, `window-settings.js`, `window-splash.js`, `window-choice.js`, `window-server.js` | настоящее окно Electron (нужен Electron и дисплей) |
+| `npm run test:window` | `test/window-attachments.js`, `window-comfort.js`, `window-settings.js`, `window-splash.js`, `window-choice.js`, `window-server.js`, `window-dock.js` | настоящее окно Electron (нужен Electron и дисплей) |
 
 ## 10. Что сознательно упрощено
 

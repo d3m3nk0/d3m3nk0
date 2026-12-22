@@ -95,6 +95,7 @@ function syncNav() {
 
 for (const b of document.querySelectorAll('#nav .nav-item')) {
   b.prepend(window.StartScreen.icon(b.dataset.icon));
+  if (b.dataset.dock) continue; // кнопки боковой панели — dock.js
   b.onclick = () => {
     if (b.dataset.page) showPage(b.dataset.page);
     else if (b.dataset.open === 'usage') showUsage();

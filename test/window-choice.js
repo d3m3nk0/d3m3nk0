@@ -203,6 +203,19 @@ async function main() {
         assert.strictEqual(await serving(), 'm-good');
       });
 
+      await check('боковая панель: остановить модель и запустить её снова', async () => {
+        await evaluate(`document.querySelector('#nav [data-dock="server"]').click()`);
+        await until(`!document.getElementById('srv-stop').hidden && document.getElementById('dock').dataset.state === 'on'`);
+        await evaluate(`document.getElementById('srv-stop').click()`);
+        await wait(async () => (await serving()) === null);
+        await until(`!document.getElementById('srv-start').hidden && document.getElementById('dock').dataset.state === 'off'`, 15000);
+        await evaluate(`document.getElementById('srv-start').click()`);
+        await until(stage('choose'), 15000);
+        await evaluate(`document.querySelector('.splash-card:not(.bad)').click()`);
+        await until(GONE, 30000);
+        assert.strictEqual(await serving(), 'm-good');
+      });
+
       await check('сервер закрылся сразу после запуска — ошибка сразу, а не через пять минут', async () => {
         await menu('Остановить модель');
         await wait(async () => (await serving()) === null);

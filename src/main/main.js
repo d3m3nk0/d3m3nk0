@@ -43,6 +43,7 @@ const { guardWindow } = require('./window-guard');
 const { applyGlass } = require('./glass');
 const { titleBarOptions, paintTitleBar } = require('./titlebar');
 const { createNotifier } = require('./notify');
+const { createSidePanel } = require('./side-panel');
 const { cleanSettings } = require('../core/settings');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'index.html');
@@ -258,6 +259,7 @@ function createWindow() {
     callback(micOnly || permission === 'clipboard-sanitized-write');
   });
   guardWindow(win.webContents, PAGE);
+  win.webContents.on('did-start-loading', () => sidePanel.closeMonitor()); // страница начинается заново
   win.loadFile(PAGE);
   // <title> страницы иначе заменил бы заголовок окна с версией.
   win.on('page-title-updated', (e) => e.preventDefault());
@@ -471,6 +473,28 @@ async function followServer() {
 setInterval(() => win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && followServer(), 10000).unref();
 
 const isBad = (p) => isUncensored(p.model, p.name);
+
+// Боковая панель: сервер модели, терминал человека, монитор PolyStrata.
+const sidePanel = createSidePanel({
+  ipcMain, tr, logFile: SERVER_LOG,
+  getWindow: () => win,
+  getCurrent: live,
+  getProfiles: () => config.profiles,
+  isLoading: () => ['start', 'load'].includes(startup.stage) || serverAlive(),
+  canStart: () => !!profiles.findProfile(config, config.activeProfile)?.startCommand,
+  start: () => {
+    if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — попробуйте после ответа') };
+    pickModel();
+    return { ok: true };
+  },
+  stop: async () => {
+    if (agent?.busy) return { ok: false, error: tr('Агент сейчас отвечает — попробуйте после ответа') };
+    if (!serverAlive()) await findTrayModel();
+    if (!serverAlive()) return { ok: false, error: tr('Этот сервер запущен не отсюда — закройте его окно сами') };
+    await stopTrayModel();
+    return { ok: true };
+  },
+});
 let startRun = 0; // номер запуска: ответ прежнего после нового выбора не нужен
 
 /**
@@ -741,6 +765,7 @@ ipcMain.handle('creator:transfer', async () => {
 });
 
 app.on('will-quit', () => {
+  sidePanel.quit();
   serverTray.remove();
   creator.stopCopy();
   // Команды агента (cmd.exe и потомки) иначе переживают закрытие окна.

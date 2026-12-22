@@ -167,4 +167,4 @@ async function switchServer(profile, all, opts = {}) {
   return { ...res, restored: running.name, error: `${res.error}. ${tr('Запускаю прежнюю модель «{name}»', { name: running.name })}` };
 }
 
-module.exports = { switchServer, choicesFor, neighbours, findServers, trayServer, listProcesses, killTree };
+module.exports = { localPort, switchServer, choicesFor, neighbours, findServers, trayServer, listProcesses, killTree };
