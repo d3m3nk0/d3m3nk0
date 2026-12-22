@@ -344,6 +344,14 @@
                   <div><label class="lr-title" for="prov-background">Модель для фоновых задач</label><div class="pane-note">Пишет резюме сессии.</div></div>
                   <select id="prov-background"></select>
                 </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-separate">Отдельный значок сервера модели</label><div class="pane-note">Модель работает и без d3m3nk0: ею могут пользоваться другие программы. Значок возле часов запускает, меняет и останавливает её, а крестик закрывает d3m3nk0 совсем.</div></div>
+                  <input id="s-separate" type="checkbox" class="switch" role="switch" />
+                </div>
+                <div class="look-row">
+                  <div><div class="lr-title">Запуск модели без d3m3nk0</div><div class="pane-note">Ярлык на рабочем столе спросит, какую модель поднять.</div></div>
+                  <button type="button" id="server-shortcut">Создать ярлык</button>
+                </div>
               </div>
               <div id="prov-list" class="plugin-list"></div>
 

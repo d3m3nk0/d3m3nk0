@@ -2270,6 +2270,7 @@ function renderProviderProfiles({ profiles, active }) {
   sel.value = provActive || '';
 
   // Фоновые задачи (резюме сессии): своя модель или та же, что у сессии.
+  $('s-separate').checked = !!currentConfig?.separateServer;
   const bg = $('prov-background');
   bg.replaceChildren(new Option(tr('— Как в сессии —'), ''));
   for (const p of profiles) bg.append(new Option(`${p.name} — ${p.model}`, p.id));
@@ -2367,6 +2368,23 @@ $('prov-active').onchange = async () => {
   await refreshProfile();
   addInfo(tr('Подключение: {what}', { what }));
   if (currentConfig?.live?.cautious?.active) addInfo(tr('Осторожный режим включён: у этой модели убраны отказы. Команды спрашивают каждый раз, ваши файлы — один раз за чат.'));
+};
+
+$('s-separate').onchange = async () => {
+  const box = $('s-separate');
+  box.disabled = true;
+  const res = await window.d3.separateServer(box.checked);
+  box.disabled = false;
+  await refreshConfig();
+  box.checked = !!currentConfig.separateServer;
+  if (!res.ok) return setProvStatus(res.error, 'err');
+  setProvStatus(box.checked ? tr('Сервер модели отделён: его значок останется и после закрытия d3m3nk0') : tr('Сервер модели снова под управлением d3m3nk0'), 'ok');
+};
+
+$('server-shortcut').onclick = async () => {
+  const res = await window.d3.serverShortcut();
+  if (!res.ok) return setProvStatus(res.error, 'err');
+  setProvStatus(tr('Ярлык «{name}» на рабочем столе', { name: res.name }), 'ok');
 };
 
 $('prov-background').onchange = async () => {

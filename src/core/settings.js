@@ -64,6 +64,7 @@ function cleanSettings(raw, config = {}) {
   if (patch.creatorMode) patch.defenderMode = false;
   else if (patch.defenderMode) patch.creatorMode = false;
   for (const field of ['notify', 'notifySound']) if (field in patch) patch[field] = patch[field] !== false;
+  if ('separateServer' in patch) patch.separateServer = patch.separateServer === true;
   return patch;
 }
 

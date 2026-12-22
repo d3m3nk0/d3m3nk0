@@ -14,7 +14,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { withWindow } = require('./helpers/window');
 const { findServers, trayServer, listProcesses, killTree } = require('../src/core/server-switch');
-const { copyId, wakeHidden } = require('../src/main/tray');
+const { copyId, wakeHidden, SERVER } = require('../src/main/tray');
 
 if (process.env.D3M3NK0_NO_GUI === '1' || process.platform !== 'win32') {
   console.log('выбор модели: пропущено (нужны Windows и рабочий стол)');
@@ -52,7 +52,7 @@ async function main() {
   const servers = async () => findServers(saved, await listProcesses());
 
   try {
-    return await withWindow({ title: 'выбор модели', config: { activeProfile: 'good', profiles: PROFILES }, prepare, keepSplash: true }, async ({ evaluate, inMain, until, check, shot, page, home }) => {
+    return await withWindow({ title: 'выбор модели', config: { activeProfile: 'good', profiles: PROFILES }, prepare, keepSplash: true, timeoutMs: 120000 }, async ({ evaluate, inMain, until, check, shot, page, home, tmp }) => {
       // Значок и его меню тест держит сам: щёлкнуть по настоящему трею нельзя.
       await inMain(`electron.Tray.prototype.setToolTip = function (t) { globalThis.tray = this; globalThis.tip = t; }; electron.Tray.prototype.popUpContextMenu = (m) => { globalThis.menu = m; }; const set = electron.BrowserWindow.prototype.setIcon; electron.BrowserWindow.prototype.setIcon = function (f) { globalThis.icon = f; return set.call(this, f); };`);
       const menu = (label) => inMain(`globalThis.tray.emit('right-click'); const items = globalThis.menu.items; ${label ? `items.find((i) => i.label === ${JSON.stringify(label)}).click();` : ''} return items.filter((i) => i.visible && i.enabled && i.label).map((i) => i.label);`);
@@ -152,6 +152,32 @@ async function main() {
         await until(stage('choose'), 15000);
         await evaluate(`document.querySelector('.splash-card:not(.bad)').click()`);
         await until(GONE, 30000);
+      });
+
+      await check('настройка «отдельный значок»: свой значок уходит, живёт отдельный, и обратно; ярлык ведёт на него', async () => {
+        const separate = () => wakeHidden(`${copyId(home)}${SERVER}-alive`);
+        const toggle = () => evaluate(`document.getElementById('s-separate').click()`);
+        assert.strictEqual(await separate(), false);
+        await evaluate(`openSettings('profiles')`);
+        await toggle();
+        await wait(separate);
+        assert.strictEqual(await inMain(`return globalThis.tray.isDestroyed()`), true);
+        assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).separateServer, true);
+        // Рабочий стол человека не трогаем.
+        await inMain(`const get = electron.app.getPath; electron.app.getPath = function (n) { return n === 'desktop' ? ${JSON.stringify(tmp)} : get.call(this, n); };`);
+        await evaluate(`document.getElementById('server-shortcut').click()`);
+        const file = path.join(tmp, 'Сервер модели.lnk');
+        await wait(() => fs.existsSync(file));
+        const link = await inMain(`return electron.shell.readShortcutLink(${JSON.stringify(file)})`);
+        assert.ok(link.args.includes('server-tray.js') && link.args.includes(`--home=${home}`) && link.args.includes('--pick'), link.args);
+        await evaluate(`document.getElementById('s-separate').scrollIntoView({ block: 'center' })`);
+        await snap('separate');
+        await toggle();
+        await wait(async () => !(await separate()));
+        await until(`!document.getElementById('s-separate').disabled`);
+        await wait(() => inMain(`return !globalThis.tray.isDestroyed()`));
+        assert.strictEqual(await serving(), 'm-good');
+        await evaluate(`document.getElementById('settings').close()`);
       });
 
       await check('закрыли окно при работающей модели — оно в трее; повторный запуск показывает его, а не второе', async () => {

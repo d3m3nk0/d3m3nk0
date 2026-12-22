@@ -25,6 +25,7 @@ const FILES = [
   'src/main/main.js',
   'src/main/notify.js',
   'src/main/tray.js',
+  'src/main/server-tray.js',
   'src/renderer/app.js',
   'src/renderer/attach-view.js',
   'src/renderer/learn.js',

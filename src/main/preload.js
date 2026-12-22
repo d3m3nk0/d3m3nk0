@@ -71,6 +71,8 @@ contextBridge.exposeInMainWorld('d3', {
   setTitleBar: (colors) => ipcRenderer.invoke('titlebar:set', colors),
   replyPermission: (id, approved, always = false) => ipcRenderer.send('permission:reply', { id, approved, always }),
   startup: () => ipcRenderer.invoke('startup:get'),
+  separateServer: (on) => ipcRenderer.invoke('server:separate', on),
+  serverShortcut: () => ipcRenderer.invoke('server:shortcut'),
   onModelChanged: (cb) => ipcRenderer.on('model:changed', () => cb()),
   onHidden: (cb) => ipcRenderer.on('window:hidden', () => cb()),
   chooseModel: (id) => ipcRenderer.invoke('startup:choose', id),

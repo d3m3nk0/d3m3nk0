@@ -88,4 +88,9 @@ function createTray({ Tray, Menu, tr, getState, actions }) {
   };
 }
 
-module.exports = { createTray, copyId, wakeHidden, answerWakes };
+// Другие каналы той же копии: отдельный значок сервера (server-tray.js), его выход, показ окна.
+const SERVER = '-server';
+const SERVER_QUIT = '-server-quit';
+const FOCUS = '-focus';
+
+module.exports = { SERVER, SERVER_QUIT, FOCUS, createTray, copyId, wakeHidden, answerWakes };

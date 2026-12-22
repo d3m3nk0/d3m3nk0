@@ -17,9 +17,10 @@ const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
 const profiles = require('../core/profiles');
+const { spawn } = require('node:child_process');
 const { launchServer, serverFailed } = require('../core/autostart');
 const { switchServer, choicesFor, trayServer, listProcesses, killTree } = require('../core/server-switch');
-const { createTray, copyId, wakeHidden, answerWakes } = require('./tray');
+const { createTray, copyId, wakeHidden, answerWakes, SERVER_QUIT, FOCUS } = require('./tray');
 const creator = require('../core/creator');
 const updater = require('../core/updater');
 const { defenderConfig } = require('../core/defender');
@@ -242,7 +243,7 @@ function createWindow() {
   if (process.platform === 'win32') win.setAppDetails({ appId: `d3m3nk0.${COPY_ID}` });
   // Модель работает без окна: закрытая программа остаётся в трее, иначе её не остановить.
   win.on('close', (e) => {
-    if (quitting || !serverAlive()) return;
+    if (quitting || config.separateServer || !serverAlive()) return;
     e.preventDefault();
     win.webContents.send('window:hidden');
     win.hide();
@@ -326,8 +327,49 @@ async function findTrayModel() {
   if (!procs.length || no !== launchNo) return; // список не получен — прежнее остаётся
   const found = trayServer((config.profiles || []).filter((p) => p.startCommand), procs, COPY_ID);
   trayModel = found ? { pid: found.pid, name: found.profile.name, bad: isBad(found.profile) } : null;
-  if (trayModel || serverTray.shown) serverTray.update();
+  showServerIcon();
 }
+
+const SERVER_TRAY = path.join(__dirname, 'server-tray.js');
+const serverTrayArgs = () => [SERVER_TRAY, `--home=${path.resolve(HOME)}`];
+
+/** Значок сервера: свой — или отдельной программы, если так выбрано в настройках. */
+function showServerIcon() {
+  if (!config.separateServer) {
+    if (trayModel || serverTray.shown) serverTray.update();
+    return;
+  }
+  serverTray.remove();
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  // Значок уже есть — вторая программа передаст ему «посмотри, что работает» и выйдет.
+  spawn(process.execPath, serverTrayArgs(), { env, detached: true, stdio: 'ignore' }).on('error', (e) => emit({ type: 'error', message: e.message })).unref();
+}
+
+ipcMain.handle('server:separate', async (_e, on) => {
+  if (process.platform !== 'win32') return { ok: false, error: tr('Отдельный значок работает только в Windows') };
+  config = saveConfig({ separateServer: on === true });
+  if (!config.separateServer) await wakeHidden(COPY_ID + SERVER_QUIT);
+  await findTrayModel();
+  return { ok: true };
+});
+
+/** Ярлык на рабочем столе: запускает модель без d3m3nk0. */
+ipcMain.handle('server:shortcut', () => {
+  if (process.platform !== 'win32') return { ok: false, error: tr('Отдельный значок работает только в Windows') };
+  const own = (config.profiles || []).filter((p) => p.startCommand);
+  const name = own.length && own.every((p) => /polystrata/i.test(p.startCommand)) ? 'PolyStrata' : tr('Сервер модели');
+  const file = path.join(app.getPath('desktop'), `${name}.lnk`);
+  try {
+    // Чужой ярлык с таким именем не трогаем.
+    if (fs.existsSync(file) && !shell.readShortcutLink(file).args.includes('server-tray.js')) return { ok: false, error: tr('На рабочем столе уже есть другой ярлык «{name}»', { name }) };
+    const args = [...serverTrayArgs(), '--pick'].map((a) => `"${a}"`).join(' ');
+    const ok = shell.writeShortcutLink(file, 'create', { target: process.execPath, args, cwd: app.getAppPath(), icon: serverIcon({ running: true }), iconIndex: 0, description: tr('Запустить модель без d3m3nk0') });
+    return ok ? { ok: true, name } : { ok: false, error: tr('Не удалось создать ярлык') };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
 
 /** Запуск сервера для окна: без своего окна, со значком в трее. */
 function launchInTray(file, opts) {
@@ -336,7 +378,7 @@ function launchInTray(file, opts) {
   launchNo++;
   const p = (config.profiles || []).find((x) => x.startCommand === file);
   trayModel = { pid: null, name: p?.name || path.basename(file), bad: !!p && isBad(p) };
-  serverTray.update();
+  if (!config.separateServer) serverTray.update(); // отдельный значок покажет findTrayModel
 }
 
 /** Настройки запуска для switchServer: ход, поиск процесса и «закрылся сам». */
@@ -364,7 +406,7 @@ async function stopTrayModel() {
   launchNo++;
   await killTree(trayModel.pid);
   trayModel = null;
-  serverTray.update();
+  if (!config.separateServer) serverTray.update();
   if (['stop', 'start', 'load'].includes(startup.stage)) setStartup({ stage: 'idle' }); // заставке ждать больше нечего
   if (quitting) return;
   if (win?.isVisible()) emit({ type: 'info', message: tr('Модель остановлена. Запустить снова — правый щелчок по значку модели возле часов.') });
@@ -393,6 +435,7 @@ function pickModel() {
 // Сервер закрылся сам: значок обновить, а спрятанную программу не держать.
 setInterval(() => {
   if (!trayModel || serverAlive()) return;
+  if (config.separateServer) return;
   serverTray.update();
   if (win && !win.isDestroyed() && !win.isVisible() && !agent?.busy) app.quit();
 }, 5000).unref();
@@ -471,6 +514,10 @@ app.whenReady().then(async () => {
     if (await wakeHidden(COPY_ID)) return app.exit(0);
     answerWakes(COPY_ID, () => {
       if (!win || win.isDestroyed() || win.isVisible()) return false;
+      showWindow();
+      return true;
+    });
+    answerWakes(COPY_ID + FOCUS, () => {
       showWindow();
       return true;
     });
@@ -707,8 +754,9 @@ let updating = false;
 let restartAfterQuit = false;
 
 /** Закрыть окно и открыть заново — через launch.js: он поставит библиотеки, пока окна нет. */
-function restartApp() {
+async function restartApp() {
   restartAfterQuit = true;
+  if (config.separateServer) await wakeHidden(COPY_ID + SERVER_QUIT); // его программа мешала бы обновить Electron; вернётся сам
   app.quit();
 }
 // Последним из will-quit: app.exit() выходит сразу, остальная уборка уже сделана выше.

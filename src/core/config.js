@@ -65,6 +65,8 @@ const DEFAULTS = {
   creatorRepo: '',
   // Режим «Защитник» (defender.js): помощь с безопасностью, доступ всегда ask.
   defenderMode: false,
+  // Значок сервера модели — отдельной программой (src/main/server-tray.js): живёт и без d3m3nk0.
+  separateServer: false,
 };
 
 function ensureHome() {
