@@ -1964,7 +1964,12 @@ async function testWindowGuard() {
 }
 
 async function testAppIcon() {
-  const { iconFile } = require('../src/main/app-icon');
+  const { iconFile, serverIcon } = require('../src/main/app-icon');
+  await check('иконка сервера в трее: обычная, «плохая» и остановленная — разные, файлы на месте', () => {
+    const files = [{ running: true }, { running: true, bad: true }, { running: false, bad: true }].map(serverIcon);
+    assert.deepStrictEqual(files.map((f) => path.basename(f)), ['server.ico', 'server-bad.ico', 'server-off.ico']);
+    for (const f of files) assert.ok(fs.existsSync(f), f);
+  });
   await check('иконка: песочница — копия с настройками внутри своей папки, файлы на месте', () => {
     const root = path.join(tmpDir('icon'), 'd3m3nk0');
     const name = (home, platform) => path.basename(iconFile(home, root, platform));

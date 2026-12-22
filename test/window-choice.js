@@ -11,6 +11,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 const { withWindow } = require('./helpers/window');
 const { findServers, trayServer, listProcesses, killTree } = require('../src/core/server-switch');
 const { copyId, wakeHidden } = require('../src/main/tray');
@@ -100,7 +101,7 @@ async function main() {
         assert.strictEqual(await serving(), 'm-heretic');
         assert.strictEqual(active(), 'bad');
         assert.match(await inMain(`return globalThis.icon`), /icon-bad\.ico$/);
-        assert.match(await inMain(`return globalThis.tip`), /Heretic/);
+        assert.match(await inMain(`return globalThis.tip`), /^PolyStrata Qwen4 Heretic/);
         assert.strictEqual(trayServer(saved, await listProcesses(), copyId(home))?.profile.id, 'bad', 'сервер не узнан как запущенный без окна');
         await until(`/m-heretic/.test(document.getElementById('model-badge').textContent) && !document.getElementById('cautious-badge').hidden`);
       });
@@ -134,11 +135,31 @@ async function main() {
         await snap('good-window');
       });
 
+      await check('модель на сервере сменил кто-то другой — окно переходит на неё до отправки запроса', async () => {
+        const [mine] = await servers();
+        await killTree(mine.pid);
+        await wait(async () => (await serving()) === null);
+        const other = spawn('cmd.exe', ['/d', '/c', saved[1].startCommand], { stdio: 'ignore', windowsHide: true });
+        await wait(async () => (await serving()) === 'm-heretic');
+        await evaluate(`window.d3.send('привет') && undefined`);
+        await until(`document.documentElement.dataset.cat === 'bad' && !document.getElementById('cautious-badge').hidden`, 5000);
+        assert.strictEqual(active(), 'bad');
+        assert.match(await inMain(`return globalThis.icon`), /icon-bad\.ico$/);
+        await killTree(other.pid);
+        await wait(async () => (await serving()) === null);
+        await until(`!document.body.classList.contains('busy')`, 20000);
+        await menu('Запустить модель…');
+        await until(stage('choose'), 15000);
+        await evaluate(`document.querySelector('.splash-card:not(.bad)').click()`);
+        await until(GONE, 30000);
+      });
+
       await check('закрыли окно при работающей модели — оно в трее; повторный запуск показывает его, а не второе', async () => {
         await inMain(`electron.BrowserWindow.getAllWindows()[0].close()`);
         await wait(async () => !(await visible()));
         assert.strictEqual(await serving(), 'm-good');
-        assert.strictEqual(await inMain(`return globalThis.notified.length`), 1);
+        // Среди уведомлений бывает и «ответ прерван» от прошлой проверки: считаем только своё.
+        assert.strictEqual(await inMain(`return globalThis.notified.filter((n) => /трее/.test(n.title)).length`), 1);
         assert.strictEqual(await wakeHidden(copyId(home)), true);
         assert.strictEqual(await visible(), true);
         assert.strictEqual(await wakeHidden(copyId(home)), false, 'открытое окно не должно перехватывать запуск');

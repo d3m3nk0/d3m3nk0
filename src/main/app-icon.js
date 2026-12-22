@@ -7,8 +7,8 @@
  * Песочница — копия, у которой папка настроек (D3M3NK0_HOME) лежит внутри
  * папки самой программы. Отдельной настройки нет.
  *
- * С моделью без отказов — «плохой кот»: с рожками, у основной копии на красном,
- * у песочницы красный на чёрном. Иконка окна меняется на ходу, ярлыка — нет.
+ * С моделью без отказов — «плохой кот»: с рожками, у основной копии белый на
+ * красном, у песочницы красный на чёрном. Иконка окна меняется на ходу, ярлыка — нет.
  */
 
 const path = require('node:path');
@@ -24,4 +24,7 @@ function iconFile(home, root, platform = process.platform, bad = false) {
   return path.join(__dirname, `${name}.${platform === 'win32' ? 'ico' : 'png'}`);
 }
 
-module.exports = { isSandboxCopy, iconFile };
+/** Значок сервера модели в трее (только Windows): три пласта; красные — модель без отказов, серые — остановлена. */
+const serverIcon = ({ running, bad }) => path.join(__dirname, `server${!running ? '-off' : bad ? '-bad' : ''}.ico`);
+
+module.exports = { isSandboxCopy, iconFile, serverIcon };

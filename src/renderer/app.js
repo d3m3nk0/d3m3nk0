@@ -1883,6 +1883,7 @@ function stopTalk(reason = '') {
   speakText(text); // на экран могут не смотреть
 }
 
+window.d3.onModelChanged(() => refreshConfig());
 window.d3.onHidden(() => stopTalk()); // окно ушло в трей: микрофон не слушает
 
 function showTalk() {

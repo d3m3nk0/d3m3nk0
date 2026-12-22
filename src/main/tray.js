@@ -75,7 +75,7 @@ function createTray({ Tray, Menu, tr, getState, actions }) {
         tray.on('click', actions.open);
         tray.on('right-click', () => tray.popUpContextMenu(menu())); // меню строится заново: состояние меняется
       } else tray.setImage(s.icon);
-      tray.setToolTip(s.running ? `d3m3nk0 · ${s.model}` : `d3m3nk0 · ${tr('Модель остановлена')}`);
+      tray.setToolTip(`${s.running ? s.model : tr('Модель остановлена')} · d3m3nk0`);
     },
     remove() {
       tray?.destroy();

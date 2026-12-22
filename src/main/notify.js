@@ -73,7 +73,7 @@ function createNotifier({ Notification, getWindow, tr, onOpen, onUpdate = () => 
 
   /** Окно закрыли, а модель работает: где теперь искать программу. */
   const inTray = () =>
-    show({ title: tr('d3m3nk0 остался в трее'), body: tr('Модель работает. Выйти совсем и остановить её — правый щелчок по коту возле часов.'), onClick: () => {}, always: true });
+    show({ title: tr('d3m3nk0 остался в трее'), body: tr('Модель работает. Выйти совсем и остановить её — правый щелчок по значку модели возле часов.'), onClick: () => {}, always: true });
 
   return { turnDone, question, updateFound, inTray, clear };
 }

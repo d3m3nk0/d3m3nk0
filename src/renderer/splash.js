@@ -643,7 +643,7 @@
     const had = part('choices').contains(document.activeElement);
     part('choices').replaceChildren(...list.map(card));
     part('choices').hidden = !list.length;
-    if (list.length) cards()[Math.max(0, list.findIndex((c) => c.last))].focus({ focusVisible: false });
+    if (list.length) cards()[Math.max(0, list.findIndex((c) => (state.first ? c.id === state.first : c.last)))].focus({ focusVisible: false });
     else if (had) part('skip').focus({ focusVisible: false });
   }
 

@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { HOME, loadConfig, saveConfig } = require('../core/config');
-const { iconFile } = require('./app-icon');
+const { iconFile, serverIcon } = require('./app-icon');
 const I18N = require('../i18n/i18n');
 
 const tr = I18N.tr;
@@ -216,7 +216,6 @@ function paintIcons() {
   if (!win || win.isDestroyed() || icon === shownIcon) return;
   shownIcon = icon;
   win.setIcon(icon);
-  if (serverTray.shown) serverTray.update();
 }
 
 function createWindow() {
@@ -261,7 +260,10 @@ function createWindow() {
   win.loadFile(PAGE);
   // <title> страницы иначе заменил бы заголовок окна с версией.
   win.on('page-title-updated', (e) => e.preventDefault());
-  win.on('focus', () => notifier.clear()); // вернулись в окно — уведомление больше не нужно
+  win.on('focus', () => {
+    notifier.clear(); // вернулись в окно — уведомление больше не нужно
+    followServer();
+  });
   win.on('closed', () => {
     notifier.clear();
     win = null;
@@ -281,7 +283,7 @@ const SERVER_LOG = path.join(HOME, 'server.log');
 let quitting = false;
 app.on('before-quit', () => (quitting = true));
 
-// Сервер, запущенный этой копией без окна: { pid, name }. pid — null, пока процесс не найден.
+// Сервер, запущенный этой копией без окна: { pid, name, bad }. pid — null, пока процесс не найден.
 let trayModel = null;
 let launchNo = 0; // список процессов, снятый до нового запуска, уже ничего не значит
 
@@ -289,7 +291,8 @@ const serverTray = createTray({
   Tray, Menu, tr,
   getState: () => {
     const active = profiles.findProfile(config, config.activeProfile);
-    return { icon: catIcon(), model: trayModel?.name || '', running: serverAlive(), busy: !!agent?.busy, several: choicesFor(active, config.profiles).length > 1 };
+    const running = serverAlive();
+    return { icon: serverIcon({ running, bad: trayModel?.bad }), model: trayModel?.name || '', running, busy: !!agent?.busy, several: choicesFor(active, config.profiles).length > 1 };
   },
   actions: {
     open: () => showWindow(),
@@ -322,7 +325,7 @@ async function findTrayModel() {
   const procs = await listProcesses();
   if (!procs.length || no !== launchNo) return; // список не получен — прежнее остаётся
   const found = trayServer((config.profiles || []).filter((p) => p.startCommand), procs, COPY_ID);
-  trayModel = found ? { pid: found.pid, name: found.profile.name } : null;
+  trayModel = found ? { pid: found.pid, name: found.profile.name, bad: isBad(found.profile) } : null;
   if (trayModel || serverTray.shown) serverTray.update();
 }
 
@@ -331,7 +334,8 @@ function launchInTray(file, opts) {
   launchServer(file, { ...opts, tray: COPY_ID, logFile: SERVER_LOG });
   if (process.platform !== 'win32') return;
   launchNo++;
-  trayModel = { pid: null, name: (config.profiles || []).find((p) => p.startCommand === file)?.name || path.basename(file) };
+  const p = (config.profiles || []).find((x) => x.startCommand === file);
+  trayModel = { pid: null, name: p?.name || path.basename(file), bad: !!p && isBad(p) };
   serverTray.update();
 }
 
@@ -363,7 +367,7 @@ async function stopTrayModel() {
   serverTray.update();
   if (['stop', 'start', 'load'].includes(startup.stage)) setStartup({ stage: 'idle' }); // заставке ждать больше нечего
   if (quitting) return;
-  if (win?.isVisible()) emit({ type: 'info', message: tr('Модель остановлена. Запустить снова — правый щелчок по коту возле часов.') });
+  if (win?.isVisible()) emit({ type: 'info', message: tr('Модель остановлена. Запустить снова — правый щелчок по значку модели возле часов.') });
   else app.quit();
 }
 
@@ -393,6 +397,36 @@ setInterval(() => {
   if (win && !win.isDestroyed() && !win.isVisible() && !agent?.busy) app.quit();
 }, 5000).unref();
 
+/**
+ * Модель на сервере сменила другая копия d3m3nk0 или человек — переходим на её профиль.
+ * Иначе окно показывало бы «хорошего кота» и не включило «Осторожный режим», а отвечал бы
+ * Heretic: сервер на чужое имя модели либо отказывает, либо отвечает той, что загружена. Проверка — раз в 10 с, пока окно
+ * видно, при возврате в него и перед каждым запросом.
+ */
+let changing = false; // модель меняем мы сами
+async function followServer() {
+  const settled = () => !changing && !agent?.busy && ['ready', 'error', 'idle'].includes(startup.stage);
+  const was = config.activeProfile;
+  const active = profiles.findProfile(config, was);
+  const others = choicesFor(active, config.profiles).filter((p) => p.id !== was);
+  if (!settled() || !others.length) return;
+  const probe = (p) => profiles.probeProfile(p, { timeoutMs: 1500 }).catch(() => ({}));
+  if (!(await probe(active)).mismatch) return;
+  for (const p of others) {
+    const r = await probe(p);
+    if (!r.ok || r.warning) continue;
+    if (!settled() || config.activeProfile !== was) return;
+    config = saveConfig({ activeProfile: p.id });
+    agent?.updateConfig(live());
+    paintIcons();
+    if (!win || win.isDestroyed()) return;
+    win.webContents.send('model:changed');
+    emit({ type: 'info', message: tr('На сервере теперь работает «{name}» — d3m3nk0 перешёл на неё', { name: p.name }) });
+    return;
+  }
+}
+setInterval(() => win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && followServer(), 10000).unref();
+
 const isBad = (p) => isUncensored(p.model, p.name);
 let startRun = 0; // номер запуска: ответ прежнего после нового выбора не нужен
 
@@ -413,7 +447,11 @@ async function startActiveServer({ ask = false, replace = false } = {}) {
   const choices = list.map((p) => ({ id: p.id, name: p.name, model: p.model, bad: isBad(p), last: p.id === active.id }));
   if (ask && choices.length) {
     const answers = await Promise.all(list.map((p) => profiles.probeProfile(p, { timeoutMs: 1000 }).catch(() => ({}))));
-    if (run === startRun) setStartup({ stage: 'choose', ...about, choices: choices.map((c, i) => ({ ...c, running: !!answers[i].ok })) });
+    if (run !== startRun) return;
+    const marked = choices.map((c, i) => ({ ...c, running: !!answers[i].ok }));
+    // Модель уже работает (её подняла другая копия или прошлый запуск) — предлагаем её.
+    const first = marked.find((c) => c.running) || marked.find((c) => c.last);
+    setStartup({ stage: 'choose', ...about, bad: first.bad, first: first.id, choices: marked });
     return;
   }
   const r = await switchServer(active, config.profiles, {
@@ -549,6 +587,7 @@ ipcMain.handle('startup:get', () => ({ ...startup, lang: config.language }));
 // Модель выбрали на заставке (или null — закрыли, не выбирая: прежняя, без остановки чужой).
 ipcMain.handle('startup:choose', (_e, id) => {
   if (startup.stage !== 'choose' && startup.stage !== 'error') return { ok: false };
+  if (id == null && startup.stage === 'choose') id = startup.choices.find((c) => c.running)?.id ?? null; // не выбрали — та, что уже работает
   if (id != null) {
     if (agent?.busy || !startup.choices?.some((c) => c.id === id) || !profiles.findProfile(config, id)) return { ok: false };
     config = saveConfig({ activeProfile: id });
@@ -805,7 +844,8 @@ ipcMain.handle('profiles:activate', async (_e, id, replace) => {
     const p = profiles.findProfile(config, id);
     if (!p) return { ok: false, error: tr('Профиль не найден'), ...profilesView() };
     // Сервер не запущен, а у профиля есть файл запуска — поднимаем и ждём.
-    const probe = await switchServer(p, config.profiles, { replace: replace === true, restore: true, ...trayLaunch(), onStatus: (message) => emit({ type: 'info', message }) });
+    changing = true;
+    const probe = await switchServer(p, config.profiles, { replace: replace === true, restore: true, ...trayLaunch(), onStatus: (message) => emit({ type: 'info', message }) }).finally(() => (changing = false));
     setTimeout(findTrayModel, probe.restored ? 1500 : 0); // прежняя модель только что запущена снова
     if (!probe.ok) return { ok: false, error: probe.error, needReplace: probe.needReplace, running: probe.running, ...profilesView() };
     warning = probe.warning || null;
@@ -1285,6 +1325,7 @@ ipcMain.handle('learn:deleteSkill', (_e, name) => learnChange(() => shell.trashI
 ipcMain.handle('agent:send', async (_e, text) => {
   // Если стартовая сборка ещё идёт, buildAgent() дождётся её, а не начнёт новую.
   if (!agent) await buildAgent();
+  await followServer();
   agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) }));
   return { ok: true };
 });
@@ -1292,6 +1333,7 @@ ipcMain.handle('agent:send', async (_e, text) => {
 // Команда /compact. Итог показывает страница: { outcome, message }.
 ipcMain.handle('agent:compact', async () => {
   if (!agent) await buildAgent();
+  await followServer();
   return agent.compact();
 });
 
