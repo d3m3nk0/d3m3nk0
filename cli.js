@@ -6,8 +6,9 @@
  *
  *   node cli.js                 интерактивно
  *   node cli.js "задача"        один запрос и выход
+ *   node cli.js --help          справка: модель и её сервер не запускаются
  *
- * Команды: /compact — сжать разговор в резюме, /new — забыть разговор, /exit — выход.
+ * Команды: /compact — сжать разговор в резюме, /new — начать новый чат, /exit — выход.
  */
 
 const readline = require('node:readline/promises');
@@ -26,7 +27,24 @@ const { Session } = require('./src/core/session');
 const { McpManager } = require('./src/core/mcp');
 const { Agent } = require('./src/core/agent');
 
+const HELP = [
+  'node cli.js — разговор в терминале',
+  'node cli.js "задача" — один запрос и выход',
+  'node cli.js --help — эта справка',
+  '',
+  'Команды в разговоре:',
+  '/compact — сжать разговор в резюме',
+  '/new — начать новый чат',
+  '/exit — выход',
+];
+
 async function main() {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
+    I18N.setLang(loadConfig().language);
+    console.log(HELP.map((line) => line && tr(line)).join('\n'));
+    return;
+  }
   // Активный профиль накладывается так же, как в окне: иначе CLI молча шёл бы
   // в модель из обычных настроек, а не в ту, что выбрана в «Профилях».
   const config = defenderConfig(creatorConfig(agentConfig(effectiveConfig(loadConfig()))));
@@ -40,7 +58,6 @@ async function main() {
   }
   if (cautiousState(config).active) console.log(tr('Осторожный режим: модель без отказов. Команды спрашивают каждый раз, ваши файлы — один раз за чат, yolo закрыт.'));
   const mcp = new McpManager();
-  const session = new Session(undefined, { agent: config.agentId });
   const rl = readline.createInterface({ input: stdin, output: stdout });
 
   const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
@@ -127,7 +144,8 @@ async function main() {
     return /^y/i.test(ans.trim());
   };
 
-  const agent = new Agent({ config, session, mcp, emit, askPermission });
+  const newAgent = () => new Agent({ config, session: new Session(undefined, { agent: config.agentId }), mcp, emit, askPermission });
+  let agent = newAgent();
 
   // Ctrl+C во время генерации — «Стоп»: запрос прерывается, полученный текст
   // сохраняется. Ctrl+C на «Разрешить …? [y/N]» — отказ от этого вызова, ход
@@ -156,9 +174,9 @@ async function main() {
   const profileTag = config.activeProfileName ? ` · ${tr('профиль «{name}»', { name: config.activeProfileName })}` : '';
   const agentTag = config.agentId ? ` · ${tr('агент «{name}»', { name: findAgent(config, config.agentId).name })}` : '';
   console.log(`d3m3nk0${agentTag} · ${config.provider}/${config.model}${profileTag} · ${config.workdir}`);
-  console.log(`${tr('Сессия: {id}', { id: session.id })}\n`);
+  console.log(`${tr('Сессия: {id}', { id: agent.session.id })}\n`);
 
-  const once = process.argv.slice(2).join(' ').trim();
+  const once = args.join(' ').trim();
   if (once) {
     await agent.send(once);
     await mcp.closeAll();
@@ -177,9 +195,13 @@ async function main() {
     if (!text) continue;
     if (text === '/exit' || text === '/quit') break;
     if (text === '/new') {
-      agent.loadHistory([]);
       await agent.reverse.close(); // плагин разбора — только на один чат
-      console.log(tr('История очищена'));
+      // Свой журнал у каждого чата: резюме считает сообщения от начала журнала.
+      // shutdown() — чтобы фоновое сжатие прежнего чата не дописало сюда своё.
+      agent.shutdown();
+      agent = newAgent();
+      console.log(tr('Новый чат. Прежний сохранён.'));
+      console.log(`${tr('Сессия: {id}', { id: agent.session.id })}\n`);
       continue;
     }
     if (text === '/compact') {

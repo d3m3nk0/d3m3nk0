@@ -1626,6 +1626,34 @@ async function main() {
     assert.ok(!/Сессия:|токены:/.test(out), 'остались русские надписи');
   });
 
+  await check('CLI: --help показывает справку; ни запроса, ни сессии', async () => {
+    const home = makeHome('cli-help', llm.url('stream'), { mcpServers: {} });
+    const before = llm.requests.length;
+    for (const flag of ['--help', '-h']) {
+      const { stdout } = await require('node:util').promisify(require('node:child_process').execFile)(process.execPath, [path.join(ROOT, 'cli.js'), flag], { env: { ...process.env, D3M3NK0_HOME: home }, timeout: CLI_TIMEOUT_MS });
+      assert.match(stdout, /\/compact[^]*\/new[^]*\/exit/);
+    }
+    assert.strictEqual(llm.requests.length, before, 'справка ушла модели');
+    assert.deepStrictEqual(journal(home), []);
+  });
+
+  await check('CLI: /new начинает новый журнал, прежний чат остаётся целым', async () => {
+    const home = makeHome('cli-new', llm.url('stream'), { mcpServers: {} });
+    const before = llm.requests.length;
+    const r = await runCli(home, [
+      { after: '› ', delay: 200, send: 'привет один\r' },
+      { after: 'токены[^]*› ', delay: 200, send: '/new\r' },
+      { after: 'Новый чат[^]*› ', delay: 200, send: 'привет два\r' },
+      { after: 'токены[^]*› ', delay: 200, send: '/exit\r' },
+    ]);
+    assert.ok(!r.timedOut, r.out.slice(-400));
+    assert.strictEqual(llm.requests.length - before, 2);
+    const dir = path.join(home, 'sessions');
+    const chats = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
+    assert.strictEqual(chats.length, 2, 'оба чата в одном журнале');
+    for (const text of ['привет один', 'привет два']) assert.strictEqual(chats.filter((c) => c.includes(text)).length, 1, text);
+  });
+
   /* ------------------------- «Разрешать всегда» ------------------------- */
 
   const perms = require('../src/core/permissions');

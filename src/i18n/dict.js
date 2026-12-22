@@ -539,7 +539,14 @@
     ['Разрешить {name} {input}? [y/N] ', 'Allow {name} {input}? [y/N] ', 'Autoriser {name} {input} ? [y/N] '],
     ['профиль «{name}»', 'profile “{name}”', 'profil « {name} »'],
     ['Сессия: {id}', 'Session: {id}', 'Session : {id}'],
-    ['История очищена', 'History cleared', 'Historique effacé'],
+    ['Новый чат. Прежний сохранён.', 'New chat. The previous one is saved.', 'Nouveau chat. Le précédent est enregistré.'],
+    ['node cli.js — разговор в терминале', 'node cli.js: chat in the terminal', 'node cli.js : discussion dans le terminal'],
+    ['node cli.js "задача" — один запрос и выход', 'node cli.js "task": one request, then exit', 'node cli.js "tâche" : une seule requête, puis sortie'],
+    ['node cli.js --help — эта справка', 'node cli.js --help: this help', 'node cli.js --help : cette aide'],
+    ['Команды в разговоре:', 'Commands in a chat:', 'Commandes pendant la discussion :'],
+    ['/compact — сжать разговор в резюме', '/compact: compress the conversation into a summary', '/compact : condenser la conversation en résumé'],
+    ['/new — начать новый чат', '/new: start a new chat', '/new : commencer un nouveau chat'],
+    ['/exit — выход', '/exit: quit', '/exit : quitter'],
 
     /* ------------------------------ ядро: агент ------------------------------ */
     ['[…правила обрезаны: длиннее {max} символов]', '[…rules truncated: longer than {max} characters]', '[…règles tronquées : plus de {max} caractères]'],
