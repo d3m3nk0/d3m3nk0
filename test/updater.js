@@ -114,6 +114,29 @@ const LOG = '## 1.0.1 — сегодня\n\n### Добавлено\n\n- Кноп
     assert.deepStrictEqual([version(copy), up.takeResult(copy)], ['1.0.1', { ok: true, version: '1.0.1' }]);
   });
 
+  await check('второе обновление раньше перезапуска не отменяет установку библиотек первого', async () => {
+    const { hub, copy } = pair();
+    const next = async () => up.applyUpdate({ root: copy, ...(await up.checkUpdate({ root: copy })) });
+    release(hub, '1.0.1', { deps: { a: '2' } });
+    await next();
+    release(hub, '1.0.2', { deps: { a: '2' } });
+    assert.deepStrictEqual(await next(), { ok: true });
+    const seen = [];
+    await up.finishUpdate({ root: copy, install: (root) => (seen.push(version(root)), { ok: seen.length > 1, error: 'нет сети' }), log: () => {} });
+    assert.deepStrictEqual(seen, ['1.0.2', '1.0'], 'возврат — к версии, чьи библиотеки стоят');
+    assert.deepStrictEqual(up.takeResult(copy), { ok: false, version: '1.0', latest: '1.0.2', error: 'нет сети' });
+  });
+
+  await check('обрыв до замены файлов — окно не говорит, что обновилось', async () => {
+    const { hub, copy } = pair();
+    release(hub, '1.0.1');
+    const r = await up.checkUpdate({ root: copy });
+    await up.applyUpdate({ root: copy, ...r });
+    g(copy, 'reset', '-q', '--hard', 'HEAD~1'); // запись есть, а код прежний
+    assert.strictEqual(up.takeResult(copy), null);
+    assert.strictEqual((await up.checkUpdate({ root: copy })).state, 'available');
+  });
+
   await check('свои правки, другая ветка и свои коммиты — обновление отказывается', async () => {
     const { hub, copy } = pair();
     release(hub, '1.0.1');
