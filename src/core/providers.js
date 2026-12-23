@@ -400,6 +400,12 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
       } catch {
         continue;
       }
+      // Сбой посреди потока (llama.cpp, vLLM, OpenRouter) приходит событием error при коде 200.
+      if (ev.error) {
+        const status = [ev.error.code, ev.error.status].map(Number).find((n) => n >= 400 && n <= 599);
+        const text = String(ev.error.message || (typeof ev.error === 'string' ? ev.error : JSON.stringify(ev.error))).slice(0, 800);
+        throw httpError(tr('OpenAI-совместимый API {status}: {text}', { status: status || 'error', text }), status);
+      }
       if (ev.usage) usage = ev.usage;
       const choice = (ev.choices || [])[0];
       if (!choice) continue;

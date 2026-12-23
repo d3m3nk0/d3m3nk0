@@ -150,6 +150,22 @@ async function main() {
     }
   });
 
+  await check('поток: ошибка сервера посреди потока видна, а не превращается в пустой ответ', async () => {
+    const cases = [
+      [{ error: { code: 500, message: 'context size exceeded', type: 'server_error' } }, 500, /context size exceeded/],
+      [{ error: { code: 'rate_limited', message: 'slow down' } }, undefined, /slow down/],
+      [{ error: 'boom' }, undefined, /boom/],
+    ];
+    for (const [ev, status, text] of cases) {
+      await withServer((_body, res) => {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end(`data: ${JSON.stringify(ev)}\n\ndata: [DONE]\n\n`);
+      }, async ({ turn }) => {
+        await assert.rejects(turn(), (e) => text.test(e.message) && e.status === status);
+      });
+    }
+  });
+
   /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
 
   await check('разрешать всегда: для интерпретаторов и оболочек правило не предлагается и не действует', () => {
