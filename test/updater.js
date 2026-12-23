@@ -133,6 +133,18 @@ const LOG = '## 1.0.1 — сегодня\n\n### Добавлено\n\n- Кноп
     await refuse(/свои коммиты/);
   });
 
+  await check('свой игнорируемый файл с именем нового файла — отказ, а не замена', async () => {
+    const { hub, copy } = pair();
+    fs.appendFileSync(path.join(copy, '.git', 'info', 'exclude'), '\nNOTES.md\n');
+    fs.writeFileSync(path.join(copy, 'NOTES.md'), 'моё');
+    fs.writeFileSync(path.join(hub, 'NOTES.md'), 'чужое');
+    release(hub, '1.0.1');
+    const r = await up.applyUpdate({ root: copy, ...(await up.checkUpdate({ root: copy })) });
+    assert.strictEqual(fs.readFileSync(path.join(copy, 'NOTES.md'), 'utf8'), 'моё');
+    assert.match(r.error, /NOTES\.md/);
+    assert.deepStrictEqual([version(copy), up.takeResult(copy)], ['1.0', null]);
+  });
+
   await check('здесь новее, чем на GitHub; скачано мимо кнопки — только перезапуск', async () => {
     const { copy } = pair();
     release(copy, '1.0.1');

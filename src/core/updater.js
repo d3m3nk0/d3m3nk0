@@ -162,7 +162,8 @@ async function applyUpdate({ root = APP_ROOT, sha, deps, latest }) {
   const version = diskVersion(root);
   // Запись — до замены файлов: обрыв между ними не оставит новый код со старыми библиотеками.
   writeState(root, { stage: deps ? 'install' : 'done', from, to: sha, version, latest });
-  const merged = await git(root, ['merge', '--ff-only', '--quiet', sha], 120000);
+  // Свой файл из .gitignore или .git/info/exclude git по умолчанию молча заменил бы одноимённым новым.
+  const merged = await git(root, ['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', sha], 120000);
   if (merged.code) {
     clearState(root);
     return { ok: false, error: tr('Не удалось обновить: {out}', { out: merged.err.slice(0, 400) }) };
