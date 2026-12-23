@@ -29,6 +29,9 @@ const QUICK_PROBE_MS = 3000;
  * бы как переменная. Путь и папка передаются через переменные окружения и
  * подставляются cmd уже как значения — повторно они не разбираются, а «&», «^»
  * и пробелы внутри кавычек остаются буквами (кавычки в путях Windows невозможны).
+ * Но .bat и .cmd команда start сама передаёт второму cmd /K "путь", а тот при «&», «^»
+ * или «@» в пути снимает кавычки: папка «a&команда&b» выполнила бы команду. Поэтому
+ * второй cmd запускаем сами, с /s и двойными кавычками: он снимает только внешние.
  * spawnFn и platform подменяются в тестах.
  * tray — запустить без окна (Windows): вывод идёт в logFile, а tray — метка копии
  * d3m3nk0 в командной строке, по ней server-switch.js узнаёт свой сервер. Путь со
@@ -54,7 +57,12 @@ function launchServer(file, { spawnFn = spawn, platform = process.platform, onEr
     if (log !== 'ignore') fs.closeSync(log);
   } else if (platform === 'win32') {
     // start "заголовок" /min /d "папка" "файл" — своё окно консоли, свёрнутое.
-    child = spawnFn('cmd.exe', ['/d /c start "d3m3nk0 server" /min /d "%D3M3NK0_START_DIR%" "%D3M3NK0_START_FILE%"'], {
+    // «%…%» в пути второй cmd раскрыл бы как переменную: такой путь он берёт из окружения сам.
+    // Остальные пишем целиком — по ним server-switch.js узнаёт свой сервер.
+    let run = '"%ComSpec%" /s /k ^""%D3M3NK0_START_FILE%"^"';
+    if (/\.exe$/i.test(file)) run = '"%D3M3NK0_START_FILE%"'; // второго cmd нет
+    else if (/%.*%/.test(file)) run = '"%ComSpec%" /s /k ^"^"^%D3M3NK0_START_FILE^%^"^"';
+    child = spawnFn('cmd.exe', [`/d /c start "d3m3nk0 server" /min /d "%D3M3NK0_START_DIR%" ${run}`], {
       cwd,
       env: { ...process.env, D3M3NK0_START_DIR: cwd, D3M3NK0_START_FILE: file },
       detached: true,

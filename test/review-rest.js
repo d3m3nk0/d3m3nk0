@@ -34,6 +34,7 @@ const { parseInline } = require('../src/renderer/markdown');
 const { attachFile } = require('../src/core/attachments');
 const { McpManager } = require('../src/core/mcp');
 const { launchServer } = require('../src/core/autostart');
+const { findServers, listProcesses, killTree } = require('../src/core/server-switch');
 const { runTurn, noStreaming, toOpenAIMessages, toAnthropicMessages } = require('../src/core/providers');
 const { runWithRetry } = require('../src/core/resilience');
 const { truncateToolResult } = require('../src/core/context');
@@ -382,6 +383,32 @@ async function main() {
     launchServer('C:\\a b\\go.bat', { spawnFn, platform: 'win32', tray: 'x1' });
     assert.match(seen.args.join(' '), /title d3m3nk0-tray-x1& call "C:\\a b\\go\.bat" \|\|/);
   });
+
+  if (process.platform === 'win32') {
+    await check('автозапуск (Windows): имя папки с &, ^, % не выполняется как команда, файл запускается и узнаётся', async () => {
+      const base = path.join(TMP, 'start');
+      const files = ['a&mkdir PWN&b', 'c^d', '100% & co', 'x%OS%y'].map((d) => path.join(base, d, 'start.bat'));
+      const ran = (f) => fs.existsSync(path.join(path.dirname(f), 'ran.txt'));
+      for (const f of files) {
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        fs.writeFileSync(f, '@echo ok> "%~dp0ran.txt"\r\n@ping -n 5 127.0.0.1 >nul\r\n@exit\r\n');
+        launchServer(f);
+      }
+      let procs = [];
+      try {
+        for (const until = Date.now() + 15000; !files.every(ran) && Date.now() < until; ) await new Promise((r) => setTimeout(r, 100));
+        procs = await listProcesses();
+        assert.deepStrictEqual(files.filter((f) => !ran(f)), [], 'файл не запустился');
+        assert.ok(!fs.existsSync(path.join(path.dirname(files[0]), 'PWN')), 'выполнена команда из имени папки');
+        const found = findServers([{ startCommand: files[0] }], procs);
+        assert.strictEqual(found.length, 1, 'свой сервер не узнан');
+      } finally {
+        // Окна закрываются сами; при неудаче остались бы открытыми.
+        for (const p of procs) if (/^cmd\.exe$/i.test(p.name || '') && String(p.command).includes(base)) await killTree(p.pid);
+        await new Promise((r) => setTimeout(r, 4500));
+      }
+    });
+  }
 }
 
 main()
