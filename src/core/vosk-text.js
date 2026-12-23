@@ -47,11 +47,15 @@ function numberWords(digits, gender = 'm') {
   return out.join(' ');
 }
 
+// Слова после числа, которые к нему не относятся: «от 1 до 5», «2 и 3», «1.5» («один точка пять»).
+const NOT_COUNTED = new Set('точка запятая а и или да но на за до по для при я мы вы они не ни бы же то что это если уже еще ещё только можно нужно когда тогда где после около'.split(' '));
+const SOFT_FEMININE = /(?:ность|часть|область|запись|подпись|модель|сеть|цель|роль|связь)$/;
+
 /** Род по следующему слову: «1 ошибка» → одна, «2 ошибки» → две, «2 файла» → два. */
 function genderBefore(digits, next) {
-  const last = next.at(-1) || '';
-  if (/1$/.test(digits)) return /[ая]/.test(last) ? 'f' : /[ое]/.test(last) ? 'n' : 'm';
-  return /2$/.test(digits) && /[иы]/.test(last) ? 'f' : 'm';
+  if (NOT_COUNTED.has(next)) return 'm';
+  if (/1$/.test(digits)) return /мя$/.test(next) ? 'n' : /[ая]$/.test(next) || SOFT_FEMININE.test(next) ? 'f' : /[ое]$/.test(next) ? 'n' : 'm';
+  return /2$/.test(digits) && /(?:[иы]|[иы]е)$/.test(next) && next !== 'пути' ? 'f' : 'm';
 }
 
 /* --------------------------------- латиница -------------------------------- */

@@ -1950,6 +1950,15 @@ async function testVoice() {
       '🙂 _': '',
     };
     for (const [from, to] of Object.entries(cases)) assert.strictEqual(normalize(from), to);
+    // Слово после числа к нему не относится — рода у числа нет.
+    const gender = {
+      'от 1 до 5, с 1 по 10': 'от один до пять, с один по десять',
+      '2 и 3, 1 на 2': 'два и три, один на два',
+      'версия 1.5 и 1,5 ГБ': 'версия один точка пять и один запятая пять гигабайта',
+      '1 запись, 1 имя, 2 пути': 'одна запись, одно имя, два пути',
+      '2 новые ошибки, 2 новых файла': 'две новые ошибки, два новых файла',
+    };
+    for (const [from, to] of Object.entries(gender)) assert.strictEqual(normalize(from), to);
     assert.strictEqual(numberWords('1002021'), 'один миллион две тысячи двадцать один');
     assert.strictEqual(numberWords('007'), 'ноль ноль семь');
     // Любой знак: в модель попадает только то, что она умеет.
