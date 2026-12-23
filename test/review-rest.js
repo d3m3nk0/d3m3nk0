@@ -166,6 +166,21 @@ async function main() {
     }
   });
 
+  await check('поток: сервер закрыл соединение, не завершив ответ, — обрыв, а не готовый ответ', async () => {
+    const half = {
+      openai: [{ choices: [{ delta: { content: 'полов' } }] }, { choices: [{ delta: { tool_calls: [{ index: 0, id: 'a', function: { name: 'list_dir', arguments: '{"path":"sr' } }] } }] }],
+      anthropic: [{ type: 'content_block_start', content_block: { type: 'text' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'полов' } }],
+    };
+    for (const provider of ['openai', 'anthropic']) {
+      await withServer((_body, res) => {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end(half[provider].map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''));
+      }, async ({ config }) => {
+        await assert.rejects(runTurn({ config: { ...config, provider }, system: 's', messages: [], tools: [] }), (e) => e.code === 'D3_NETWORK', provider);
+      });
+    }
+  });
+
   /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
 
   await check('разрешать всегда: для интерпретаторов и оболочек правило не предлагается и не действует', () => {

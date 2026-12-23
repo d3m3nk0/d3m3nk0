@@ -104,6 +104,11 @@ async function* sseEvents(res) {
   if (buf.trim()) yield buf;
 }
 
+/** Соединение закрыли чисто, но ответ не завершён: обрыв, а не готовый ответ. */
+function unfinished() {
+  return Object.assign(new Error(tr('соединение оборвано посреди ответа ({error})', { error: tr('поток закончился без завершения') })), { code: 'D3_NETWORK' });
+}
+
 function dataLines(raw) {
   return raw
     .split('\n')
@@ -172,6 +177,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
   let usage = null;
   let stopReason = null;
   const reason = watchReasoning(onReasoning);
+  let finished = false;
 
   for await (const raw of sseEvents(res)) {
     for (const data of dataLines(raw)) {
@@ -220,12 +226,15 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
       } else if (ev.type === 'message_delta') {
         if (ev.usage) usage = { ...(usage || {}), ...ev.usage };
         if (ev.delta && ev.delta.stop_reason) stopReason = ev.delta.stop_reason;
+      } else if (ev.type === 'message_stop') {
+        finished = true;
       } else if (ev.type === 'error') {
         // overloaded_error посреди потока — та же перегрузка, что 529: можно повторить.
         throw httpError(ev.error?.message || tr('Ошибка потока Anthropic'), ev.error?.type === 'overloaded_error' ? 529 : undefined);
       }
     }
   }
+  if (!finished && !stopReason) throw unfinished();
   return { blocks, usage, stopReason };
 }
 
@@ -448,6 +457,8 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
     }
     if (finished) break; // после [DONE] не ждём, пока сервер закроет соединение
   }
+  // Ни [DONE], ни finish_reason: аргументы вызова могли прийти не целиком.
+  if (!finished && !stopReason) throw unfinished();
 
   const blocks = [];
   if (text) blocks.push({ type: 'text', text });
