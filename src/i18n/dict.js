@@ -672,6 +672,8 @@
     ['old_string встречается {count} раз; уточни фрагмент или включи replace_all', 'old_string occurs {count} times; make the fragment more specific or enable replace_all', 'old_string apparaît {count} fois ; précise le fragment ou active replace_all'],
     ['Изменён {file}: заменено {n} вхождений', 'Changed {file}: {n} occurrence(s) replaced', '{file} modifié : {n} occurrence(s) remplacée(s)'],
     ['(ссылка)', '(link)', '(lien)'],
+    ['Нет такого файла или папки: {path}', 'No such file or folder: {path}', 'Fichier ou dossier introuvable : {path}'],
+    ['Это не папка: {path}', 'Not a folder: {path}', 'Ce n’est pas un dossier : {path}'],
     ['Совпадений нет', 'No matches', 'Aucune correspondance'],
     ['Поток поиска остановился', 'The search thread stopped', 'Le thread de recherche s’est arrêté'],
     [

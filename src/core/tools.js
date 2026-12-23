@@ -287,6 +287,15 @@ async function* walk(dir, depth = 0, maxDepth = 8, skip = null) {
   }
 }
 
+/** Откуда искать: { root, isFile }. Нет такого пути — ошибка, а не «Совпадений нет». */
+async function searchRoot(input, ctx, { files = false } = {}) {
+  const root = resolvePath(input, ctx);
+  const st = await fsp.stat(root).catch(() => null);
+  if (!st) throw new Error(tr('Нет такого файла или папки: {path}', { path: root }));
+  if (!st.isDirectory() && !(files && st.isFile())) throw new Error(tr('Это не папка: {path}', { path: root }));
+  return { root, isFile: st.isFile() };
+}
+
 /**
  * Glob -> RegExp.
  * Поддерживает *, ?, ** и **\/ (ноль или больше папок).
@@ -536,7 +545,7 @@ const tools = [
       },
     },
     async run(input, ctx) {
-      const root = resolvePath(input, ctx);
+      const { root } = await searchRoot(input, ctx);
       const depth = Math.min(Math.max(input.depth ?? 2, 1), 8);
       const out = [];
       const base = path.relative(ctx.workdir, root) || '.';
@@ -563,7 +572,7 @@ const tools = [
       required: ['pattern'],
     },
     async run(input, ctx) {
-      const root = resolvePath(input, ctx);
+      const { root } = await searchRoot(input, ctx);
       const re = toGlobRegex(input.pattern);
       const hits = [];
       for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
@@ -590,19 +599,20 @@ const tools = [
       required: ['pattern'],
     },
     async run(input, ctx) {
-      const root = resolvePath(input, ctx);
+      const { root, isFile } = await searchRoot(input, ctx, { files: true });
       new RegExp(input.pattern); // ошибка в шаблоне — сразу, до обхода папки
       const include = input.include ? toGlobRegex(input.include) : null;
       const max = Math.max(1, Math.min(input.max_results || 100, 500));
       const out = [];
       const timeoutMs = ctx.grepTimeoutMs || GREP_TIMEOUT_MS; // в ctx — только для тестов
       const matcher = new LineMatcher(input.pattern, { signal: ctx.signal, timeoutMs });
+      const items = isFile ? [{ type: 'file', path: root, name: path.basename(root) }] : walk(root, 0, 8, hiddenFrom(ctx));
       try {
-        for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
+        for await (const item of items) {
           if (ctx.signal?.aborted) throw new Error(tr('прервано'));
           if (item.type !== 'file') continue;
-          const rel = path.relative(root, item.path).split(path.sep).join('/');
-          if (include && !(include.test(rel) || include.test(item.name))) continue;
+          const rel = path.relative(isFile ? ctx.workdir : root, item.path).split(path.sep).join('/');
+          if (include && !isFile && !(include.test(rel) || include.test(item.name))) continue;
           let text;
           try {
             const st = await fsp.stat(item.path);

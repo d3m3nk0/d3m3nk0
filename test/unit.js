@@ -1064,6 +1064,20 @@ async function testTools() {
     assert.ok(schemas.every((s) => !('run' in s)));
   });
 
+  await check('поиск: path — файл, а не папка: ищет в нём; несуществующий путь — ошибка, а не «Совпадений нет»', async () => {
+    const wd = tmpDir('search-root');
+    fs.mkdirSync(path.join(wd, 'src'));
+    fs.writeFileSync(path.join(wd, 'src', 'a.js'), 'one\ntwo\n');
+    const c = { workdir: wd };
+    assert.strictEqual(await runTool('grep_search', { pattern: 'two', path: 'src/a.js' }, c), 'src/a.js:2: two');
+    assert.strictEqual(await runTool('grep_search', { pattern: 'two', path: 'src' }, c), 'a.js:2: two');
+    for (const [tool, input] of [['grep_search', { pattern: 'x' }], ['glob_search', { pattern: '*' }], ['list_dir', {}]]) {
+      await assert.rejects(runTool(tool, { ...input, path: 'нет-такой' }, c), /Нет такого файла или папки/, tool);
+    }
+    await assert.rejects(runTool('list_dir', { path: 'src/a.js' }, c), /Это не папка/);
+    await assert.rejects(runTool('glob_search', { pattern: '*', path: 'src/a.js' }, c), /Это не папка/);
+  });
+
   const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {
