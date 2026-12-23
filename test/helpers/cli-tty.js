@@ -7,7 +7,7 @@
  * raw-режиме, и Ctrl+C приходит байтом \x03 — тем же путём, что в консоли
  * Windows (событие SIGINT у readline-интерфейса).
  *
- *   node test/helpers/cli-tty.js '<сценарий JSON>'
+ *   node test/helpers/cli-tty.js '<сценарий JSON>' [задача]
  *
  * Сценарий — массив шагов { after, delay, send }: дождаться, пока вывод с
  * момента прошлого шага совпадёт с регэкспом after, подождать delay мс,
@@ -76,6 +76,6 @@ async function runSteps() {
   }
 }
 
-process.argv = [process.argv[0], path.join(__dirname, '..', '..', 'cli.js')];
+process.argv = [process.argv[0], path.join(__dirname, '..', '..', 'cli.js'), ...process.argv.slice(3)];
 require('../../cli.js');
 runSteps();

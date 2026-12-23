@@ -84,9 +84,9 @@ const assistantTexts = (messages) =>
  * Запустить cli.js в эмулированном терминале по сценарию нажатий.
  * Возвращает записи CLI с метками времени, склеенный вывод и код выхода.
  */
-function runCli(home, steps, timeoutMs = CLI_TIMEOUT_MS) {
+function runCli(home, steps, timeoutMs = CLI_TIMEOUT_MS, args = []) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(__dirname, 'helpers', 'cli-tty.js'), JSON.stringify(steps)], {
+    const child = spawn(process.execPath, [path.join(__dirname, 'helpers', 'cli-tty.js'), JSON.stringify(steps), ...args], {
       env: { ...process.env, D3M3NK0_HOME: home },
     });
     let raw = '';
@@ -188,6 +188,19 @@ async function cliScenarios() {
     await check('Ctrl+D в покое: CLI выходит с кодом 0, а не висит из-за MCP', () => {
       assert.ok(!r.timedOut, 'CLI завис');
       assert.strictEqual(r.exit, 0);
+    });
+  }
+
+  {
+    const slow = { fake: { command: process.execPath, args: ['-e', `setTimeout(() => require(${JSON.stringify(FAKE_MCP.fake.args[0])}), 2500)`] } };
+    const url = llm.url('stream');
+    const home = makeHome('ctrl-c-connect', url, { mcpServers: slow, language: 'ru' });
+    const r = await runCli(home, [{ after: '', delay: 1200, send: CTRL_C }], CLI_TIMEOUT_MS, ['привет']);
+    await check('Ctrl+C, пока подключается MCP: задача из командной строки не выполняется', () => {
+      assert.ok(!r.timedOut, 'CLI завис');
+      assert.ok(r.raw.includes('"sent"'), 'нажатия не было');
+      assert.deepStrictEqual(journal(home), [], 'задача ушла модели после Ctrl+C');
+      assert.strictEqual(r.exit, 130);
     });
   }
 
