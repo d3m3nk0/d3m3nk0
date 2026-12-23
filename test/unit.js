@@ -1150,7 +1150,7 @@ async function testTools() {
     assert.strictEqual(fs.readFileSync(file, 'utf8'), '');
   });
 
-  const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
+  const { decodeOutput, oemCodePage, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {
     assert.strictEqual(Object.values(OEM_TABLES).every((t) => [...t].length === 128), true, 'таблица не на 128 знаков');
@@ -1167,6 +1167,30 @@ async function testTools() {
   });
 
   if (process.platform === 'win32') {
+    await check('run_command (Windows): кириллица в echo и именах файлов из dir доходит при любой кодировке консоли', async () => {
+      const wd = tmpDir('cyrillic');
+      const c = { workdir: wd };
+      fs.writeFileSync(path.join(wd, 'отчёт été.txt'), 'строка\n');
+      const run = async (command) => (await runTool('run_command', { command }, c)).replace(/\r/g, '');
+      assert.strictEqual(await run('dir /b'), 'exit code: 0\nstdout:\nотчёт été.txt');
+      assert.strictEqual(await run('echo привет é'), 'exit code: 0\nstdout:\nпривет é');
+      await run('echo привет>new.txt');
+      assert.strictEqual(fs.readFileSync(path.join(wd, 'new.txt'), 'utf8').trim(), 'привет');
+      fs.writeFileSync(path.join(wd, 'run.cmd'), '@echo off\r\necho готово %1\r\nexit /b 4\r\n');
+      assert.strictEqual(await run('.\\run.cmd "a & b"'), 'exit code: 4\nstdout:\nготово "a & b"');
+      // Старый .cmd в кодировке консоли работает как раньше: é = 0x82 в 850 и 437.
+      if ([850, 437].includes(oemCodePage())) {
+        fs.writeFileSync(path.join(wd, 'été.txt'), 'лето');
+        fs.writeFileSync(path.join(wd, 'old.cmd'), Buffer.from('@type \x82t\x82.txt\r\n', 'latin1'));
+        assert.strictEqual(await run('.\\old.cmd'), 'exit code: 0\nstdout:\nлето');
+      }
+      // Обёртка не меняет смысл команды: спецсимволы, проценты, «!», код выхода.
+      assert.strictEqual(await run('echo "a & b" & echo c ! ^& 100% & exit 5'), 'exit code: 5\nstdout:\n"a & b" \nc ! & 100%');
+      // Подложенные в проект chcp и cmd не запускаются вместо системных.
+      for (const n of ['chcp.bat', 'cmd.bat']) fs.writeFileSync(path.join(wd, n), '@echo ПОДМЕНА\r\n');
+      assert.strictEqual(await run('echo ok'), 'exit code: 0\nstdout:\nok');
+    });
+
     await check('run_command (Windows): echo с é и вывод Python — без кракозябр', async () => {
       const echo = await runTool('run_command', { command: 'echo Réponse àçü' }, ctx);
       assert.match(echo, /Réponse àçü/, echo);

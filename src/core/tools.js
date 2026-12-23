@@ -17,7 +17,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const { isUtf8 } = require('node:buffer');
 const { Worker } = require('node:worker_threads');
 const { childEnv } = require('./child-env');
-const { decodeOutput } = require('./console-encoding');
+const { decodeOutput, utf8Command } = require('./console-encoding');
 const { tool: memoryTool } = require('./memory');
 const { tools: skillTools } = require('./skills');
 const { tool: scanTool } = require('./security-scan');
@@ -693,12 +693,14 @@ const tools = [
       if (ctx.signal?.aborted) return tr('Команда не запущена: прервано пользователем');
       return await new Promise((resolve) => {
         const isWin = process.platform === 'win32';
-        const child = spawn(input.command, {
+        const utf8 = utf8Command(input.command, { cwd });
+        const child = spawn(utf8 ? utf8.file : input.command, utf8 ? utf8.args : [], {
           cwd,
-          shell: isWin ? true : '/bin/sh',
+          shell: utf8 ? false : isWin ? true : '/bin/sh',
+          windowsVerbatimArguments: !!utf8,
           windowsHide: true,
           // Только белый список переменных: ключи из окружения команде не видны (issue #6).
-          env: commandEnv(ctx.envPassthrough),
+          env: { ...commandEnv(ctx.envPassthrough), ...utf8?.env },
           // Своя группа процессов (POSIX): по таймауту и «Стопу» гасим всю
           // группу, а не только оболочку — иначе `sleep 60; …` живёт дальше,
           // держит stdout открытым, и 'close' не приходит до его конца.

@@ -3,11 +3,14 @@
 /**
  * Кодировка вывода команд. Консольные программы Windows (cmd, ping, dir, echo)
  * пишут в трубу в OEM-кодировке (во французской Windows — 850, в русской — 866),
- * а не в UTF-8: d.toString() превращал «Réponse» в кракозябры. chcp 65001 без
- * настоящей консоли не помогает. Поэтому: корректный UTF-8 — как есть
- * (git, node, python с PYTHONIOENCODING), иначе — OEM-кодировка системы.
+ * а не в UTF-8: d.toString() превращал «Réponse» в кракозябры. Поэтому команда
+ * запускается в консоли UTF-8 (utf8Command), а вывод разбирается так: корректный
+ * UTF-8 — как есть, иначе — OEM-кодировка системы (программы, которые консоль не спрашивают).
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
+const { isUtf8 } = require('node:buffer');
 const { spawnSync } = require('node:child_process');
 
 // Верхняя половина (0x80–0xFF) кодировок, которых нет в TextDecoder Node.
@@ -40,6 +43,41 @@ function oemCodePage() {
     // нет cmd.exe — остаётся UTF-8 с заменой битых байтов
   }
   return cachedOemcp;
+}
+
+// Строка cmd — до 8191 символа; длиннее команду запускаем как раньше, без обёртки.
+const WRAP_LIMIT = 7900;
+
+/** Старый .bat или .cmd, записанный в кодировке консоли: в UTF-8 его буквы (и пути с ними) сломались бы. */
+function runsOemBatch(command, cwd) {
+  return [...command.matchAll(/"([^"]+\.(?:bat|cmd))"|([^\s"&|<>()]+\.(?:bat|cmd))(?![\w.])/gi)].some((m) => {
+    try {
+      return !isUtf8(fs.readFileSync(path.resolve(cwd, m[1] || m[2])));
+    } catch {
+      return false; // нет такого файла
+    }
+  });
+}
+
+/**
+ * Как запустить команду cmd, чтобы кириллица дошла: { file, args, env } или null — запускать как есть.
+ *
+ * Во французской Windows консоль — 850, русских букв в ней нет, и dir с echo отдавали «??????»:
+ * исправить это при чтении вывода уже нельзя. Команду выполняет вложенный cmd, запущенный после
+ * смены кодировки на UTF-8 (свою кодировку cmd читает при запуске, поэтому «chcp 65001 & dir» не
+ * помогает). Текст идёт через переменную с отложенной подстановкой: внешний cmd его не разбирает.
+ */
+function utf8Command(command, { cwd = '.', platform = process.platform, base = process.env } = {}) {
+  const root = base.SystemRoot || base.SYSTEMROOT;
+  if (platform !== 'win32' || !root || String(command).length > WRAP_LIMIT) return null;
+  if (runsOemBatch(String(command), cwd)) return null;
+  // Полные пути: программа chcp или cmd в папке проекта не должна запуститься вместо системной.
+  const cmd = `${root}\\System32\\cmd.exe`;
+  return {
+    file: cmd,
+    args: [`/d /v:on /s /c ""${root}\\System32\\chcp.com" 65001>nul & "${cmd}" /d /v:off /s /c "!D3M3NK0_COMMAND!""`],
+    env: { D3M3NK0_COMMAND: String(command) },
+  };
 }
 
 function decodeOem(buf, cp) {
@@ -75,4 +113,4 @@ function decodeOutput(buf, { oemcp = oemCodePage() } = {}) {
   return (oemcp && decodeOem(buf, oemcp)) ?? buf.toString('utf8');
 }
 
-module.exports = { decodeOutput, oemCodePage, OEM_TABLES };
+module.exports = { decodeOutput, utf8Command, oemCodePage, OEM_TABLES };
