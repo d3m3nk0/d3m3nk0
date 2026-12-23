@@ -206,6 +206,26 @@ async function main() {
     }
   });
 
+  await check('удаление: слитная запись, экранирование и обёртки не проходят молча', () => {
+    for (const command of [
+      'del/q a.txt', 'del/f/q a.txt', 'rd/s/q archive', 'rmdir/q archive', 'erase/q a.txt', 'del,a.txt', 'if exist a.txt del/q a.txt',
+      'cmd /c"del a.txt"', 'cmd /cdel a.txt', 'cmd /s/c del a.txt', 'cmd /d/c "del a.txt"', 'cmd /v:on/c "del a.txt"', 'cmd /r del a.txt', 'cmd/c del a.txt',
+      'd^el a.txt', 'cmd /c d^el a.txt', 're`move-item a.txt', 'git res^et --hard',
+      'timeout 5 rm a', 'timeout -s KILL 5 rm a', 'nice rm a', 'nice -n 5 rm a', 'setsid rm a', 'stdbuf -oL rm a', 'busybox rm a', '! rm a',
+      'sudo -g staff rm a', 'sudo --user root rm a', 'xargs -i rm {}', 'eval "rm a"', 'eval rm a', 'su -c "rm a"', 'su root -c "rm a"',
+    ]) assert.strictEqual(isDangerous('run_command', { command }, work), true, `пропустил: ${command}`);
+    for (const command of ['shutdown/s /t 0', 'cmd /c shutdown/s', 'taskkill/im code.exe', 'schtasks/create /tn x', 'timeout 5 git push']) {
+      assert.strictEqual(needsApproval('yolo', 'run_command', { command }, [], work), true, `пропустил: ${command}`);
+    }
+  });
+
+  await check('слитная запись и обёртки: похожие безобидные команды не спрашивают', () => {
+    for (const command of [
+      'timeout /t 5', 'timeout 5 npm test', 'nice npm test', 'cmd /c dir', 'cmd /d/c "npm test"', 'git log HEAD^', 'git show HEAD^2', 'dir/b',
+      'model/q a.txt', 'node format/check.js', 'format/check.sh', 'echo `date`', 'eval "echo rm"', 'findstr /c:"del/q" notes.md', 'echo a^&b',
+    ]) assert.strictEqual(needsApproval('yolo', 'run_command', { command }, [], work), false, `ложная тревога: ${command}`);
+  });
+
   await check('безопасные команды не стали опасными из-за удаления', () => {
     for (const command of [
       'dir', 'node test.js', 'git status', 'python -m unittest', 'npm test', 'npm run test:regression',

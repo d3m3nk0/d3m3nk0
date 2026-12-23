@@ -107,6 +107,17 @@ const DELETE_API = [
 
 const baseProgram = (w) => String(w || '').split(/[\\/]/).pop().toLowerCase().replace(/^@+/, '').replace(/\.(?:exe|cmd|bat|com|ps1)$/, '');
 
+/**
+ * Команда без экранирования внутри слов: d^el в cmd и re`move-item в PowerShell —
+ * это del и remove-item. null — экранирования нет. Проверяются обе записи: в sh
+ * `…` — подстановка команды, а не экранирование.
+ */
+function unescaped(command) {
+  const text = String(command || '');
+  const bare = text.replace(/\^(?=\w)/g, '').replace(/(?<=\w)`(?=\w)/g, '');
+  return bare === text ? null : bare;
+}
+
 /** Слова и части команды: кавычки держат слово целым, разделители режут части. */
 function splitCommand(command) {
   const segments = [];
@@ -148,8 +159,19 @@ function splitCommand(command) {
 }
 
 // Слова перед настоящей программой: sudo rm, for … do del, then rm, @del…
-const PREFIX_WORDS = new Set(['sudo', 'doas', 'call', 'do', 'then', 'else', 'time', 'nohup', 'command', 'builtin', 'exec', 'env', 'xargs', 'foreach-object', 'foreach', '%']);
-const XARGS_VALUE_FLAGS = new Set(['-n', '-i', '-l', '-p', '-d', '-s', '-e', '-a']);
+const PREFIX_WORDS = new Set(['sudo', 'doas', 'call', 'do', 'then', 'else', 'time', 'nohup', 'command', 'builtin', 'exec', 'env', 'xargs', 'foreach-object', 'foreach', '%',
+  'timeout', 'nice', 'ionice', 'setsid', 'stdbuf', 'busybox', '!']);
+// Флаги префиксов, у которых значение — отдельное слово (регистр важен: xargs -I {} и -i).
+const PREFIX_VALUE_FLAGS = {
+  xargs: /^-[nIPdsEaL]$/, sudo: /^(?:-[ughpCTUDR]|--(?:user|group|host|prompt|chdir|chroot))$/, doas: /^-[uC]$/,
+  env: /^(?:-[uC]|--(?:unset|chdir))$/, timeout: /^(?:-[sk]|--(?:signal|kill-after))$/, nice: /^(?:-n|--adjustment)$/, ionice: /^-[cnp]$/, stdbuf: /^-[ioe]$/,
+};
+// cmd отделяет параметры и без пробела: del/q x, rd/s/q x, shutdown/s, cmd/c "…", del,x.
+const GLUED = [
+  /^(del|erase|rd|rmdir|cmd)(?:\.exe)?(\/[a-z?][\s\S]*)$/i,
+  /^(del|erase|rd|rmdir),(.+)$/i,
+  /^(shutdown|taskkill|schtasks|format|cipher|msiexec|mountvol)(?:\.(?:exe|com))?((?:\/[a-z?]+(?::[^/]*)?)+)$/i,
+];
 
 /** Снять префиксы (sudo, xargs -0, if exist x, env A=1) — вернуть слова самой команды. */
 function stripPrefixes(words) {
@@ -182,15 +204,18 @@ function stripPrefixes(words) {
       continue;
     }
     if (!PREFIX_WORDS.has(head)) break;
+    if (head === 'timeout' && !/^(?:-|\d)/.test(w[1] || '')) break; // timeout /t 5 в Windows — просто ожидание
     w = w.slice(1);
     // флаги и VAR=1 после префикса (xargs -0 -n 1, env A=1, sudo -u x)
     while (w.length && (/^-/.test(w[0]) || /^\w+=/.test(w[0]))) {
-      const flag = w[0].toLowerCase();
+      const flag = w[0];
       w = w.slice(1);
-      if ((head === 'xargs' && XARGS_VALUE_FLAGS.has(flag)) || (head === 'sudo' && flag === '-u')) w = w.slice(1);
+      if (PREFIX_VALUE_FLAGS[head]?.test(flag)) w = w.slice(1);
     }
+    if (head === 'timeout') w = w.slice(1); // timeout 5 программа
   }
-  return w;
+  const glued = GLUED.map((re) => String(w[0] || '').match(re)).find(Boolean);
+  return glued ? [glued[1], glued[2], ...w.slice(1)] : w;
 }
 
 /**
@@ -276,17 +301,24 @@ function innerCommands(words) {
     const i = words.findIndex((x, k) => k > 0 && re.test(x));
     return i > 0 ? [words.slice(i + 1).join(' ')] : [];
   };
-  if (prog === 'cmd') return after(/^\/[ck]$/i);
+  if (prog === 'cmd') {
+    // /c, /k и /r — с другими параметрами и с командой слитно: /d/c "…", /cdel x
+    for (let k = 1; k < words.length; k++) {
+      const m = words[k].match(/^(?:\/(?:[adqsu]|[eftv]:\w+))*\/[ckr]([\s\S]*)$/i);
+      if (m) return [[m[1], ...words.slice(k + 1)].join(' ').trim()];
+    }
+    return [];
+  }
   if (isPowerShell(prog)) return powershellInner(words);
   if (prog === 'start-process' || prog === 'saps') return startProcessInner(words);
   if (prog === 'start') return [...cmdStartInner(words), ...startProcessInner(words)]; // cmd start и псевдоним Start-Process
-  if (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(prog)) return after(/^-[a-z]*c$/i);
+  if (['bash', 'sh', 'zsh', 'dash', 'ksh', 'su'].includes(prog)) return after(/^(?:-[a-z]*c|--command)$/i);
   if (prog === 'wsl') {
     let k = 1;
     while (k < words.length && /^-/.test(words[k])) k += /^(?:-d|--distribution|-u|--user|--cd)$/i.test(words[k]) ? 2 : 1;
     return k < words.length ? [words.slice(k).join(' ')] : [];
   }
-  if (prog === 'iex' || prog === 'invoke-expression') return [words.slice(1).join(' ')];
+  if (prog === 'iex' || prog === 'invoke-expression' || prog === 'eval') return [words.slice(1).join(' ')];
   if (prog === 'forfiles') {
     const i = words.findIndex((x) => /^\/c$/i.test(x));
     return i > 0 && words[i + 1] ? [words[i + 1]] : [];
@@ -337,7 +369,8 @@ function segmentDeletes(words) {
  */
 function fileDeletions(command, depth = 0) {
   const text = String(command || '');
-  const found = [];
+  const bare = depth ? null : unescaped(text);
+  const found = bare === null ? [] : fileDeletions(bare);
   for (const raw of splitCommand(text)) {
     const words = stripPrefixes(raw);
     if (!words.length) continue;
@@ -378,8 +411,8 @@ const PROCESS_API = /\[(?:system\.)?diagnostics\.process\]::start\s*\(/i;
  */
 function hiddenLaunches(command, depth = 0) {
   const text = String(command || '');
-  const encoded = [];
-  const starts = [];
+  const bare = depth ? null : unescaped(text);
+  const { encoded, starts } = bare === null ? { encoded: [], starts: [] } : hiddenLaunches(bare);
   for (const raw of splitCommand(text)) {
     const words = stripPrefixes(raw);
     if (!words.length) continue;
@@ -449,7 +482,8 @@ function gitLosesWork(words, cwd) {
 
 /** Части команды, которые теряют незакоммиченную работу, — для карточки. cwd — где команда выполнится. */
 function gitDiscards(command, cwd = '', depth = 0) {
-  const found = [];
+  const bare = depth ? null : unescaped(command);
+  const found = bare === null ? [] : gitDiscards(bare, cwd);
   for (const raw of splitCommand(command)) {
     const words = stripPrefixes(raw);
     if (!words.length) continue;
@@ -516,13 +550,14 @@ function writesProtected(command, workdir) {
 function isDangerous(toolName, input, workdir) {
   if (toolName === 'run_command') {
     const command = String(input?.command || '');
-    if (DELETE_PATTERNS.some((re) => re.test(command))) return true;
+    const texts = [command, unescaped(command) ?? command];
+    const seen = (list) => texts.some((t) => list.some((re) => re.test(t)));
+    if (seen(DELETE_PATTERNS)) return true;
     if (fileDeletions(command).length) return true;
     if (gitDiscards(command, commandCwd(input, workdir)).length) return true;
     const hidden = hiddenLaunches(command);
     if (hidden.encoded.length || hidden.starts.length) return true;
-    if (DOWNLOAD_EXEC.some((re) => re.test(command))) return true;
-    if (SECRET_HINT.test(command)) return true;
+    if (seen(DOWNLOAD_EXEC) || seen([SECRET_HINT])) return true;
     return writesProtected(command, workdir);
   }
   if (toolName === 'write_file' || toolName === 'edit_file') {
