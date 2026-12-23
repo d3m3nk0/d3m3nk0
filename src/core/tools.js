@@ -486,7 +486,7 @@ const tools = [
       const limit = Math.floor(Number(input.limit ?? READ_MAX_LINES));
       if (!(limit >= 1)) throw new Error(tr('limit — сколько строк вернуть, целое число от 1 (получено: {limit}). Без limit — до {max} строк.', { limit: input.limit, max: READ_MAX_LINES }));
       const { text, utf8, utf16 } = decodeFile(await fsp.readFile(file));
-      const lines = text.split('\n');
+      const lines = text.split(/\r?\n/);
       const offset = Math.max(1, input.offset || 1);
       const slice = lines.slice(offset - 1, offset - 1 + limit);
       const numbered = slice.map((l, i) => `${String(offset + i).padStart(5)}: ${l}`).join('\n');
@@ -536,7 +536,13 @@ const tools = [
       const { text, utf8 } = decodeFile(await fsp.readFile(file));
       // Записанный обратно как UTF-8, такой файл потерял бы все буквы, а не только в месте правки.
       if (!utf8) throw new Error(tr('Файл не в UTF-8: правка испортила бы остальной текст, он не изменён. Правь командой с нужной кодировкой'));
-      const count = text.split(input.old_string).length - 1;
+      // Файл с концами строк Windows: модель видит и присылает «\n», поэтому приводим к CRLF
+      // и фрагмент, и замену — иначе многострочный не найдётся, а новые строки лягут с «\n».
+      const crlf = text.includes('\r\n') && !/(?:^|[^\r])\n/.test(text);
+      const eol = (s) => (crlf ? String(s).replace(/\r?\n/g, '\r\n') : s);
+      const from = eol(input.old_string);
+      const to = eol(input.new_string);
+      const count = text.split(from).length - 1;
       if (count === 0) throw new Error(tr('old_string не найден в файле'));
       if (count > 1 && !input.replace_all) {
         throw new Error(tr('old_string встречается {count} раз; уточни фрагмент или включи replace_all', { count }));
@@ -545,8 +551,8 @@ const tools = [
       // шаблоны String.replace, и код вроде "цена: $&" молча превратился бы
       // в копию old_string.
       const next = input.replace_all
-        ? text.split(input.old_string).join(input.new_string)
-        : text.replace(input.old_string, () => input.new_string);
+        ? text.split(from).join(to)
+        : text.replace(from, () => to);
       await fsp.writeFile(file, next, 'utf8');
       return tr('Изменён {file}: заменено {n} вхождений', { file, n: input.replace_all ? count : 1 });
     },

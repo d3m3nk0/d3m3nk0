@@ -14,7 +14,7 @@ const re = new RegExp(workerData.pattern);
 
 parentPort.on('message', ({ text, max }) => {
   const hits = [];
-  const lines = text.split('\n');
+  const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length && hits.length < max; i++) {
     if (re.test(lines[i])) hits.push({ line: i + 1, text: lines[i].trim().slice(0, 300) });
   }

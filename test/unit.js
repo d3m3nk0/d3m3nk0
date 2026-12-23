@@ -1118,6 +1118,23 @@ async function testTools() {
     assert.doesNotMatch(await runTool('read_file', { path: 'ok.txt' }, c), /UTF-8/);
   });
 
+  await check('концы строк Windows: правка нескольких строк, «$» в поиске, чтение без «\\r»', async () => {
+    const wd = tmpDir('crlf');
+    const c = { workdir: wd };
+    const file = path.join(wd, 'a.js');
+    fs.writeFileSync(file, 'a();\r\nb();\r\nc();\r\n');
+    assert.strictEqual(await runTool('read_file', { path: 'a.js', limit: 2 }, c).then((s) => s.split('\n[')[0]), '    1: a();\n    2: b();');
+    assert.strictEqual(await runTool('grep_search', { pattern: '^b\\(\\);$' }, c), 'a.js:2: b();');
+    await runTool('edit_file', { path: 'a.js', old_string: 'a();\nb();', new_string: 'x();\ny();\nz();' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'x();\r\ny();\r\nz();\r\nc();\r\n');
+    await runTool('edit_file', { path: 'a.js', old_string: 'c();\r\n', new_string: 'c();\r\nd();\r\n' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'x();\r\ny();\r\nz();\r\nc();\r\nd();\r\n', '«\\r» не удвоился');
+    // Смешанные концы строк и «\n» — как написано, ничего не выравниваем.
+    fs.writeFileSync(file, 'a\r\nb\nc\n');
+    await runTool('edit_file', { path: 'a.js', old_string: 'b\nc', new_string: 'd\ne' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'a\r\nd\ne\n');
+  });
+
   const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {
