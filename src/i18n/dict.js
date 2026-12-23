@@ -1026,6 +1026,7 @@
     ['Запускаю тесты копии…', 'Running the copy’s tests…', 'Lancement des tests de la copie…'],
     ['Тесты копии не прошли — перенос остановлен', 'The copy’s tests failed: transfer stopped', 'Les tests de la copie ont échoué : transfert arrêté'],
     ['Переношу правки…', 'Transferring the changes…', 'Transfert des modifications…'],
+    ['Копия изменилась, пока шли тесты, — перенос остановлен. Повторите его', 'The copy changed while the tests were running: transfer stopped. Try again', 'La copie a changé pendant les tests : transfert arrêté. Réessayez'],
     ['Не удалось перенести (истории разошлись?): {out}', 'Could not transfer (histories diverged?): {out}', 'Transfert impossible (historiques divergents ?) : {out}'],
     ['Перенесено коммитов: {n}. Перезапустите d3m3nk0, чтобы изменения заработали', 'Commits transferred: {n}. Restart d3m3nk0 for the changes to take effect', 'Commits transférés : {n}. Redémarrez d3m3nk0 pour que les changements prennent effet'],
     ['Тесты копии: npm run {script}…', 'Copy tests: npm run {script}…', 'Tests de la copie : npm run {script}…'],

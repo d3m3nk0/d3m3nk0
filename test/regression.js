@@ -1453,6 +1453,20 @@ async function main() {
     assert.ok(r.ok && r.count === 1, JSON.stringify(r));
     assert.strictEqual(fs.readFileSync(path.join(mainRepo, 'a.txt'), 'utf8').trim(), 'two'); // git может вернуть CRLF
     assert.ok(status.some((m) => /тесты копии/i.test(m)), status.join(' | '));
+
+    // Пока шли тесты, в копии появился новый коммит или правка: их никто не проверял.
+    const head = g(mainRepo, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(copyRepo, 'a.txt'), 'three\n');
+    g(copyRepo, 'commit', '-q', '-am', 'third');
+    const during = (change) => creator.transfer(copyRepo, { appRoot: mainRepo, runTests: async () => (change(), { ok: true, out: '' }) });
+    r = await during(() => g(copyRepo, 'commit', '-q', '--allow-empty', '-m', 'untested'));
+    assert.ok(!r.ok && /изменилась/.test(r.error), JSON.stringify(r));
+    r = await during(() => fs.writeFileSync(path.join(copyRepo, 'a.txt'), 'four\n'));
+    assert.ok(!r.ok && /изменилась/.test(r.error), JSON.stringify(r));
+    assert.strictEqual(g(mainRepo, 'rev-parse', 'HEAD'), head, 'перенесено непроверенное');
+    g(copyRepo, 'checkout', '-q', '--', '.');
+    r = await creator.transfer(copyRepo, { appRoot: mainRepo, runTests: passing });
+    assert.ok(r.ok && r.count === 2, JSON.stringify(r));
   });
 
   await check('профили: смена без перезапуска — следующий запрос уходит на новый профиль, история цела', async () => {
