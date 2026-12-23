@@ -42,7 +42,12 @@ const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 function parseSkill(raw) {
   const text = String(raw).replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   const head = text.match(/^---\n([\s\S]*?)\n---\n?/);
-  const description = head?.[1].match(/^description:[ \t]*(.*)$/m)?.[1].trim().replace(/^(["'])(.*)\1$/, '$2') || '';
+  let description = head?.[1].match(/^description:[ \t]*(.*)$/m)?.[1].trim() || '';
+  try {
+    description = String(JSON.parse(description)); // так пишет saveSkill: \" и \\ внутри кавычек
+  } catch {
+    description = description.replace(/^(["'])(.*)\1$/, '$2');
+  }
   return { description: oneLine(description).slice(0, DESC_MAX), body: (head ? text.slice(head[0].length) : text).trim() };
 }
 

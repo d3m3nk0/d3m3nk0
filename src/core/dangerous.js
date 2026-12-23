@@ -12,6 +12,8 @@
  *       powershell -EncodedCommand, Start-Process / start, см. hiddenLaunches();
  *   1в. git-команды, которые теряют незакоммиченную работу (reset --hard,
  *       checkout -- файл, restore, stash drop), см. gitDiscards();
+ *   1г. диски: разметка, форматирование, mkfs, dd на устройство, см. diskChange();
+ *   1д. запись в /etc, /usr, /boot…, ~/.ssh и файлы автозапуска, см. writesSystem();
  *   2. скачивание и запуск одной командой (curl … | iex и т.п.);
  *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
  *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
@@ -25,6 +27,7 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const PROTECTED_DIRS = ['c:\\windows', 'c:\\program files', 'c:\\program files (x86)'];
@@ -107,6 +110,17 @@ const DELETE_API = [
 
 const baseProgram = (w) => String(w || '').split(/[\\/]/).pop().toLowerCase().replace(/^@+/, '').replace(/\.(?:exe|cmd|bat|com|ps1)$/, '');
 
+/**
+ * Команда без экранирования внутри слов: d^el в cmd и re`move-item в PowerShell —
+ * это del и remove-item. null — экранирования нет. Проверяются обе записи: в sh
+ * `…` — подстановка команды, а не экранирование.
+ */
+function unescaped(command) {
+  const text = String(command || '');
+  const bare = text.replace(/\^(?=\w)/g, '').replace(/(?<=\w)`(?=\w)/g, '');
+  return bare === text ? null : bare;
+}
+
 /** Слова и части команды: кавычки держат слово целым, разделители режут части. */
 function splitCommand(command) {
   const segments = [];
@@ -148,8 +162,19 @@ function splitCommand(command) {
 }
 
 // Слова перед настоящей программой: sudo rm, for … do del, then rm, @del…
-const PREFIX_WORDS = new Set(['sudo', 'doas', 'call', 'do', 'then', 'else', 'time', 'nohup', 'command', 'builtin', 'exec', 'env', 'xargs', 'foreach-object', 'foreach', '%']);
-const XARGS_VALUE_FLAGS = new Set(['-n', '-i', '-l', '-p', '-d', '-s', '-e', '-a']);
+const PREFIX_WORDS = new Set(['sudo', 'doas', 'call', 'do', 'then', 'else', 'time', 'nohup', 'command', 'builtin', 'exec', 'env', 'xargs', 'foreach-object', 'foreach', '%',
+  'timeout', 'nice', 'ionice', 'setsid', 'stdbuf', 'busybox', '!']);
+// Флаги префиксов, у которых значение — отдельное слово (регистр важен: xargs -I {} и -i).
+const PREFIX_VALUE_FLAGS = {
+  xargs: /^-[nIPdsEaL]$/, sudo: /^(?:-[ughpCTUDR]|--(?:user|group|host|prompt|chdir|chroot))$/, doas: /^-[uC]$/,
+  env: /^(?:-[uC]|--(?:unset|chdir))$/, timeout: /^(?:-[sk]|--(?:signal|kill-after))$/, nice: /^(?:-n|--adjustment)$/, ionice: /^-[cnp]$/, stdbuf: /^-[ioe]$/,
+};
+// cmd отделяет параметры и без пробела: del/q x, rd/s/q x, shutdown/s, cmd/c "…", del,x.
+const GLUED = [
+  /^(del|erase|rd|rmdir|cmd)(?:\.exe)?(\/[a-z?][\s\S]*)$/i,
+  /^(del|erase|rd|rmdir),(.+)$/i,
+  /^(shutdown|taskkill|schtasks|format|cipher|msiexec|mountvol)(?:\.(?:exe|com))?((?:\/[a-z?]+(?::[^/]*)?)+)$/i,
+];
 
 /** Снять префиксы (sudo, xargs -0, if exist x, env A=1) — вернуть слова самой команды. */
 function stripPrefixes(words) {
@@ -182,15 +207,18 @@ function stripPrefixes(words) {
       continue;
     }
     if (!PREFIX_WORDS.has(head)) break;
+    if (head === 'timeout' && !/^(?:-|\d)/.test(w[1] || '')) break; // timeout /t 5 в Windows — просто ожидание
     w = w.slice(1);
     // флаги и VAR=1 после префикса (xargs -0 -n 1, env A=1, sudo -u x)
     while (w.length && (/^-/.test(w[0]) || /^\w+=/.test(w[0]))) {
-      const flag = w[0].toLowerCase();
+      const flag = w[0];
       w = w.slice(1);
-      if ((head === 'xargs' && XARGS_VALUE_FLAGS.has(flag)) || (head === 'sudo' && flag === '-u')) w = w.slice(1);
+      if (PREFIX_VALUE_FLAGS[head]?.test(flag)) w = w.slice(1);
     }
+    if (head === 'timeout') w = w.slice(1); // timeout 5 программа
   }
-  return w;
+  const glued = GLUED.map((re) => String(w[0] || '').match(re)).find(Boolean);
+  return glued ? [glued[1], glued[2], ...w.slice(1)] : w;
 }
 
 /**
@@ -276,17 +304,24 @@ function innerCommands(words) {
     const i = words.findIndex((x, k) => k > 0 && re.test(x));
     return i > 0 ? [words.slice(i + 1).join(' ')] : [];
   };
-  if (prog === 'cmd') return after(/^\/[ck]$/i);
+  if (prog === 'cmd') {
+    // /c, /k и /r — с другими параметрами и с командой слитно: /d/c "…", /cdel x
+    for (let k = 1; k < words.length; k++) {
+      const m = words[k].match(/^(?:\/(?:[adqsu]|[eftv]:\w+))*\/[ckr]([\s\S]*)$/i);
+      if (m) return [[m[1], ...words.slice(k + 1)].join(' ').trim()];
+    }
+    return [];
+  }
   if (isPowerShell(prog)) return powershellInner(words);
   if (prog === 'start-process' || prog === 'saps') return startProcessInner(words);
   if (prog === 'start') return [...cmdStartInner(words), ...startProcessInner(words)]; // cmd start и псевдоним Start-Process
-  if (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(prog)) return after(/^-[a-z]*c$/i);
+  if (['bash', 'sh', 'zsh', 'dash', 'ksh', 'su'].includes(prog)) return after(/^(?:-[a-z]*c|--command)$/i);
   if (prog === 'wsl') {
     let k = 1;
     while (k < words.length && /^-/.test(words[k])) k += /^(?:-d|--distribution|-u|--user|--cd)$/i.test(words[k]) ? 2 : 1;
     return k < words.length ? [words.slice(k).join(' ')] : [];
   }
-  if (prog === 'iex' || prog === 'invoke-expression') return [words.slice(1).join(' ')];
+  if (prog === 'iex' || prog === 'invoke-expression' || prog === 'eval') return [words.slice(1).join(' ')];
   if (prog === 'forfiles') {
     const i = words.findIndex((x) => /^\/c$/i.test(x));
     return i > 0 && words[i + 1] ? [words[i + 1]] : [];
@@ -337,7 +372,8 @@ function segmentDeletes(words) {
  */
 function fileDeletions(command, depth = 0) {
   const text = String(command || '');
-  const found = [];
+  const bare = depth ? null : unescaped(text);
+  const found = bare === null ? [] : fileDeletions(bare);
   for (const raw of splitCommand(text)) {
     const words = stripPrefixes(raw);
     if (!words.length) continue;
@@ -378,8 +414,8 @@ const PROCESS_API = /\[(?:system\.)?diagnostics\.process\]::start\s*\(/i;
  */
 function hiddenLaunches(command, depth = 0) {
   const text = String(command || '');
-  const encoded = [];
-  const starts = [];
+  const bare = depth ? null : unescaped(text);
+  const { encoded, starts } = bare === null ? { encoded: [], starts: [] } : hiddenLaunches(bare);
   for (const raw of splitCommand(text)) {
     const words = stripPrefixes(raw);
     if (!words.length) continue;
@@ -449,7 +485,8 @@ function gitLosesWork(words, cwd) {
 
 /** Части команды, которые теряют незакоммиченную работу, — для карточки. cwd — где команда выполнится. */
 function gitDiscards(command, cwd = '', depth = 0) {
-  const found = [];
+  const bare = depth ? null : unescaped(command);
+  const found = bare === null ? [] : gitDiscards(bare, cwd);
   for (const raw of splitCommand(command)) {
     const words = stripPrefixes(raw);
     if (!words.length) continue;
@@ -462,6 +499,105 @@ function gitDiscards(command, cwd = '', depth = 0) {
 /** Папка, в которой выполнится run_command. */
 function commandCwd(input, workdir) {
   return path.resolve(String(workdir || '.'), String(input?.cwd || ''));
+}
+
+// 1г. Диски: разметка, форматирование, запись мимо файловой системы (cmd, PowerShell, Linux, macOS).
+const DISK_PROGRAMS = new Set([
+  'diskpart', 'bcdedit', 'format-volume', 'clear-disk', 'initialize-disk', 'set-disk', 'new-partition', 'set-partition', 'resize-partition', 'remove-partition',
+  'reset-physicaldisk', 'remove-physicaldisk', 'remove-virtualdisk', 'remove-storagepool', 'disable-bitlocker', 'mke2fs', 'mkswap', 'blkdiscard',
+]);
+const DISK_TABLES = new Set(['fdisk', 'gdisk', 'cfdisk', 'sfdisk', 'parted']);
+
+/** Меняет ли часть команды сам диск; просмотр (fdisk -l, diskutil list) не в счёт. */
+function diskChange(words) {
+  const prog = baseProgram(words[0]);
+  const rest = words.slice(1).map((x) => x.toLowerCase());
+  const has = (re) => rest.some((x) => re.test(x));
+  if (DISK_PROGRAMS.has(prog) || /^(?:mkfs|newfs)(?:[._]|$)/.test(prog)) return true;
+  if (DISK_TABLES.has(prog)) return rest.length > 0 && !has(/^(?:-l|-lu|--list|-p|--print|print|-d|--dump|-h|--help|--version)$/);
+  if (prog === 'sgdisk') return !has(/^(?:-p|--print|-i|--info)/) || rest.length > 2; // -d и -l здесь меняют таблицу
+  if (prog === 'format') return has(/^[a-z]:\\?$/);
+  if (prog === 'mountvol') return has(/^\/[dpr]$/);
+  if (prog === 'manage-bde') return has(/^-(?:off|delete|forcerecovery)$/);
+  if (prog === 'vssadmin') return rest[0] === 'delete' || rest[0] === 'resize';
+  if (prog === 'wbadmin') return rest[0] === 'delete';
+  if (prog === 'cipher') return has(/^\/w/);
+  if (prog === 'wipefs') return has(/^(?:-[a-z]*[ao]|--all|--offset)/);
+  if (prog === 'diskutil') return /^(?:erase|reformat|zerodisk|randomdisk|secureerase|partitiondisk|resizevolume|mergepartitions|splitpartition)/.test(rest[0] || '') || (rest[0] === 'apfs' && /^(?:delete|erase)/.test(rest[1] || ''));
+  if (prog === 'dd') return has(/^of=(?:\/dev\/(?!null$|zero$|std|fd\/)|\\\\\.\\)/);
+  return false;
+}
+
+// 1д. Запись в системные папки Linux и macOS, на устройства и в файлы, которые дают вход или
+// запускаются сами (~/.ssh, ~/.bashrc, автозапуск). Путь вне рабочей папки в команде спрашивает и
+// так (outside-paths.js); здесь — то, чего та проверка не видит: рабочая папка — домашняя или «/».
+const SYSTEM_PATH = /^\/(?:etc|usr|bin|sbin|lib(?:x?32|64)?|boot|sys|proc|opt|Library|System|Applications|private\/etc|var\/(?:lib|spool|log|db)|dev(?!\/(?:null|zero|full|random|urandom|tty|stdin|stdout|stderr|fd|shm|pts)(?:\/|$)))(?:\/|$)/;
+const HOME_PATH = /^(?:\.ssh|\.gnupg|\.(?:bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zshenv|zprofile|zlogin)|\.config\/(?:autostart|systemd|fish)|Library\/LaunchAgents)(?:\/|$)/i;
+const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|\/home\/[^/]+|\/Users\/[^/]+|\/root)(?=\/|$)/i;
+const slashed = (p) => String(p).replace(/\\/g, '/');
+
+/** Системный ли это путь. base — текущая папка: от неё отсчитывается относительный. */
+function isSystemPath(raw, base) {
+  let p = slashed(raw).replace(/^["']|["']$/g, '');
+  if (!p) return false;
+  const root = slashed(base || '');
+  if (!/^(?:\/|[a-z]:|~|\$|%)/i.test(p)) p = `${root.replace(/\/$/, '')}/${p}`;
+  const home = slashed(os.homedir());
+  if (p.toLowerCase().startsWith(`${home.toLowerCase()}/`)) p = `~${p.slice(home.length)}`;
+  const prefix = p.match(HOME_PREFIX);
+  if (prefix) return HOME_PATH.test(path.posix.normalize(p.slice(prefix[0].length + 1) || '.'));
+  if (p[0] !== '/') return false;
+  p = path.posix.normalize(p);
+  if (p === '/') return true;
+  // Рабочая папка сама внутри системной (/opt/проект): работа в ней — обычная.
+  const inside = root !== '/' && SYSTEM_PATH.test(root) && (p === root || p.startsWith(`${root}/`));
+  return SYSTEM_PATH.test(p) && !inside;
+}
+
+// Пишут во все названные пути; в последний путь (или -t папка); в значение параметра.
+const WRITE_ALL = new Set(['tee', 'tee-object', 'touch', 'truncate', 'mkdir', 'mv', 'chmod', 'chown', 'chgrp', 'chattr', 'setfacl', 'set-content', 'add-content', 'out-file', 'new-item']);
+const WRITE_LAST = new Set(['cp', 'install', 'ln', 'rsync', 'scp', 'copy-item', 'move-item']);
+const WRITE_FLAG = { curl: /^(?:-[a-zA-Z]*o|--output|--output-dir)$/, wget: /^(?:-[a-zA-Z]*[OP]|--output-document|--directory-prefix)$/, unzip: /^-d$/, dd: /^$/ };
+
+/** Куда пишет часть команды: перенаправления и пути пишущих программ. */
+function writeTargets(words, raw) {
+  const out = [];
+  raw.forEach((w, i) => {
+    const m = /\s/.test(w.replace(/>.*$/s, '')) ? null : w.match(/^[^>=]*>{1,2}(.*)$/s);
+    if (m) out.push(m[1] || raw[i + 1] || '');
+  });
+  const prog = baseProgram(words[0]);
+  const stop = words.findIndex((w) => /^\d?[<>]/.test(w));
+  const args = words.slice(1, stop < 0 ? undefined : stop);
+  const plain = args.filter((w) => !w.startsWith('-'));
+  const value = (re) => args.flatMap((w, i) => {
+    const eq = w.startsWith('--') ? w.indexOf('=') : -1;
+    return re.test(eq < 0 ? w : w.slice(0, eq)) ? [eq < 0 ? args[i + 1] || '' : w.slice(eq + 1)] : [];
+  });
+  if (WRITE_ALL.has(prog)) out.push(...plain);
+  else if (WRITE_LAST.has(prog)) {
+    const to = value(/^(?:-t|--target-directory|-destination)$/i);
+    out.push(...(to.length ? to : plain.length > 1 || prog === 'install' ? plain.slice(-1) : []));
+  } else if ((prog === 'sed' || prog === 'perl') && args.some((w) => /^(?:-[a-zA-Z]*i|--in-place)/.test(w))) out.push(...plain);
+  else if (prog === 'tar' && (/^-?[a-z]*x/i.test(args[0] || '') || args.some((w) => /^(?:--extract|-x)/.test(w)))) out.push(...value(/^(?:-C|--directory)$/));
+  else if (Object.hasOwn(WRITE_FLAG, prog)) out.push(...value(WRITE_FLAG[prog]), ...(prog === 'dd' ? args.filter((w) => w.startsWith('of=')).map((w) => w.slice(3)) : []));
+  return out;
+}
+
+function writesSystem(command, base) {
+  const text = String(command || '').replace(/\$\{HOME\}/g, '$HOME'); // скобки режут слово
+  return anySegment(text, (words, raw) => writeTargets(words, raw).some((p) => isSystemPath(p, base)));
+}
+
+/** Узнаёт ли test(слова) хоть одну часть команды, в том числе внутри обёрток и с экранированием. */
+function anySegment(command, test, depth = 0) {
+  const bare = depth ? null : unescaped(command);
+  if (bare !== null && anySegment(bare, test)) return true;
+  return splitCommand(command).some((raw) => {
+    const words = stripPrefixes(raw);
+    if (!words.length) return false;
+    return test(words, raw) || (depth < 4 && innerCommands(words).some((sub) => anySegment(sub, test, depth + 1)));
+  });
 }
 
 // 4. Папка настроек с ключами: ~/.d3m3nk0 или .d3m3nk0 в проекте.
@@ -516,21 +652,23 @@ function writesProtected(command, workdir) {
 function isDangerous(toolName, input, workdir) {
   if (toolName === 'run_command') {
     const command = String(input?.command || '');
-    if (DELETE_PATTERNS.some((re) => re.test(command))) return true;
+    const texts = [command, unescaped(command) ?? command];
+    const seen = (list) => texts.some((t) => list.some((re) => re.test(t)));
+    if (seen(DELETE_PATTERNS)) return true;
     if (fileDeletions(command).length) return true;
+    if (anySegment(command, diskChange)) return true;
     if (gitDiscards(command, commandCwd(input, workdir)).length) return true;
     const hidden = hiddenLaunches(command);
     if (hidden.encoded.length || hidden.starts.length) return true;
-    if (DOWNLOAD_EXEC.some((re) => re.test(command))) return true;
-    if (SECRET_HINT.test(command)) return true;
-    return writesProtected(command, workdir);
+    if (seen(DOWNLOAD_EXEC) || seen([SECRET_HINT])) return true;
+    return writesSystem(command, commandCwd(input, workdir)) || writesProtected(command, workdir);
   }
   if (toolName === 'write_file' || toolName === 'edit_file') {
     if (!input?.path) return false;
     const target = path.win32.resolve(String(workdir || '.'), String(input.path));
-    return isProtectedTarget(target, workdir);
+    return isProtectedTarget(target, workdir) || isSystemPath(input.path, path.resolve(String(workdir || '.')));
   }
   return false;
 }
 
-module.exports = { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, baseProgram, parseGit, gitLosesWork, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
+module.exports = { isDangerous, diskChange, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, baseProgram, parseGit, gitLosesWork, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };

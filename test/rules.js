@@ -213,6 +213,17 @@ async function main() {
     ]) assert.strictEqual(verdict(wd, 'run_command', { command }, { mode: 'yolo' }), 'deny', command);
   });
 
+  await check('deny по команде и пути: скобки, полное имя, sudo, bash -c и слитное cmd /d/c не обходят', () => {
+    const wd = work({ commands: [{ match: 'git push*', run: 'deny' }], paths: [{ match: '.env*', read: 'deny', write: 'deny' }] });
+    for (const command of [
+      '(git push)', 'git.exe push', '"C:\\Program Files\\Git\\cmd\\git.exe" push', 'sudo git push', 'cmd /d/c "git push"', 'powershell git push', 'bash -c "git push origin"',
+      'if exist a git push', 'git -C . push', 'FOO=1 git push', 'cmd /d/c "type .env"', 'bash -c "cat .env"', 'cmd /c echo a > .env', 'cmd /c "echo a > .env"', 'sh -c "cat < .env"',
+    ]) assert.strictEqual(verdict(wd, 'run_command', { command }, { mode: 'yolo' }), 'deny', command);
+    for (const command of ['echo git push', 'git commit -m "git push"', 'git status', 'bash -c "cat a.txt"', 'cmd /c "type env.txt"', '(npm test)']) {
+      assert.strictEqual(verdict(wd, 'run_command', { command }, { mode: 'yolo' }), 'allow', command);
+    }
+  });
+
   await check('инструменты MCP: правило по имени', () => {
     const wd = work({ tools: [{ match: 'mcp__mail__*', call: 'deny' }, { match: 'mcp__rea__*', call: 'ask' }, { match: 'mcp__docs__read', call: 'allow' }] });
     assert.strictEqual(verdict(wd, 'mcp__mail__send', {}, { mode: 'yolo' }), 'deny');

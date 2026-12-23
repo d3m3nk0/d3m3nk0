@@ -14,9 +14,10 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { isUtf8 } = require('node:buffer');
 const { Worker } = require('node:worker_threads');
 const { childEnv } = require('./child-env');
-const { decodeOutput } = require('./console-encoding');
+const { decodeOutput, utf8Command } = require('./console-encoding');
 const { tool: memoryTool } = require('./memory');
 const { tools: skillTools } = require('./skills');
 const { tool: scanTool } = require('./security-scan');
@@ -31,6 +32,10 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__py
 
 // read_file: сколько строк отдать, если limit не задан.
 const READ_MAX_LINES = 2000;
+
+// glob_search и grep_search: глубина папок. За ссылки обход не заходит, кругов нет; предел — от
+// чудовищного дерева. При 8 терялись проекты Java: app/src/main/java/com/фирма/проект/…
+const SEARCH_DEPTH = 40;
 
 // grep_search: сколько всего времени можно потратить на сверку с шаблоном.
 // Обычный поиск укладывается в доли секунды, дольше считает только шаблон
@@ -195,7 +200,8 @@ function realPath(abs) {
 }
 
 /**
- * Папки с ключами и журналами: .d3m3nk0 рабочей папки, config.json, sessions и
+ * Папки с ключами и журналами: .d3m3nk0 рабочей папки, config.json и его копии рядом
+ * (config.json.broken-…, config.backup-….json — в них те же ключи), sessions и
  * security (отчёты осмотра, список «это моё») в D3M3NK0_HOME. Встроенные инструменты в них не ходят ни в каком режиме —
  * агенту незачем читать собственные ключи, а прочитанное уходит модели.
  */
@@ -203,7 +209,9 @@ function secretReason(abs, ctx) {
   const { CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR } = require('./config');
   const secrets = [path.join(ctx.workdir, '.d3m3nk0'), CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR];
   const real = realPath(abs);
-  const hit = secrets.some((s) => isWithin(s, abs) || isWithin(realPath(s), real));
+  const home = path.dirname(CONFIG_FILE);
+  const isCopy = (dir, p) => isWithin(dir, p) && /^config/i.test(path.relative(dir, p));
+  const hit = secrets.some((s) => isWithin(s, abs) || isWithin(realPath(s), real)) || isCopy(home, abs) || isCopy(realPath(home), real);
   return hit ? tr('Доступ закрыт: здесь настройки d3m3nk0 с ключами, журналы сессий или отчёты осмотра ({path})', { path: abs }) : null;
 }
 
@@ -287,12 +295,21 @@ async function* walk(dir, depth = 0, maxDepth = 8, skip = null) {
   }
 }
 
+/** Откуда искать: { root, isFile }. Нет такого пути — ошибка, а не «Совпадений нет». */
+async function searchRoot(input, ctx, { files = false } = {}) {
+  const root = resolvePath(input, ctx);
+  const st = await fsp.stat(root).catch(() => null);
+  if (!st) throw new Error(tr('Нет такого файла или папки: {path}', { path: root }));
+  if (!st.isDirectory() && !(files && st.isFile())) throw new Error(tr('Это не папка: {path}', { path: root }));
+  return { root, isFile: st.isFile() };
+}
+
 /**
  * Glob -> RegExp.
- * Поддерживает *, ?, ** и **\/ (ноль или больше папок).
+ * Поддерживает *, ?, **, **\/ (ноль или больше папок) и {a,b}.
  */
 function toGlobRegex(pattern) {
-  const src = String(pattern).replace(/\\/g, '/');
+  const src = String(pattern).replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
   let out = '^';
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
@@ -310,11 +327,27 @@ function toGlobRegex(pattern) {
       }
     } else if (c === '?') {
       out += '[^/]';
+    } else if (c === '{' && /^\{[^{}]*,[^{}]*\}/.test(src.slice(i))) {
+      const end = src.indexOf('}', i);
+      out += `(?:${src.slice(i + 1, end).split(',').map((p) => toGlobRegex(p).source.slice(1, -1)).join('|')})`;
+      i = end;
     } else {
       out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
     }
   }
   return new RegExp(out + '$', 'i');
+}
+
+/** Модель забыла поле или прислала не текст: без проверки файл стал бы пустым или получил слово «undefined». */
+function needText(input, name) {
+  if (typeof input[name] !== 'string') throw new Error(tr('Нет текста в поле {name}: файл не изменён', { name }));
+}
+
+/** Текст файла: UTF-8 или UTF-16 с меткой (так пишет «>» в PowerShell). utf8: false — часть букв не прочиталась. */
+function decodeFile(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return { text: new TextDecoder('utf-16le').decode(buf), utf8: false, utf16: true };
+  if (buf[0] === 0xfe && buf[1] === 0xff) return { text: new TextDecoder('utf-16be').decode(buf), utf8: false, utf16: true };
+  return { text: buf.toString('utf8'), utf8: isUtf8(buf), utf16: false };
 }
 
 // Команды, которые ещё идут, не гаснут вместе с d3m3nk0: на POSIX они в своей
@@ -460,13 +493,14 @@ const tools = [
       // 0 и отрицательные slice() понимает по-своему: отдал бы весь файл или без хвоста.
       const limit = Math.floor(Number(input.limit ?? READ_MAX_LINES));
       if (!(limit >= 1)) throw new Error(tr('limit — сколько строк вернуть, целое число от 1 (получено: {limit}). Без limit — до {max} строк.', { limit: input.limit, max: READ_MAX_LINES }));
-      const text = await fsp.readFile(file, 'utf8');
-      const lines = text.split('\n');
+      const { text, utf8, utf16 } = decodeFile(await fsp.readFile(file));
+      const lines = text.split(/\r?\n/);
       const offset = Math.max(1, input.offset || 1);
       const slice = lines.slice(offset - 1, offset - 1 + limit);
       const numbered = slice.map((l, i) => `${String(offset + i).padStart(5)}: ${l}`).join('\n');
       const note = slice.length < lines.length - (offset - 1) ? `\n${tr('[...строки {from}-{to} из {total}]', { from: offset, to: offset + slice.length - 1, total: lines.length })}` : '';
-      return truncate(numbered + note);
+      const broken = utf8 || utf16 ? '' : `\n${tr('[Файл не в UTF-8: часть букв не прочиталась (�). Не переписывай его целиком — буквы пропадут]')}`;
+      return truncate(numbered + note) + broken;
     },
   },
   {
@@ -482,9 +516,10 @@ const tools = [
     },
     async run(input, ctx) {
       const file = resolvePath(input, ctx);
+      needText(input, 'content');
       await fsp.mkdir(path.dirname(file), { recursive: true });
-      await fsp.writeFile(file, input.content ?? '', 'utf8');
-      return tr('Записан {file} ({bytes} байт)', { file, bytes: Buffer.byteLength(input.content ?? '', 'utf8') });
+      await fsp.writeFile(file, input.content, 'utf8');
+      return tr('Записан {file} ({bytes} байт)', { file, bytes: Buffer.byteLength(input.content, 'utf8') });
     },
   },
   {
@@ -507,8 +542,17 @@ const tools = [
       // Пустой old_string «находится» везде: с replace_all он разрезал бы файл
       // по каждой букве, поэтому такой вызов отвергаем сразу.
       if (!String(input.old_string ?? '')) throw new Error(tr('old_string пуст — нечего заменять'));
-      const text = await fsp.readFile(file, 'utf8');
-      const count = text.split(input.old_string).length - 1;
+      needText(input, 'new_string');
+      const { text, utf8 } = decodeFile(await fsp.readFile(file));
+      // Записанный обратно как UTF-8, такой файл потерял бы все буквы, а не только в месте правки.
+      if (!utf8) throw new Error(tr('Файл не в UTF-8: правка испортила бы остальной текст, он не изменён. Правь командой с нужной кодировкой'));
+      // Файл с концами строк Windows: модель видит и присылает «\n», поэтому приводим к CRLF
+      // и фрагмент, и замену — иначе многострочный не найдётся, а новые строки лягут с «\n».
+      const crlf = text.includes('\r\n') && !/(?:^|[^\r])\n/.test(text);
+      const eol = (s) => (crlf ? String(s).replace(/\r?\n/g, '\r\n') : s);
+      const from = eol(input.old_string);
+      const to = eol(input.new_string);
+      const count = text.split(from).length - 1;
       if (count === 0) throw new Error(tr('old_string не найден в файле'));
       if (count > 1 && !input.replace_all) {
         throw new Error(tr('old_string встречается {count} раз; уточни фрагмент или включи replace_all', { count }));
@@ -517,8 +561,8 @@ const tools = [
       // шаблоны String.replace, и код вроде "цена: $&" молча превратился бы
       // в копию old_string.
       const next = input.replace_all
-        ? text.split(input.old_string).join(input.new_string)
-        : text.replace(input.old_string, () => input.new_string);
+        ? text.split(from).join(to)
+        : text.replace(from, () => to);
       await fsp.writeFile(file, next, 'utf8');
       return tr('Изменён {file}: заменено {n} вхождений', { file, n: input.replace_all ? count : 1 });
     },
@@ -536,7 +580,7 @@ const tools = [
       },
     },
     async run(input, ctx) {
-      const root = resolvePath(input, ctx);
+      const { root } = await searchRoot(input, ctx);
       const depth = Math.min(Math.max(input.depth ?? 2, 1), 8);
       const out = [];
       const base = path.relative(ctx.workdir, root) || '.';
@@ -563,10 +607,10 @@ const tools = [
       required: ['pattern'],
     },
     async run(input, ctx) {
-      const root = resolvePath(input, ctx);
+      const { root } = await searchRoot(input, ctx);
       const re = toGlobRegex(input.pattern);
       const hits = [];
-      for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
+      for await (const item of walk(root, 0, SEARCH_DEPTH, hiddenFrom(ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (re.test(rel) || re.test(item.name)) hits.push(rel);
@@ -590,24 +634,25 @@ const tools = [
       required: ['pattern'],
     },
     async run(input, ctx) {
-      const root = resolvePath(input, ctx);
+      const { root, isFile } = await searchRoot(input, ctx, { files: true });
       new RegExp(input.pattern); // ошибка в шаблоне — сразу, до обхода папки
       const include = input.include ? toGlobRegex(input.include) : null;
       const max = Math.max(1, Math.min(input.max_results || 100, 500));
       const out = [];
       const timeoutMs = ctx.grepTimeoutMs || GREP_TIMEOUT_MS; // в ctx — только для тестов
       const matcher = new LineMatcher(input.pattern, { signal: ctx.signal, timeoutMs });
+      const items = isFile ? [{ type: 'file', path: root, name: path.basename(root) }] : walk(root, 0, SEARCH_DEPTH, hiddenFrom(ctx));
       try {
-        for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
+        for await (const item of items) {
           if (ctx.signal?.aborted) throw new Error(tr('прервано'));
           if (item.type !== 'file') continue;
-          const rel = path.relative(root, item.path).split(path.sep).join('/');
-          if (include && !(include.test(rel) || include.test(item.name))) continue;
+          const rel = path.relative(isFile ? ctx.workdir : root, item.path).split(path.sep).join('/');
+          if (include && !isFile && !(include.test(rel) || include.test(item.name))) continue;
           let text;
           try {
             const st = await fsp.stat(item.path);
             if (st.size > 2_000_000) continue; // не читаем гигантов
-            text = await fsp.readFile(item.path, 'utf8');
+            text = decodeFile(await fsp.readFile(item.path)).text;
           } catch {
             continue;
           }
@@ -648,12 +693,14 @@ const tools = [
       if (ctx.signal?.aborted) return tr('Команда не запущена: прервано пользователем');
       return await new Promise((resolve) => {
         const isWin = process.platform === 'win32';
-        const child = spawn(input.command, {
+        const utf8 = utf8Command(input.command, { cwd });
+        const child = spawn(utf8 ? utf8.file : input.command, utf8 ? utf8.args : [], {
           cwd,
-          shell: isWin ? true : '/bin/sh',
+          shell: utf8 ? false : isWin ? true : '/bin/sh',
+          windowsVerbatimArguments: !!utf8,
           windowsHide: true,
           // Только белый список переменных: ключи из окружения команде не видны (issue #6).
-          env: commandEnv(ctx.envPassthrough),
+          env: { ...commandEnv(ctx.envPassthrough), ...utf8?.env },
           // Своя группа процессов (POSIX): по таймауту и «Стопу» гасим всю
           // группу, а не только оболочку — иначе `sleep 60; …` живёт дальше,
           // держит stdout открытым, и 'close' не приходит до его конца.

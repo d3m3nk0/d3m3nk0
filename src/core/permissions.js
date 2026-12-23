@@ -23,7 +23,12 @@ const INTERPRETERS = new Set([
   'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'zsh', 'dash', 'fish', 'wsl', 'busybox',
   'node', 'deno', 'bun', 'python', 'python3', 'py', 'pythonw', 'perl', 'ruby', 'php', 'lua',
   'wscript', 'cscript', 'mshta', 'rundll32', 'regsvr32', 'env', 'sudo', 'runas', 'start', 'call', 'npx',
+  // запускают то, что названо в аргументах
+  'iex', 'invoke-expression', 'eval', 'exec', 'command', 'nohup', 'nice', 'timeout', 'time', 'setsid', 'stdbuf', 'xargs', 'forfiles',
+  'doas', 'su', 'ssh', 'start-process', 'saps', 'tsx', 'ts-node', 'uvx', 'bunx', 'pypy', 'awk', 'gawk',
 ]);
+// С номером версии в имени: python3.12, php8.2, lua5.4.
+const VERSIONED = /^(python|pypy|php|lua|perl|ruby|node)w?-?\d[\d.]*$/;
 
 /**
  * Подкоманды git, которые теряют работу или уходят наружу: под правило
@@ -51,7 +56,8 @@ function baseProgram(program) {
 
 /** Интерпретатор или оболочка — правило на программу для них не годится. */
 function isInterpreter(program) {
-  return INTERPRETERS.has(baseProgram(program));
+  const name = baseProgram(program);
+  return INTERPRETERS.has(name) || VERSIONED.test(name) || /^cmd(?:\.exe)?\\[a-z]/.test(program); // cmd/c слитно
 }
 
 /** Аргументы команды после первого слова. */
@@ -67,6 +73,7 @@ function coveredByProgramRule(command) {
   if (!isPlainCommand(command)) return false;
   const program = programOf(command);
   if (!program || isInterpreter(program)) return false;
+  if (baseProgram(program) === 'find' && /\s-(?:exec|ok)/.test(command)) return false;
   if (baseProgram(program) === 'git' && GIT_RISKY.test(argsOf(command))) return false;
   return true;
 }

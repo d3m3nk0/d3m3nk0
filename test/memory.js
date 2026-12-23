@@ -74,6 +74,10 @@ async function main() {
       assert.throws(() => S.readSkill(name), /Имя скилла/);
     }
     assert.throws(() => S.readSkill('no-such'), /make-pdf/);
+    for (const description of ['Чинит "кавычки" в C:\\temp', "l'été 'x'"]) {
+      S.saveSkill({ name: 'quotes', description, content: 'x' }, path.join(TMP, 'skills-quotes'));
+      assert.strictEqual(S.listSkills(path.join(TMP, 'skills-quotes'))[0].description, description, 'описание вернулось не тем же');
+    }
     assert.strictEqual(S.parseSkill('---\nname: a\ndescription: Просто так\n---\nтекст').description, 'Просто так');
   });
 

@@ -105,6 +105,14 @@ async function testPermissions() {
     assert.strictEqual(perms.isAlwaysAllowed('read_file', {}, null), false);
   });
 
+  await check('permissions: «Разрешать всегда» не предлагается программам, которые выполняют код из аргументов', () => {
+    for (const command of ['python3.12 x.py', 'C:\\Python\\python3.11.exe x.py', 'php8.2 -r x', 'nohup node x.js', 'iex x', 'timeout 5 node x.js', 'forfiles /c "cmd /c node x"', 'ssh host x', 'tsx a.ts', 'cmd/c node x', 'find . -exec node x {} +']) {
+      assert.strictEqual(perms.suggestRule('run_command', { command }), null, `предложено: ${command}`);
+      assert.strictEqual(perms.isAlwaysAllowed('run_command', { command }, [{ tool: 'run_command', program: perms.programOf(command) }]), false, `старое правило действует: ${command}`);
+    }
+    for (const command of ['find . -name a.js', 'generer.cmd --type x', 'npm test', 'python-config --libs']) assert.ok(perms.suggestRule('run_command', { command }), command);
+  });
+
   await check('permissions: suggestRule, ruleLabel, sameRule', () => {
     assert.deepStrictEqual(perms.suggestRule('run_command', { command: 'git status' }).rule, { tool: 'run_command', program: 'git' });
     assert.strictEqual(perms.suggestRule('run_command', { command: 'git status | more' }), null);
@@ -1065,7 +1073,93 @@ async function testTools() {
     assert.ok(schemas.every((s) => !('run' in s)));
   });
 
-  const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
+  await check('поиск: path — файл, а не папка: ищет в нём; несуществующий путь — ошибка, а не «Совпадений нет»', async () => {
+    const wd = tmpDir('search-root');
+    fs.mkdirSync(path.join(wd, 'src'));
+    fs.writeFileSync(path.join(wd, 'src', 'a.js'), 'one\ntwo\n');
+    const c = { workdir: wd };
+    assert.strictEqual(await runTool('grep_search', { pattern: 'two', path: 'src/a.js' }, c), 'src/a.js:2: two');
+    assert.strictEqual(await runTool('grep_search', { pattern: 'two', path: 'src' }, c), 'a.js:2: two');
+    for (const [tool, input] of [['grep_search', { pattern: 'x' }], ['glob_search', { pattern: '*' }], ['list_dir', {}]]) {
+      await assert.rejects(runTool(tool, { ...input, path: 'нет-такой' }, c), /Нет такого файла или папки/, tool);
+    }
+    await assert.rejects(runTool('list_dir', { path: 'src/a.js' }, c), /Это не папка/);
+    await assert.rejects(runTool('glob_search', { pattern: '*', path: 'src/a.js' }, c), /Это не папка/);
+  });
+
+  await check('glob: {a,b} и «./» в начале — как в обычных масках', async () => {
+    const wd = tmpDir('glob-braces');
+    for (const n of ['a.js', 'b.ts', 'c.css', '{x}.txt']) fs.writeFileSync(path.join(wd, n), 'слово\n');
+    const c = { workdir: wd };
+    assert.strictEqual(await runTool('glob_search', { pattern: '**/*.{js,ts}' }, c), 'a.js\nb.ts');
+    assert.strictEqual(await runTool('glob_search', { pattern: '{a,c}.*' }, c), 'a.js\nc.css');
+    assert.strictEqual(await runTool('glob_search', { pattern: './*.js' }, c), 'a.js');
+    assert.strictEqual(await runTool('glob_search', { pattern: '{x}.txt' }, c), '{x}.txt', 'без запятой — буквально');
+    assert.strictEqual(await runTool('grep_search', { pattern: 'слово', include: '*.{js,ts}' }, c), 'a.js:1: слово\nb.ts:1: слово');
+  });
+
+  await check('поиск находит файл глубоко в дереве (пакеты Java)', async () => {
+    const wd = tmpDir('deep');
+    const rel = 'app/src/main/java/com/firm/project/feature/ui/view/Main.java';
+    fs.mkdirSync(path.dirname(path.join(wd, rel)), { recursive: true });
+    fs.writeFileSync(path.join(wd, rel), 'class Main {}\n');
+    assert.strictEqual(await runTool('glob_search', { pattern: '**/*.java' }, { workdir: wd }), rel);
+    assert.strictEqual(await runTool('grep_search', { pattern: 'class Main' }, { workdir: wd }), `${rel}:1: class Main {}`);
+  });
+
+  await check('файл не в UTF-8: правка не портит его, UTF-16 читается и ищется', async () => {
+    const wd = tmpDir('encoding');
+    const c = { workdir: wd };
+    const ansi = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2, 0x20, 0x41, 0x0a]); // «Привет A» в windows-1251
+    fs.writeFileSync(path.join(wd, 'ansi.txt'), ansi);
+    await assert.rejects(runTool('edit_file', { path: 'ansi.txt', old_string: 'A', new_string: 'B' }, c), /не в UTF-8/);
+    assert.deepStrictEqual(fs.readFileSync(path.join(wd, 'ansi.txt')), ansi, 'файл изменён');
+    assert.match(await runTool('read_file', { path: 'ansi.txt' }, c), /не в UTF-8/);
+    const wide = Buffer.from('\ufeffПривет\nмир\n', 'utf16le');
+    fs.writeFileSync(path.join(wd, 'wide.txt'), wide);
+    assert.match(await runTool('read_file', { path: 'wide.txt' }, c), /^ {4}1: Привет\n {4}2: мир/);
+    assert.strictEqual(await runTool('grep_search', { pattern: 'мир' }, c), 'wide.txt:2: мир');
+    await assert.rejects(runTool('edit_file', { path: 'wide.txt', old_string: 'мир', new_string: 'мы' }, c), /не в UTF-8/);
+    assert.deepStrictEqual(fs.readFileSync(path.join(wd, 'wide.txt')), wide);
+    fs.writeFileSync(path.join(wd, 'ok.txt'), '\ufeffпривет\n');
+    await runTool('edit_file', { path: 'ok.txt', old_string: 'привет', new_string: 'пока' }, c);
+    assert.strictEqual(fs.readFileSync(path.join(wd, 'ok.txt'), 'utf8'), '\ufeffпока\n', 'метка UTF-8 остаётся');
+    assert.doesNotMatch(await runTool('read_file', { path: 'ok.txt' }, c), /UTF-8/);
+  });
+
+  await check('концы строк Windows: правка нескольких строк, «$» в поиске, чтение без «\\r»', async () => {
+    const wd = tmpDir('crlf');
+    const c = { workdir: wd };
+    const file = path.join(wd, 'a.js');
+    fs.writeFileSync(file, 'a();\r\nb();\r\nc();\r\n');
+    assert.strictEqual(await runTool('read_file', { path: 'a.js', limit: 2 }, c).then((s) => s.split('\n[')[0]), '    1: a();\n    2: b();');
+    assert.strictEqual(await runTool('grep_search', { pattern: '^b\\(\\);$' }, c), 'a.js:2: b();');
+    await runTool('edit_file', { path: 'a.js', old_string: 'a();\nb();', new_string: 'x();\ny();\nz();' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'x();\r\ny();\r\nz();\r\nc();\r\n');
+    await runTool('edit_file', { path: 'a.js', old_string: 'c();\r\n', new_string: 'c();\r\nd();\r\n' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'x();\r\ny();\r\nz();\r\nc();\r\nd();\r\n', '«\\r» не удвоился');
+    // Смешанные концы строк и «\n» — как написано, ничего не выравниваем.
+    fs.writeFileSync(file, 'a\r\nb\nc\n');
+    await runTool('edit_file', { path: 'a.js', old_string: 'b\nc', new_string: 'd\ne' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'a\r\nd\ne\n');
+  });
+
+  await check('запись без content и правка без new_string — отказ, файл цел; пустая строка — можно', async () => {
+    const wd = tmpDir('no-text');
+    const c = { workdir: wd };
+    const file = path.join(wd, 'a.txt');
+    fs.writeFileSync(file, 'важное\n');
+    await assert.rejects(runTool('write_file', { path: 'a.txt' }, c), /content: файл не изменён/);
+    await assert.rejects(runTool('edit_file', { path: 'a.txt', old_string: 'важное' }, c), /new_string: файл не изменён/);
+    await assert.rejects(runTool('edit_file', { path: 'a.txt', old_string: 'в', new_string: null, replace_all: true }, c), /new_string/);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'важное\n');
+    await runTool('edit_file', { path: 'a.txt', old_string: 'важное', new_string: '' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), '\n');
+    await runTool('write_file', { path: 'a.txt', content: '' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), '');
+  });
+
+  const { decodeOutput, oemCodePage, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {
     assert.strictEqual(Object.values(OEM_TABLES).every((t) => [...t].length === 128), true, 'таблица не на 128 знаков');
@@ -1082,6 +1176,30 @@ async function testTools() {
   });
 
   if (process.platform === 'win32') {
+    await check('run_command (Windows): кириллица в echo и именах файлов из dir доходит при любой кодировке консоли', async () => {
+      const wd = tmpDir('cyrillic');
+      const c = { workdir: wd };
+      fs.writeFileSync(path.join(wd, 'отчёт été.txt'), 'строка\n');
+      const run = async (command) => (await runTool('run_command', { command }, c)).replace(/\r/g, '');
+      assert.strictEqual(await run('dir /b'), 'exit code: 0\nstdout:\nотчёт été.txt');
+      assert.strictEqual(await run('echo привет é'), 'exit code: 0\nstdout:\nпривет é');
+      await run('echo привет>new.txt');
+      assert.strictEqual(fs.readFileSync(path.join(wd, 'new.txt'), 'utf8').trim(), 'привет');
+      fs.writeFileSync(path.join(wd, 'run.cmd'), '@echo off\r\necho готово %1\r\nexit /b 4\r\n');
+      assert.strictEqual(await run('.\\run.cmd "a & b"'), 'exit code: 4\nstdout:\nготово "a & b"');
+      // Старый .cmd в кодировке консоли работает как раньше: é = 0x82 в 850 и 437.
+      if ([850, 437].includes(oemCodePage())) {
+        fs.writeFileSync(path.join(wd, 'été.txt'), 'лето');
+        fs.writeFileSync(path.join(wd, 'old.cmd'), Buffer.from('@type \x82t\x82.txt\r\n', 'latin1'));
+        assert.strictEqual(await run('.\\old.cmd'), 'exit code: 0\nstdout:\nлето');
+      }
+      // Обёртка не меняет смысл команды: спецсимволы, проценты, «!», код выхода.
+      assert.strictEqual(await run('echo "a & b" & echo c ! ^& 100% & exit 5'), 'exit code: 5\nstdout:\n"a & b" \nc ! & 100%');
+      // Подложенные в проект chcp и cmd не запускаются вместо системных.
+      for (const n of ['chcp.bat', 'cmd.bat']) fs.writeFileSync(path.join(wd, n), '@echo ПОДМЕНА\r\n');
+      assert.strictEqual(await run('echo ok'), 'exit code: 0\nstdout:\nok');
+    });
+
     await check('run_command (Windows): echo с é и вывод Python — без кракозябр', async () => {
       const echo = await runTool('run_command', { command: 'echo Réponse àçü' }, ctx);
       assert.match(echo, /Réponse àçü/, echo);
@@ -1154,6 +1272,54 @@ async function testMcp() {
   } finally {
     await m.closeAll();
   }
+  // Сервер на голом JSON-RPC: можно не выходить по закрытию stdin и отдавать список частями.
+  const rawDir = tmpDir('mcp-raw');
+  const raw = path.join(rawDir, 'raw.js');
+  fs.writeFileSync(raw, `
+    const fs = require('fs');
+    setInterval(() => {}, 1000);
+    fs.writeFileSync(__dirname + '/pid', String(process.pid));
+    const tool = (name) => ({ name, inputSchema: { type: 'object' } });
+    require('readline').createInterface({ input: process.stdin }).on('line', (line) => {
+      const m = JSON.parse(line);
+      const send = (result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n');
+      if (m.method === 'initialize') send({ protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'raw', version: '1' } });
+      if (m.method === 'tools/list') send(m.params && m.params.cursor ? { tools: [tool('two')] } : { tools: [tool('one')], nextCursor: 'p2' });
+      if (m.method === 'tools/call') send({ content: [{ type: 'text', text: 'файл:' }, { type: 'resource', resource: { uri: 'file:///a', text: 'содержимое' } }, { type: 'resource', resource: { uri: 'file:///b', blob: 'AA==' } }] });
+    });`);
+  if (process.platform === 'win32') {
+    await check('mcp: сервер за .cmd (как npx), который не выходит сам, гаснет вместе с оболочкой', async () => {
+      const bat = path.join(rawDir, 'raw.cmd');
+      fs.writeFileSync(bat, `@"${process.execPath}" "%~dp0raw.js"\r\n`);
+      const own = new McpManager();
+      await own.connect('r', { command: bat, cwd: rawDir });
+      const pid = Number(fs.readFileSync(path.join(rawDir, 'pid'), 'utf8'));
+      await own.closeAll();
+      let alive = true;
+      for (let i = 0; i < 40 && alive; i++) {
+        try {
+          process.kill(pid, 0);
+          await new Promise((r) => setTimeout(r, 50));
+        } catch {
+          alive = false;
+        }
+      }
+      if (alive) process.kill(pid);
+      assert.ok(!alive, 'процесс сервера остался жить');
+    });
+  }
+
+  await check('mcp: список инструментов по частям собирается целиком, текст вложенного файла доходит до модели', async () => {
+    const own = new McpManager();
+    try {
+      const tools = await own.connect('r', { command: process.execPath, args: [raw] });
+      assert.deepStrictEqual(tools.map((t) => t.rawName), ['one', 'two']);
+      assert.strictEqual(await own.call('mcp__r__two', {}), 'файл:\nсодержимое\n[resource]');
+    } finally {
+      await own.closeAll();
+    }
+  });
+
   await check('mcp: closeAll очищает список серверов', () => assert.deepStrictEqual(m.status, []));
 }
 

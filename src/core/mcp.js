@@ -53,6 +53,41 @@ function stderrSummary(text, max = 600) {
   return `${line}\n…${tail}`;
 }
 
+// Сколько ждать, что сервер закроется сам, прежде чем гасить дерево. Меньше 2 с SDK:
+// потом он убьёт оболочку, и её потомков будет не найти.
+const CLOSE_GRACE_MS = 1500;
+
+/**
+ * Закрыть соединение вместе с процессом. Windows: npx и .cmd — это cmd.exe, а сервер — его
+ * потомок; SDK гасит только cmd.exe, и сервер, который не выходит сам, оставался жить.
+ */
+async function closeClient(client, transport) {
+  const pid = transport?.pid;
+  const { killTree } = require('./tools');
+  const timer = process.platform === 'win32' && pid ? setTimeout(() => killTree({ pid, kill() {} }), CLOSE_GRACE_MS) : null;
+  try {
+    await client.close();
+  } catch {
+    // сервер мог уже умереть — это не повод падать
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Все страницы списка: длинный список сервер вправе отдавать частями (nextCursor). */
+async function listAllTools(client) {
+  const tools = [];
+  const seen = new Set();
+  let cursor;
+  do {
+    seen.add(cursor);
+    const page = await client.listTools(cursor === undefined ? undefined : { cursor });
+    tools.push(...(page.tools || []));
+    cursor = page.nextCursor;
+  } while (cursor && !seen.has(cursor)); // курсор по кругу — ошибка сервера, а не повод зависнуть
+  return { tools };
+}
+
 class McpManager {
   constructor() {
     this.servers = new Map(); // name -> { client, tools: [{name, description, input_schema}] }
@@ -63,11 +98,7 @@ class McpManager {
     const old = this.servers.get(name);
     if (!old) return;
     this.servers.delete(name);
-    try {
-      await old.client.close();
-    } catch {
-      // сервер мог уже умереть
-    }
+    await closeClient(old.client, old.transport);
   }
 
   /**
@@ -116,7 +147,7 @@ class McpManager {
       listed = await Promise.race([
         (async () => {
           await client.connect(transport);
-          return client.listTools();
+          return listAllTools(client);
         })(),
         timeout,
         stopped,
@@ -124,7 +155,7 @@ class McpManager {
     } catch (e) {
       // Процесс сервера мог уже запуститься. В servers он ещё не попал,
       // поэтому closeAll() о нём не узнает — закрываем здесь.
-      await client.close().catch(() => {});
+      await closeClient(client, transport);
       // Причина обычно в stderr сервера (нет python, неверный путь) — добавляем его выжимку.
       const text = stderr.text.trim();
       if (text && e instanceof Error) e.message += `\nstderr: ${stderrSummary(text)}`;
@@ -148,7 +179,7 @@ class McpManager {
         return shown && { name: `mcp__${name}__${t.name}`, rawName: t.name, ...shown };
       })
       .filter(Boolean);
-    this.servers.set(name, { client, tools, total: (listed.tools || []).length, stderr });
+    this.servers.set(name, { client, transport, tools, total: (listed.tools || []).length, stderr });
     return tools;
   }
 
@@ -211,7 +242,8 @@ class McpManager {
       ...(timeoutMs ? { timeout: timeoutMs } : {}),
     });
     const parts = (res.content || [])
-      .map((c) => (c.type === 'text' ? c.text : `[${c.type}]`))
+      // Вложенный файл (resource) с текстом — это и есть ответ; двоичное — только пометка.
+      .map((c) => (c.type === 'text' ? c.text : c.type === 'resource' && typeof c.resource?.text === 'string' ? c.resource.text : `[${c.type}]`))
       .filter(Boolean);
     const text = parts.join('\n') || tr('(пустой ответ)');
     if (res.isError) throw new Error(text);
@@ -219,13 +251,7 @@ class McpManager {
   }
 
   async closeAll() {
-    for (const [, s] of this.servers) {
-      try {
-        await s.client.close();
-      } catch {
-        // сервер мог уже умереть — это не повод падать
-      }
-    }
+    for (const [, s] of this.servers) await closeClient(s.client, s.transport);
     this.servers.clear();
   }
 }
