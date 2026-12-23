@@ -1284,6 +1284,7 @@
     ['Не удалось обновить: {out}', 'Update failed: {out}', 'Échec de la mise à jour : {out}'],
     ['Electron не распаковался', 'Electron was not unpacked', 'Electron n’a pas été décompressé'],
     ['d3m3nk0 {version}: обновляю библиотеки. Окно откроется само, это может занять несколько минут…', 'd3m3nk0 {version}: updating libraries. The window will open by itself, this may take a few minutes…', 'd3m3nk0 {version} : mise à jour des bibliothèques. La fenêtre s’ouvrira toute seule, cela peut prendre quelques minutes…'],
+    ['библиотеки прежней версии тоже не установились, выполните npm install в папке программы', 'the previous version’s libraries did not install either, run npm install in the program folder', 'les bibliothèques de la version précédente ne se sont pas installées non plus, lancez npm install dans le dossier du programme'],
     ['Обновление не установилось, возвращаю версию {version}', 'The update did not install, going back to version {version}', 'La mise à jour a échoué, retour à la version {version}'],
     ['Установлена последняя версия: {version}', 'You have the latest version: {version}', 'Vous avez la dernière version : {version}'],
     ['Обновлений нет: здесь версия {version}, на GitHub — {latest}', 'No updates: version {version} here, {latest} on GitHub', 'Aucune mise à jour : version {version} ici, {latest} sur GitHub'],

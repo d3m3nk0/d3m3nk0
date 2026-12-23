@@ -258,8 +258,10 @@ async function finishUpdate({ root = APP_ROOT, install = npmInstall, log = conso
   if (r.ok) return writeState(root, { ...s, stage: 'done' });
   log(tr('Обновление не установилось, возвращаю версию {version}', { version: s.version }));
   const back = await git(root, ['reset', '--keep', s.from]);
-  if (!back.code) install(root);
-  writeState(root, { ...s, stage: 'failed', error: back.code ? `${r.error}; ${back.err.slice(0, 300)}` : r.error });
+  const again = back.code ? { ok: true } : install(root);
+  const byHand = again.ok ? '' : tr('библиотеки прежней версии тоже не установились, выполните npm install в папке программы');
+  if (byHand) log(byHand); // без библиотек окно может и не открыться
+  writeState(root, { ...s, stage: 'failed', error: [r.error, back.err.slice(0, 300), byHand].filter(Boolean).join('; ') });
 }
 
 module.exports = { APP_ROOT, RESTART_CODE, checkUpdate, applyUpdate, finishUpdate, takeResult, compareVersions, changesSince, sameDeps, unpackElectron };

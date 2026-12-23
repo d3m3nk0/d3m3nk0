@@ -114,6 +114,17 @@ const LOG = '## 1.0.1 — сегодня\n\n### Добавлено\n\n- Кноп
     assert.deepStrictEqual([version(copy), up.takeResult(copy)], ['1.0.1', { ok: true, version: '1.0.1' }]);
   });
 
+  await check('библиотеки не встали и при возврате — об этом сказано, а не «всё возвращено»', async () => {
+    const { hub, copy } = pair();
+    release(hub, '1.0.1', { deps: { a: '2' } });
+    await up.applyUpdate({ root: copy, ...(await up.checkUpdate({ root: copy })) });
+    const lines = [];
+    await up.finishUpdate({ root: copy, install: () => ({ ok: false, error: 'нет сети' }), log: (l) => lines.push(l) });
+    assert.strictEqual(version(copy), '1.0');
+    assert.match(up.takeResult(copy).error, /^нет сети; .*npm install/);
+    assert.match(lines.at(-1), /npm install/);
+  });
+
   await check('второе обновление раньше перезапуска не отменяет установку библиотек первого', async () => {
     const { hub, copy } = pair();
     const next = async () => up.applyUpdate({ root: copy, ...(await up.checkUpdate({ root: copy })) });
