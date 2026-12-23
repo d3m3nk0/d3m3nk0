@@ -1344,6 +1344,8 @@ ipcMain.handle('session:new', async (_e, opts) => {
 // Чат открывается в своей папке и у своего агента: они становятся текущими.
 // Агента удалили — чат продолжает главный.
 ipcMain.handle('session:load', async (_e, id) => {
+  // Щелчок по открытому чату посреди ответа: загрузка прервала бы его, а показывать нечего нового.
+  if (id === session.id && (agent?.busy || sending)) return { id, same: true };
   const loaded = Session.load(id);
   const dir = loaded.meta.workdir;
   const missing = dir && !switchWorkdir(dir) && !folders.sameDir(dir, config.workdir) ? dir : null;

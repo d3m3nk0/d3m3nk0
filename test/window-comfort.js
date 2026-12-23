@@ -218,6 +218,15 @@ async function main() {
       await evaluate(`openSession(${JSON.stringify(first)})`);
     });
 
+    await check('щелчок по открытому чату посреди ответа его не прерывает', async () => {
+      await evaluate(say('расскажи долго'));
+      await until(`currentAssistant && rawText.get(currentAssistant).includes('слово')`);
+      await evaluate(`openSession(${JSON.stringify(await currentChat())})`);
+      assert.ok(!(await evaluate(IDLE)));
+      await until(IDLE, 15000);
+      assert.match(await evaluate(`rawText.get([...document.querySelectorAll('#transcript > .msg.assistant')].at(-1))`), /слово60 $/);
+    });
+
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
       const file = path.join(work, 'agent.permissions.json');
       fs.writeFileSync(file, '{');

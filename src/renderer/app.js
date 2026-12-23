@@ -1256,6 +1256,7 @@ async function openSession(id) {
   stopTalk();
   const res = await window.d3.loadSession(id);
   showPage('chats');
+  if (res.same) return; // этот чат и открыт, в нём идёт ответ
   await afterFolderSwitch(res);
   renderHistory(res.messages);
   if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
