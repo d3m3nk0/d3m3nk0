@@ -12,6 +12,7 @@
  *       powershell -EncodedCommand, Start-Process / start, см. hiddenLaunches();
  *   1в. git-команды, которые теряют незакоммиченную работу (reset --hard,
  *       checkout -- файл, restore, stash drop), см. gitDiscards();
+ *   1г. диски: разметка, форматирование, mkfs, dd на устройство, см. diskChange();
  *   2. скачивание и запуск одной командой (curl … | iex и т.п.);
  *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
  *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
@@ -498,6 +499,44 @@ function commandCwd(input, workdir) {
   return path.resolve(String(workdir || '.'), String(input?.cwd || ''));
 }
 
+// 1г. Диски: разметка, форматирование, запись мимо файловой системы (cmd, PowerShell, Linux, macOS).
+const DISK_PROGRAMS = new Set([
+  'diskpart', 'bcdedit', 'format-volume', 'clear-disk', 'initialize-disk', 'set-disk', 'new-partition', 'set-partition', 'resize-partition', 'remove-partition',
+  'reset-physicaldisk', 'remove-physicaldisk', 'remove-virtualdisk', 'remove-storagepool', 'disable-bitlocker', 'mke2fs', 'mkswap', 'blkdiscard',
+]);
+const DISK_TABLES = new Set(['fdisk', 'gdisk', 'cfdisk', 'sfdisk', 'parted']);
+
+/** Меняет ли часть команды сам диск; просмотр (fdisk -l, diskutil list) не в счёт. */
+function diskChange(words) {
+  const prog = baseProgram(words[0]);
+  const rest = words.slice(1).map((x) => x.toLowerCase());
+  const has = (re) => rest.some((x) => re.test(x));
+  if (DISK_PROGRAMS.has(prog) || /^(?:mkfs|newfs)(?:[._]|$)/.test(prog)) return true;
+  if (DISK_TABLES.has(prog)) return rest.length > 0 && !has(/^(?:-l|-lu|--list|-p|--print|print|-d|--dump|-h|--help|--version)$/);
+  if (prog === 'sgdisk') return !has(/^(?:-p|--print|-i|--info)/) || rest.length > 2; // -d и -l здесь меняют таблицу
+  if (prog === 'format') return has(/^[a-z]:\\?$/);
+  if (prog === 'mountvol') return has(/^\/[dpr]$/);
+  if (prog === 'manage-bde') return has(/^-(?:off|delete|forcerecovery)$/);
+  if (prog === 'vssadmin') return rest[0] === 'delete' || rest[0] === 'resize';
+  if (prog === 'wbadmin') return rest[0] === 'delete';
+  if (prog === 'cipher') return has(/^\/w/);
+  if (prog === 'wipefs') return has(/^(?:-[a-z]*[ao]|--all|--offset)/);
+  if (prog === 'diskutil') return /^(?:erase|reformat|zerodisk|randomdisk|secureerase|partitiondisk|resizevolume|mergepartitions|splitpartition)/.test(rest[0] || '') || (rest[0] === 'apfs' && /^(?:delete|erase)/.test(rest[1] || ''));
+  if (prog === 'dd') return has(/^of=(?:\/dev\/(?!null$|zero$|std|fd\/)|\\\\\.\\)/);
+  return false;
+}
+
+/** Узнаёт ли test(слова) хоть одну часть команды, в том числе внутри обёрток и с экранированием. */
+function anySegment(command, test, depth = 0) {
+  const bare = depth ? null : unescaped(command);
+  if (bare !== null && anySegment(bare, test)) return true;
+  return splitCommand(command).some((raw) => {
+    const words = stripPrefixes(raw);
+    if (!words.length) return false;
+    return test(words, raw) || (depth < 4 && innerCommands(words).some((sub) => anySegment(sub, test, depth + 1)));
+  });
+}
+
 // 4. Папка настроек с ключами: ~/.d3m3nk0 или .d3m3nk0 в проекте.
 const SECRET_HINT = /\.d3m3nk0(?![\w-])/i;
 
@@ -554,6 +593,7 @@ function isDangerous(toolName, input, workdir) {
     const seen = (list) => texts.some((t) => list.some((re) => re.test(t)));
     if (seen(DELETE_PATTERNS)) return true;
     if (fileDeletions(command).length) return true;
+    if (anySegment(command, diskChange)) return true;
     if (gitDiscards(command, commandCwd(input, workdir)).length) return true;
     const hidden = hiddenLaunches(command);
     if (hidden.encoded.length || hidden.starts.length) return true;
@@ -568,4 +608,4 @@ function isDangerous(toolName, input, workdir) {
   return false;
 }
 
-module.exports = { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, baseProgram, parseGit, gitLosesWork, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };
+module.exports = { isDangerous, diskChange, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, baseProgram, parseGit, gitLosesWork, DELETE_PROGRAMS, DELETE_API, PROTECTED_DIRS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT, WRITE_HINTS };

@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { tr } = require('../i18n/i18n');
 const {
-  splitCommand, stripPrefixes, innerCommands, baseProgram, parseGit, fileDeletions, gitDiscards, gitLosesWork, hiddenLaunches,
+  splitCommand, stripPrefixes, innerCommands, baseProgram, parseGit, fileDeletions, gitDiscards, gitLosesWork, hiddenLaunches, diskChange,
   DELETE_PROGRAMS, DELETE_PATTERNS, DOWNLOAD_EXEC, SECRET_HINT,
 } = require('./dangerous');
 
@@ -225,7 +225,7 @@ function segmentKinds(words) {
   if (cmdlet(/^(?:restart-computer|stop-computer|logoff|reboot|poweroff|halt)$/)) return ['power'];
   if (cmdlet(/^(?:taskkill|tskill|stop-process|spps|kill|pkill|killall)$/)) return ['kill'];
   if (prog === 'wmic' && has(/^process$/) && has(/^(?:delete|terminate)$/)) return ['kill'];
-  if (cmdlet(/^(?:diskpart|format|format-volume|clear-disk|initialize-disk|remove-partition|bcdedit|mkfs.*)$/) || (prog === 'vssadmin' && a === 'delete') || (prog === 'cipher' && has(/^\/w/))) return ['disk'];
+  if (diskChange(words)) return ['disk'];
 
   // Модели
   if (prog === 'ollama') {
