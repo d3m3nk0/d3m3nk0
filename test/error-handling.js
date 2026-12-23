@@ -117,6 +117,25 @@ async function main() {
     assert.deepStrictEqual(warnings, []);
   });
 
+  await check('config: сбой посреди записи (кончилось место) не стирает прежние настройки', () => {
+    quiet(() => config.saveConfig({ model: 'прежняя' }));
+    const real = fs.writeFileSync;
+    fs.writeFileSync = (file, text, ...rest) => {
+      real(file, String(text).slice(0, 40), ...rest);
+      throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+    };
+    try {
+      assert.throws(() => config.saveConfig({ model: 'новая' }), /ENOSPC/);
+    } finally {
+      fs.writeFileSync = real;
+    }
+    assert.strictEqual(quiet(() => config.loadConfig()).result.model, 'прежняя');
+    assert.strictEqual(config.configLoadError(), null);
+    assert.deepStrictEqual(fs.readdirSync(config.SESSIONS_DIR).filter((f) => f.endsWith('.tmp')), [], 'остался черновик с ключами');
+    config.saveConfig({ model: 'новая' });
+    assert.strictEqual(config.loadConfig().model, 'новая');
+  });
+
   await check('config: JSON не объект (массив, null) — тоже ошибка, а не «пустые настройки»', () => {
     for (const text of ['[]', 'null', '"строка"']) {
       fs.writeFileSync(config.CONFIG_FILE, text);
