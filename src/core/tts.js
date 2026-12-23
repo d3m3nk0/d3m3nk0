@@ -96,16 +96,24 @@ async function unpack(archive, dest) {
   }
 }
 
+function isAlive(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch (e) {
+    return e.code !== 'ESRCH';
+  }
+}
+
 /** Обрывки загрузок, чей процесс уже закрыт: выход посреди скачивания оставлял до 795 МБ навсегда. */
 function dropStale(dir) {
   for (const name of fs.readdirSync(dir)) {
     const m = name.match(/^\.tmp-(?:(\d+)-)?\w{6}$/);
     if (!m) continue;
+    const at = path.join(dir, name);
     try {
-      if (m[1]) process.kill(Number(m[1]), 0); // процесс жив — ошибки нет
-      else if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > 86400000) fs.rmSync(path.join(dir, name), { recursive: true, force: true }); // имя без номера — от прежних версий
-    } catch (e) {
-      if (e.code === 'ESRCH') fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      if (m[1] ? !isAlive(Number(m[1])) : Date.now() - fs.statSync(at).mtimeMs > 86400000) fs.rmSync(at, { recursive: true, force: true }); // имя без номера — от прежних версий
+    } catch {
+      // файл занят: новой загрузке обрывок не мешает, уберёт следующая
     }
   }
 }
