@@ -942,7 +942,10 @@ class Agent {
     const done = () => ({ outcome: 'done', message: tr('Разговор сжат: запрос к модели был ~{before} токенов, стал ~{after}. Последний ход остался дословно.', { before, after: this.requestTokens() }) });
     const applyPending = () => !!this.pendingSummary && this.applySummary(this.pendingSummary);
     try {
-      if (!(await this.confirmScanShare(signal))) return signal.aborted ? stopped() : { outcome: 'stopped', message: tr('Не отправлено: история с итогом осмотра осталась на этом компьютере. Выберите локальную модель или начните новый чат.') };
+      // Без осмотра — ни одного await до запроса: «Стоп» сразу после /compact должен застать его.
+      const allowed = !this.scanned || (await this.confirmScanShare(signal));
+      if (signal.aborted) return stopped();
+      if (!allowed) return { outcome: 'stopped', message: tr('Не отправлено: история с итогом осмотра осталась на этом компьютере. Выберите локальную модель или начните новый чат.') };
       // Кот уже сжимает в фоне: второй такой же запрос не нужен, ждём его итог.
       if (this.summarizing) {
         await untilAborted(this.summarizing, signal);
