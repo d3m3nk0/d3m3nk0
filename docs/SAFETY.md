@@ -60,7 +60,10 @@
 - любой командой, где упомянута папка настроек `.d3m3nk0` (там ключи API);
 - удалением конвейером (`gci -r | Remove-Item`), `rimraf`, командами для дисков,
   теневых копий и реестра (`diskpart`, `Clear-Disk`, `vssadmin delete`,
-  `wmic shadowcopy delete`, `cipher /w`, `bcdedit`, `reg delete`);
+  `wmic shadowcopy delete`, `cipher /w`, `bcdedit`, `reg delete`, в Linux и macOS — `mkfs`, `dd` на
+  устройство, `wipefs`, `fdisk`, `parted`, `diskutil erase…`; просмотр вроде `fdisk -l` не спрашивает);
+- записью в системные папки Linux и macOS (`/etc`, `/usr`, `/boot`…), на устройства, в `~/.ssh` и файлы, которые
+  оболочка запускает сама (`.bashrc`, `.zshrc`), — и командой, и `write_file`;
 - скачиванием в интерпретатор (`curl … | python`, `| node`, `| cmd`) и встроенными
   в Windows загрузчиками (`mshta http…`, `regsvr32 /i:http…`, `certutil -urlcache`);
 - защитой и правами: брандмауэр (`netsh`, `Set-NetFirewallProfile`), антивирус (`Set-MpPreference`),
@@ -73,7 +76,8 @@
   компьютера), `scp`;
 - удалением моделей и систем: `ollama rm`, `wsl --unregister`.
 
-Список под обе оболочки, cmd и PowerShell, без учёта регистра. Это вопрос, а не
+Список под cmd, PowerShell и sh, без учёта регистра. Слитная запись (`del/q`), экранирование (`d^el`) и обёртки
+(`cmd /c`, `timeout`, `eval`, `su -c`) его не обходят. Это вопрос, а не
 запрет: легитимная чистка (`rm -rf node_modules`) остаётся возможной. Правила
 проекта (ниже) этот список не отключают — только добавляют. Паттерны живут в
 `src/core/dangerous.js` и `src/core/command-risks.js`. Просмотр (`netsh … show`, `sc query`, `reg query`),
