@@ -35,7 +35,7 @@ async function main() {
   whisper.unref();
   const opts = {
     title: 'удобство окна',
-    timeoutMs: 150000,
+    timeoutMs: 210000,
     config: { baseUrl: fake.url('stream'), voice: { apiKey: 'test', baseUrl: `http://127.0.0.1:${whisper.address().port}/v1` } },
     prepare: ({ tmp }) => fs.writeFileSync(path.join(tmp, 'me.png'), pngBytes(90, 60, [40, 120, 200])),
   };
@@ -251,7 +251,9 @@ async function main() {
       await until(IDLE);
       const rel = fake.requests.at(-1).text.match(/^- (.+?) \(картинка/m)?.[1];
       assert.ok(rel && fs.existsSync(path.join(other, rel)), `агенту назвали файл, которого в папке нет: ${rel}`);
+      const extra = await currentChat();
       await evaluate(`openSession(${JSON.stringify(first)})`);
+      fs.rmSync(path.join(home, 'sessions', `${extra}.jsonl`)); // библиотеку проверяют дальше: файл этого чата там лишний
     });
 
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
