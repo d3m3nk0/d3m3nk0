@@ -51,6 +51,12 @@ function httpError(message, status) {
   return e;
 }
 
+/**
+ * Тело запроса. Обрезка длинного вывода может разрезать эмодзи пополам, а строгие
+ * разборщики JSON (Anthropic, llama.cpp) отвергают такую половинку: меняем её на «�».
+ */
+const toBody = (o) => JSON.stringify(o, (_k, v) => (typeof v === 'string' ? v.toWellFormed() : v));
+
 async function endpointRequest(url, init) {
   try {
     return await fetch(url, init);
@@ -104,6 +110,11 @@ async function* sseEvents(res) {
   if (buf.trim()) yield buf;
 }
 
+/** Соединение закрыли чисто, но ответ не завершён: обрыв, а не готовый ответ. */
+function unfinished() {
+  return Object.assign(new Error(tr('соединение оборвано посреди ответа ({error})', { error: tr('поток закончился без завершения') })), { code: 'D3_NETWORK' });
+}
+
 function dataLines(raw) {
   return raw
     .split('\n')
@@ -113,13 +124,17 @@ function dataLines(raw) {
 
 /* ------------------------------- Anthropic ------------------------------- */
 
+// Anthropic принимает в id только эти знаки, а у других серверов бывает «functions.x:0».
+const anthropicId = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, '_');
+
 function toAnthropicMessages(messages) {
   const out = [];
   for (const m of messages) {
     const content = [];
     for (const b of m.blocks || []) {
-      if (b.type === 'text' && b.text) content.push({ type: 'text', text: b.text });
-      else if (b.type === 'tool_use') content.push({ type: 'tool_use', id: b.id, name: b.name, input: b.input || {} });
+      // Текст из одних пробелов Anthropic отвергает (400), как и пустой.
+      if (b.type === 'text' && b.text?.trim()) content.push({ type: 'text', text: b.text });
+      else if (b.type === 'tool_use') content.push({ type: 'tool_use', id: anthropicId(b.id), name: b.name, input: b.input || {} });
       else if (b.type === 'tool_result') {
         // Anthropic принимает картинку прямо внутри tool_result.
         const inner = b.image?.data
@@ -128,7 +143,7 @@ function toAnthropicMessages(messages) {
               { type: 'image', source: { type: 'base64', media_type: b.image.media_type, data: b.image.data } },
             ]
           : b.content || '';
-        content.push({ type: 'tool_result', tool_use_id: b.id, content: inner, is_error: !!b.is_error });
+        content.push({ type: 'tool_result', tool_use_id: anthropicId(b.id), content: inner, is_error: !!b.is_error });
       }
     }
     if (!content.length) continue;
@@ -139,7 +154,7 @@ function toAnthropicMessages(messages) {
   return out;
 }
 
-async function runAnthropic({ config, system, messages, tools, onText, onToolStart, onReasoning, onOpen, signal }) {
+async function runAnthropic({ config, system, messages, tools, onText, onToolStart, onToolInput, onReasoning, onOpen, signal }) {
   const body = {
     model: config.model,
     max_tokens: config.maxTokens,
@@ -157,7 +172,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
       ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify(body),
+    body: toBody(body),
     signal,
   });
   if (!res.ok) {
@@ -172,6 +187,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
   let usage = null;
   let stopReason = null;
   const reason = watchReasoning(onReasoning);
+  let finished = false;
 
   for await (const raw of sseEvents(res)) {
     for (const data of dataLines(raw)) {
@@ -200,6 +216,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
           onText?.(d.text || '');
         } else if (d.type === 'input_json_delta' && current) {
           current.json += d.partial_json || '';
+          onToolInput?.();
         } else if (d.type === 'thinking_delta' && d.thinking) {
           reason(d.thinking); // только для показа, в блоки ответа не попадает
         }
@@ -219,12 +236,15 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
       } else if (ev.type === 'message_delta') {
         if (ev.usage) usage = { ...(usage || {}), ...ev.usage };
         if (ev.delta && ev.delta.stop_reason) stopReason = ev.delta.stop_reason;
+      } else if (ev.type === 'message_stop') {
+        finished = true;
       } else if (ev.type === 'error') {
         // overloaded_error посреди потока — та же перегрузка, что 529: можно повторить.
         throw httpError(ev.error?.message || tr('Ошибка потока Anthropic'), ev.error?.type === 'overloaded_error' ? 529 : undefined);
       }
     }
   }
+  if (!finished && !stopReason) throw unfinished();
   return { blocks, usage, stopReason };
 }
 
@@ -262,6 +282,9 @@ function toOpenAIMessages(system, messages) {
     const toolResults = (m.blocks || []).filter((b) => b.type === 'tool_result');
 
     if (m.role === 'assistant') {
+      // Ответ без текста и вызовов (модель только рассуждала): такое сообщение серверы
+      // отвергают (400) при каждом следующем запросе.
+      if (!texts.join('') && !toolUses.length) continue;
       const msg = { role: 'assistant', content: texts.join('\n') || null };
       if (toolUses.length) {
         msg.tool_calls = toolUses.map((t) => ({
@@ -311,6 +334,9 @@ const STREAM_WORD = '(?<![a-z])stream(?:ing|ed)?(?![a-z_])';
 const NO_STREAM = new RegExp(`${STREAM_WORD}[^.;\\n]{0,60}${REFUSAL}|${REFUSAL}[^.;\\n]{0,60}${STREAM_WORD}`, 'i');
 const noStreaming = (text) => NO_STREAM.test(String(text));
 
+/** Сервер не дал вызову id: свой, не повторяющийся в чате — по id окно находит результат вызова. */
+const ownCallId = (i) => `call_${Math.random().toString(36).slice(2, 10)}_${i}`;
+
 /** Аргументы вызова дописаны до конца: пусто или целый JSON. */
 function argsComplete(args) {
   if (!args.trim()) return true;
@@ -322,7 +348,7 @@ function argsComplete(args) {
   }
 }
 
-async function runOpenAI({ config, system, messages, tools, onText, onToolStart, onReasoning, onOpen, signal }) {
+async function runOpenAI({ config, system, messages, tools, onText, onToolStart, onToolInput, onReasoning, onOpen, signal }) {
   const body = {
     model: config.model,
     messages: toOpenAIMessages(system, messages),
@@ -345,7 +371,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
         // ключ не ждут, а «Bearer » без значения некоторые из них отвергают.
         ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
       },
-      body: JSON.stringify(payload),
+      body: toBody(payload),
       signal,
     });
 
@@ -399,6 +425,12 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
       } catch {
         continue;
       }
+      // Сбой посреди потока (llama.cpp, vLLM, OpenRouter) приходит событием error при коде 200.
+      if (ev.error) {
+        const status = [ev.error.code, ev.error.status].map(Number).find((n) => n >= 400 && n <= 599);
+        const text = String(ev.error.message || (typeof ev.error === 'string' ? ev.error : JSON.stringify(ev.error))).slice(0, 800);
+        throw httpError(tr('OpenAI-совместимый API {status}: {text}', { status: status || 'error', text }), status);
+      }
       if (ev.usage) usage = ev.usage;
       const choice = (ev.choices || [])[0];
       if (!choice) continue;
@@ -418,7 +450,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
         // новый id и имя после дописанных аргументов — это следующий вызов.
         const next = cur?.ownId && tc.id && tc.id !== cur.id && tc.function?.name && argsComplete(cur.args);
         if (!cur || next) {
-          cur = { idx, id: `call_${calls.length}`, ownId: false, name: '', args: '', announced: false };
+          cur = { idx, id: ownCallId(calls.length), ownId: false, name: '', args: '', announced: false };
           calls.push(cur);
           byIndex.set(idx, cur);
         }
@@ -427,7 +459,10 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
           cur.ownId = true;
         }
         if (tc.function?.name) cur.name = tc.function.name;
-        if (tc.function?.arguments) cur.args += tc.function.arguments;
+        if (tc.function?.arguments) {
+          cur.args += tc.function.arguments;
+          onToolInput?.();
+        }
         // Имя может прийти не в первом чанке вызова — объявляем, как только оно известно.
         if (cur.name && !cur.announced) {
           cur.announced = true;
@@ -438,6 +473,8 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
     }
     if (finished) break; // после [DONE] не ждём, пока сервер закроет соединение
   }
+  // Ни [DONE], ни finish_reason: аргументы вызова могли прийти не целиком.
+  if (!finished && !stopReason) throw unfinished();
 
   const blocks = [];
   if (text) blocks.push({ type: 'text', text });
@@ -463,7 +500,7 @@ function openAIWhole(raw, onText, onToolStart, onReasoning) {
   }
   for (const [i, tc] of (msg.tool_calls || []).entries()) {
     if (!tc.function?.name) continue;
-    const id = tc.id || `call_${i}`;
+    const id = tc.id || ownCallId(i);
     onToolStart?.({ id, name: tc.function.name });
     blocks.push({ type: 'tool_use', id, name: tc.function.name, input: safeJson(tc.function.arguments) });
   }

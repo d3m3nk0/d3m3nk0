@@ -151,6 +151,22 @@ function backgroundUsage(entries) {
   return total;
 }
 
+/**
+ * Дописать запись. Последняя строка журнала может быть оборвана (выключился компьютер,
+ * кончилось место): без переноса новая запись приклеилась бы к ней и тоже пропала.
+ */
+function appendEntry(file, entry) {
+  const fd = fs.openSync(file, 'a+');
+  try {
+    const { size } = fs.fstatSync(fd);
+    const last = Buffer.alloc(1);
+    const torn = size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0a;
+    fs.writeFileSync(fd, `${torn ? '\n' : ''}${JSON.stringify({ ts: Date.now(), entry })}\n`, 'utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 class Session {
   /** @param {string} [id] @param {{ workdir?: string, agent?: string }} [opts] папка, где идёт разговор, и добавленный агент */
   constructor(id, { workdir, agent } = {}) {
@@ -166,7 +182,7 @@ class Session {
   }
 
   append(entry) {
-    fs.appendFileSync(this.file, JSON.stringify({ ts: Date.now(), entry }) + '\n', 'utf8');
+    appendEntry(this.file, entry);
     if (!this.named && isUserText(entry)) this.ensureName();
     if (!this.workdirSaved && isUserText(entry)) this.ensureWorkdir();
   }
@@ -178,7 +194,7 @@ class Session {
     const saved = scanJournal(this.file);
     const meta = { ...(this.workdir && !saved.workdir && { workdir: this.workdir }), ...(this.agent && !saved.agent && { agent: this.agent }) };
     if (!Object.keys(meta).length) return;
-    fs.appendFileSync(this.file, JSON.stringify({ ts: Date.now(), entry: { kind: 'meta', meta } }) + '\n', 'utf8');
+    appendEntry(this.file, { kind: 'meta', meta });
   }
 
   /**
@@ -197,7 +213,7 @@ class Session {
     const fresh = sessionName(firstText);
     if (!fresh) return; // одни символы — имени нет, в списке будет начало сообщения
     this.meta = { name: fresh };
-    fs.appendFileSync(this.file, JSON.stringify({ ts: Date.now(), entry: { kind: 'meta', meta: this.meta } }) + '\n', 'utf8');
+    appendEntry(this.file, { kind: 'meta', meta: this.meta });
   }
 
   static exists(id) {
@@ -236,7 +252,7 @@ class Session {
     const file = Session.fileOf(id);
     if (!fs.existsSync(file)) throw new Error(tr('Сессия не найдена: {id}', { id }));
     const name = cleanManualName(rawName);
-    fs.appendFileSync(file, JSON.stringify({ ts: Date.now(), entry: { kind: 'meta', meta: { name, source: 'manual' } } }) + '\n', 'utf8');
+    appendEntry(file, { kind: 'meta', meta: { name, source: 'manual' } });
     return name;
   }
 

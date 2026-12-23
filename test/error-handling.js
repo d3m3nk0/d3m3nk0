@@ -110,6 +110,32 @@ async function main() {
     assert.strictEqual(fs.readdirSync(HOME).filter((f) => f.startsWith('config.json.broken-')).length, 1);
   });
 
+  await check('config: файл с BOM (сохранён Блокнотом или PowerShell) читается', () => {
+    fs.writeFileSync(config.CONFIG_FILE, '\ufeff{ "model": "своя" }');
+    const { result, warnings } = quiet(() => config.loadConfig());
+    assert.strictEqual(result.model, 'своя');
+    assert.deepStrictEqual(warnings, []);
+  });
+
+  await check('config: сбой посреди записи (кончилось место) не стирает прежние настройки', () => {
+    quiet(() => config.saveConfig({ model: 'прежняя' }));
+    const real = fs.writeFileSync;
+    fs.writeFileSync = (file, text, ...rest) => {
+      real(file, String(text).slice(0, 40), ...rest);
+      throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+    };
+    try {
+      assert.throws(() => config.saveConfig({ model: 'новая' }), /ENOSPC/);
+    } finally {
+      fs.writeFileSync = real;
+    }
+    assert.strictEqual(quiet(() => config.loadConfig()).result.model, 'прежняя');
+    assert.strictEqual(config.configLoadError(), null);
+    assert.deepStrictEqual(fs.readdirSync(config.SESSIONS_DIR).filter((f) => f.endsWith('.tmp')), [], 'остался черновик с ключами');
+    config.saveConfig({ model: 'новая' });
+    assert.strictEqual(config.loadConfig().model, 'новая');
+  });
+
   await check('config: JSON не объект (массив, null) — тоже ошибка, а не «пустые настройки»', () => {
     for (const text of ['[]', 'null', '"строка"']) {
       fs.writeFileSync(config.CONFIG_FILE, text);
@@ -238,6 +264,29 @@ async function main() {
     );
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.started, true);
+  });
+
+  await check('автозапуск: сервер открыл порт, но молчит, пока читает модель, — ждём дальше', async () => {
+    const file = path.join(TMP_ROOT, 'start-slow.cmd');
+    fs.writeFileSync(file, 'echo');
+    let asked = 0;
+    const srv = await serve((_req, res) => {
+      if (++asked > 2) res.end(JSON.stringify({ data: [{ id: 'm' }] }));
+    });
+    let first = true;
+    try {
+      const r = await ensureServer({ baseUrl: srv.url, model: 'm', startCommand: file }, {
+        probe: async (p, o) => {
+          if (!first) return probeProfile(p, o);
+          first = false;
+          return notRunning();
+        },
+        launch: () => {}, pollMs: 5, probeTimeoutMs: 300, timeoutMs: 10000,
+      });
+      assert.deepStrictEqual([r.ok, r.started], [true, true], r.error);
+    } finally {
+      await srv.close();
+    }
   });
 
   /* --------------------------------- MCP --------------------------------- */

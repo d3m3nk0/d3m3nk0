@@ -628,6 +628,7 @@
     ['сервер модели на этом компьютере не запущен?', 'is the model server on this computer not running?', 'le serveur du modèle n’est-il pas lancé sur cet ordinateur ?'],
     ['Сеть недоступна: {url} ({detail})', 'Network unavailable: {url} ({detail})', 'Réseau indisponible : {url} ({detail})'],
     ['соединение оборвано посреди ответа ({error})', 'connection dropped in the middle of the reply ({error})', 'connexion coupée au milieu de la réponse ({error})'],
+    ['поток закончился без завершения', 'the stream ended before the reply was complete', 'le flux s’est terminé avant la fin de la réponse'],
     ['Ошибка потока Anthropic', 'Anthropic stream error', 'Erreur du flux Anthropic'],
     ['модель «{model}» не найдена на сервере, проверьте название', 'model “{model}” was not found on the server, check the name', 'modèle « {model} » introuvable sur le serveur, vérifiez le nom'],
     ['OpenAI-совместимый API {status}: {text}', 'OpenAI-compatible API {status}: {text}', 'API compatible OpenAI {status} : {text}'],

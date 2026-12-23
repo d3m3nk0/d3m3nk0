@@ -212,7 +212,7 @@ async function probeProfile(profile, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
   try {
     return await probeWith(url, headers, ctl.signal, profile);
   } catch (e) {
-    if (ctl.signal.aborted) return { ok: false, error: tr('Сервер {url} не ответил за {sec} с', { url: profile.baseUrl, sec: Math.round(timeoutMs / 1000) }) };
+    if (ctl.signal.aborted) return { ok: false, timeout: true, error: tr('Сервер {url} не ответил за {sec} с', { url: profile.baseUrl, sec: Math.round(timeoutMs / 1000) }) };
     throw e;
   } finally {
     clearTimeout(timer);

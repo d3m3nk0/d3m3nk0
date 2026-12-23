@@ -249,6 +249,21 @@ async function main() {
     await srv.close();
   }
 
+  await check('журнал: после оборванной последней строки новые записи не пропадают', () => {
+    const say = (text) => ({ kind: 'message', message: { role: 'user', blocks: [{ type: 'text', text }] } });
+    const id = '20261205-120000-torn';
+    const tear = () => fs.appendFileSync(Session.fileOf(id), '{"ts":1,"entry":{"kind":"mess');
+    new Session(id).append(say('один'));
+    tear();
+    new Session(id).append(say('два'));
+    tear();
+    Session.rename(id, 'Моё имя');
+    const { messages, meta } = Session.load(id);
+    assert.deepStrictEqual(messages.map((m) => m.blocks[0].text), ['один', 'два']);
+    assert.strictEqual(meta.name, 'Моё имя');
+    assert.ok(!/\n\n/.test(fs.readFileSync(Session.fileOf(id), 'utf8')), 'лишние пустые строки');
+  });
+
   await check('id сессии с «../» отвергается: new Session, load, exists', () => {
     for (const bad of ['../evil', '..\\evil', 'a/b', '']) {
       if (bad) assert.throws(() => new Session(bad), /id/, `new Session(${bad})`);

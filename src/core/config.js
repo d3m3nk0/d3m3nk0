@@ -95,7 +95,8 @@ function readSaved() {
     return { saved: {}, error: e };
   }
   try {
-    const saved = JSON.parse(text);
+    // Блокнот и PowerShell 5 сохраняют UTF-8 с BOM: JSON.parse его не понимает.
+    const saved = JSON.parse(text.replace(/^\ufeff/, ''));
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('config.json: ожидался объект JSON');
     return { saved, error: null };
   } catch (e) {
@@ -122,6 +123,43 @@ function configLoadError() {
   return lastLoadError ? String(lastLoadError.message || lastLoadError) : null;
 }
 
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Записать config.json целиком или никак: сначала файл рядом, потом замена. Прямая
+ * запись обнуляет файл: сбой посреди неё стёр бы ключи, а окно, терминал и значок
+ * сервера читали бы половину. Черновик лежит в sessions: туда инструментам агента
+ * нельзя, а в нём те же ключи.
+ */
+function writeWhole(text) {
+  let target = CONFIG_FILE;
+  let mode;
+  try {
+    target = fs.realpathSync(CONFIG_FILE); // ссылку на файл не заменяем самим файлом
+    mode = fs.statSync(target).mode & 0o777;
+  } catch {
+    // файла ещё нет
+  }
+  const draft = path.join(SESSIONS_DIR, `config-${process.pid}.tmp`);
+  try {
+    fs.writeFileSync(draft, text, { encoding: 'utf8', mode });
+    if (mode !== undefined) fs.chmodSync(draft, mode);
+    for (let i = 0; ; i++) {
+      try {
+        fs.renameSync(draft, target);
+        return;
+      } catch (e) {
+        // Windows: файл на миг открыт другой программой. Не проходит совсем (другой диск) — пишем прямо.
+        if (i < 10 && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) pause(20);
+        else break;
+      }
+    }
+    fs.writeFileSync(target, text, 'utf8');
+  } finally {
+    fs.rmSync(draft, { force: true });
+  }
+}
+
 function saveConfig(patch) {
   const next = { ...loadConfig(), ...patch };
   ensureHome();
@@ -133,7 +171,7 @@ function saveConfig(patch) {
     console.warn(`d3m3nk0: прежний config.json сохранён как ${path.basename(backup)}`);
     lastLoadError = null;
   }
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2), 'utf8');
+  writeWhole(JSON.stringify(next, null, 2));
   return next;
 }
 

@@ -135,6 +135,8 @@ async function runWithRetry({ runTurn, opts, config, signal, onInfo = () => {} }
             arm(idleMs);
             opts.onToolStart?.(i);
           },
+          // Аргументы вызова (текст большого файла) идут минутами: поток не молчит.
+          onToolInput: () => arm(idleMs),
         });
         return { ...res, model };
       } catch (e) {
