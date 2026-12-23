@@ -118,13 +118,17 @@ function dataLines(raw) {
 
 /* ------------------------------- Anthropic ------------------------------- */
 
+// Anthropic принимает в id только эти знаки, а у других серверов бывает «functions.x:0».
+const anthropicId = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, '_');
+
 function toAnthropicMessages(messages) {
   const out = [];
   for (const m of messages) {
     const content = [];
     for (const b of m.blocks || []) {
-      if (b.type === 'text' && b.text) content.push({ type: 'text', text: b.text });
-      else if (b.type === 'tool_use') content.push({ type: 'tool_use', id: b.id, name: b.name, input: b.input || {} });
+      // Текст из одних пробелов Anthropic отвергает (400), как и пустой.
+      if (b.type === 'text' && b.text?.trim()) content.push({ type: 'text', text: b.text });
+      else if (b.type === 'tool_use') content.push({ type: 'tool_use', id: anthropicId(b.id), name: b.name, input: b.input || {} });
       else if (b.type === 'tool_result') {
         // Anthropic принимает картинку прямо внутри tool_result.
         const inner = b.image?.data
@@ -133,7 +137,7 @@ function toAnthropicMessages(messages) {
               { type: 'image', source: { type: 'base64', media_type: b.image.media_type, data: b.image.data } },
             ]
           : b.content || '';
-        content.push({ type: 'tool_result', tool_use_id: b.id, content: inner, is_error: !!b.is_error });
+        content.push({ type: 'tool_result', tool_use_id: anthropicId(b.id), content: inner, is_error: !!b.is_error });
       }
     }
     if (!content.length) continue;

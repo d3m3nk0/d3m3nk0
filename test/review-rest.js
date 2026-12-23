@@ -189,6 +189,16 @@ async function main() {
     assert.strictEqual(call[1].tool_calls.length, 1, 'вызов без текста остаётся');
   });
 
+  await check('история для Anthropic: нет текста из одних пробелов, id вызовов — из разрешённых знаков', () => {
+    const [ask, answer] = toAnthropicMessages([
+      { role: 'assistant', blocks: [{ type: 'text', text: '\n\n' }, { type: 'tool_use', id: 'functions.read_file:0', name: 'read_file', input: {} }] },
+      { role: 'user', blocks: [{ type: 'tool_result', id: 'functions.read_file:0', content: 'ok' }] },
+    ]);
+    assert.deepStrictEqual(ask.content.map((b) => b.type), ['tool_use']);
+    assert.match(ask.content[0].id, /^[A-Za-z0-9_-]+$/);
+    assert.strictEqual(answer.content[0].tool_use_id, ask.content[0].id);
+  });
+
   /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
 
   await check('разрешать всегда: для интерпретаторов и оболочек правило не предлагается и не действует', () => {
