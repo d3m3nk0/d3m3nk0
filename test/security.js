@@ -154,6 +154,48 @@ async function main() {
     assert.doesNotMatch(inWork, /FAKE-TEST-KEY/, inWork);
   });
 
+  await check('копии config.json рядом с ним закрыты: чтение, запись, поиск, список; память и скиллы — как раньше', async () => {
+    const KEY = 'FAKE-COPY-KEY-0000';
+    const copies = ['config.json.broken-20261223', 'config.backup-20261223.json', 'config.json.bak', 'Config-old.txt'];
+    for (const name of copies) fs.writeFileSync(path.join(HOME, name), KEY);
+    const near = ['memory/MEMORY.md', 'memory/config.md', 'skills/config-help/SKILL.md', 'my-config.txt'];
+    for (const name of near) {
+      fs.mkdirSync(path.dirname(path.join(HOME, name)), { recursive: true });
+      fs.writeFileSync(path.join(HOME, name), 'обычный текст');
+    }
+    const link = path.join(TMP, 'home-link');
+    let linked = true;
+    try {
+      linkDir(HOME, link);
+    } catch {
+      linked = false; // ссылку создать не дали — остальное проверяем и без неё
+    }
+    // Папка настроек внутри рабочей; она же — снаружи, с разрешением yolo.
+    for (const c of [{ workdir: TMP }, { workdir: HOME }, { workdir: work, allowOutside: true }]) {
+      for (const name of copies) {
+        for (const base of linked ? [HOME, link] : [HOME]) {
+          const file = path.join(base, name);
+          if (base === link && c.workdir === HOME) continue;
+          await rejects(runTool('read_file', { path: file }, c), /Доступ закрыт/);
+          await rejects(runTool('grep_search', { path: file, pattern: 'FAKE' }, c), /Доступ закрыт/);
+          await rejects(runTool('write_file', { path: file, content: 'x' }, c), /Доступ закрыт/);
+          await rejects(runTool('edit_file', { path: file, old_string: 'FAKE', new_string: 'x' }, c), /Доступ закрыт/);
+        }
+        assert.strictEqual(fs.readFileSync(path.join(HOME, name), 'utf8'), KEY);
+      }
+      await rejects(runTool('write_file', { path: path.join(HOME, 'config.new.json'), content: 'x' }, c), /Доступ закрыт/);
+      for (const name of near) assert.match(await runTool('read_file', { path: path.join(HOME, name) }, c), /обычный текст/, name);
+      assert.strictEqual(await runTool('grep_search', { path: HOME, pattern: 'FAKE-COPY' }, c), 'Совпадений нет');
+      const seen = `${await runTool('list_dir', { path: HOME }, c)}\n${await runTool('glob_search', { path: HOME, pattern: '**/*' }, c)}`;
+      for (const name of copies) assert.ok(!seen.includes(name), `виден ${name}`);
+      for (const name of near) assert.ok(seen.includes(name), `пропал ${name}`);
+    }
+    // config.json обычного проекта — не настройки агента.
+    fs.writeFileSync(path.join(work, 'config.json.bak'), 'проект');
+    assert.match(await runTool('read_file', { path: 'config.json.bak' }, ctx), /проект/);
+    if (linked) fs.unlinkSync(link);
+  });
+
   await check('ссылка на папку с ключами тоже закрыта', async () => {
     if (!linked) return SKIP;
     linkDir(path.join(work, '.d3m3nk0'), path.join(work, 'keys'));
