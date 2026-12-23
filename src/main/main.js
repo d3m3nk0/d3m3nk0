@@ -24,7 +24,7 @@ const { switchServer, choicesFor, trayServer, listProcesses, killTree } = requir
 const { createTray, copyId, wakeHidden, answerWakes, SERVER_QUIT, FOCUS } = require('./tray');
 const creator = require('../core/creator');
 const updater = require('../core/updater');
-const { defenderConfig } = require('../core/defender');
+const { defenderConfig, cloudReceivers } = require('../core/defender');
 const { cautiousState, isUncensored } = require('../core/cautious');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
@@ -1105,6 +1105,7 @@ ipcMain.handle('usage:get', () => ({
   background: agent ? agent.memoryInfo().background : null,
   model: live().model,
   provider: live().activeProfileName || providerLabel(live()),
+  cloud: cloudReceivers(live()).length > 0, // хоть что-то уходит в сеть: там есть и ключ, и его предел
 }));
 
 // Вложения: вставленный скриншот (байты) или перетащенный файл (путь) → в рабочую папку.
