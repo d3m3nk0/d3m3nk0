@@ -227,6 +227,20 @@ async function main() {
       assert.match(await evaluate(`rawText.get([...document.querySelectorAll('#transcript > .msg.assistant')].at(-1))`), /слово60 $/);
     });
 
+    await check('история: у вызовов с одинаковым id в разных ходах — свои результаты', async () => {
+      const turn = (n) => [
+        { role: 'user', blocks: [{ type: 'text', text: `ход ${n}` }] },
+        { role: 'assistant', blocks: [{ type: 'tool_use', id: 'call_0', name: 'list_dir', input: { path: String(n) } }] },
+        { role: 'user', blocks: [{ type: 'tool_result', id: 'call_0', content: `вывод ${n}`, is_error: n === 1 }] },
+      ];
+      try {
+        await evaluate(`renderHistory(${JSON.stringify([...turn(1), ...turn(2)])})`);
+        assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('.tool')].map((n) => [n.querySelector('.tool-output').textContent, n.classList.contains('err')])`), [['вывод 1', true], ['вывод 2', false]]);
+      } finally {
+        await evaluate(`window.d3.history().then(renderHistory)`);
+      }
+    });
+
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
       const file = path.join(work, 'agent.permissions.json');
       fs.writeFileSync(file, '{');

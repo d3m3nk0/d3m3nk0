@@ -904,11 +904,10 @@ function renderHistory(messages) {
     showEmptyState();
     return;
   }
-  const resultsById = new Map();
-  for (const m of messages) {
-    for (const b of m.blocks || []) if (b.type === 'tool_result') resultsById.set(b.id, b);
-  }
-  for (const m of messages) {
+  // Результат — в сообщении сразу после вызова. По всему чату искать нельзя: сервер без
+  // своих id даёт «call_0» каждому ходу (providers.js).
+  const resultOf = (at, id) => messages[at + 1]?.blocks?.find((b) => b.type === 'tool_result' && b.id === id);
+  for (const [at, m] of messages.entries()) {
     for (const b of m.blocks || []) {
       if (b.type === 'text' && b.text.trim()) {
         if (m.role === 'user') {
@@ -917,7 +916,7 @@ function renderHistory(messages) {
         } else addAssistant(b.text, m.usage);
       } else if (b.type === 'tool_use') {
         addToolCard(b.id, b.name, b.input);
-        const res = resultsById.get(b.id);
+        const res = resultOf(at, b.id);
         if (res) updateToolCard(b.id, !res.is_error, res.content, res.image, { live: false });
       }
     }
