@@ -35,6 +35,7 @@ const { attachFile } = require('../src/core/attachments');
 const { McpManager } = require('../src/core/mcp');
 const { launchServer } = require('../src/core/autostart');
 const { runTurn, noStreaming } = require('../src/core/providers');
+const { runWithRetry } = require('../src/core/resilience');
 
 let failed = false;
 async function check(name, fn) {
@@ -61,7 +62,7 @@ async function withServer(reply, fn) {
   const started = [];
   try {
     const turn = () => runTurn({ config, system: 's', messages: [{ role: 'user', blocks: [{ type: 'text', text: 'а' }] }], tools: [], onToolStart: (c) => started.push(c.id) });
-    await fn({ turn, seen, started });
+    await fn({ turn, seen, started, config });
   } finally {
     server.closeAllConnections();
     server.close();
@@ -121,6 +122,34 @@ async function main() {
       assert.strictEqual(seen.length, 1, 'повтор скрыл бы настоящую ошибку');
     });
   });
+  await check('поток: долгие аргументы вызова (большой файл) — не тишина, тайм-аут их не обрывает', async () => {
+    const pause = () => new Promise((r) => setTimeout(r, 100));
+    const parts = ['{"path":"a","content":"', ...Array(10).fill('строка '), '"}'];
+    const wire = {
+      openai: (p, i) => ({ choices: [{ delta: { tool_calls: [{ index: 0, ...(i ? {} : { id: 'a' }), function: { ...(i ? {} : { name: 'write_file' }), arguments: p } }] } }] }),
+      anthropic: (p) => ({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: p } }),
+    };
+    for (const provider of ['openai', 'anthropic']) {
+      await withServer(async (_body, res) => {
+        const send = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        if (provider === 'anthropic') send({ type: 'content_block_start', content_block: { type: 'tool_use', id: 'a', name: 'write_file' } });
+        for (const [i, p] of parts.entries()) {
+          send(wire[provider](p, i));
+          await pause();
+        }
+        if (provider === 'anthropic') {
+          send({ type: 'content_block_stop' });
+          send({ type: 'message_delta', delta: { stop_reason: 'tool_use' } });
+        } else send({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] });
+        res.end();
+      }, async ({ config }) => {
+        const r = await runWithRetry({ runTurn, config: { ...config, provider, idleTimeoutMs: 600, responseTimeoutMs: 5000 }, opts: { system: 's', messages: [], tools: [] } });
+        assert.strictEqual(r.blocks[0].input.content, 'строка '.repeat(10), provider);
+      });
+    }
+  });
+
   /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
 
   await check('разрешать всегда: для интерпретаторов и оболочек правило не предлагается и не действует', () => {

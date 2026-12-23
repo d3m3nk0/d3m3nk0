@@ -139,7 +139,7 @@ function toAnthropicMessages(messages) {
   return out;
 }
 
-async function runAnthropic({ config, system, messages, tools, onText, onToolStart, onReasoning, onOpen, signal }) {
+async function runAnthropic({ config, system, messages, tools, onText, onToolStart, onToolInput, onReasoning, onOpen, signal }) {
   const body = {
     model: config.model,
     max_tokens: config.maxTokens,
@@ -200,6 +200,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
           onText?.(d.text || '');
         } else if (d.type === 'input_json_delta' && current) {
           current.json += d.partial_json || '';
+          onToolInput?.();
         } else if (d.type === 'thinking_delta' && d.thinking) {
           reason(d.thinking); // только для показа, в блоки ответа не попадает
         }
@@ -322,7 +323,7 @@ function argsComplete(args) {
   }
 }
 
-async function runOpenAI({ config, system, messages, tools, onText, onToolStart, onReasoning, onOpen, signal }) {
+async function runOpenAI({ config, system, messages, tools, onText, onToolStart, onToolInput, onReasoning, onOpen, signal }) {
   const body = {
     model: config.model,
     messages: toOpenAIMessages(system, messages),
@@ -427,7 +428,10 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
           cur.ownId = true;
         }
         if (tc.function?.name) cur.name = tc.function.name;
-        if (tc.function?.arguments) cur.args += tc.function.arguments;
+        if (tc.function?.arguments) {
+          cur.args += tc.function.arguments;
+          onToolInput?.();
+        }
         // Имя может прийти не в первом чанке вызова — объявляем, как только оно известно.
         if (cur.name && !cur.announced) {
           cur.announced = true;
