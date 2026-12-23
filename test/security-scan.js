@@ -278,6 +278,7 @@ async function main() {
     assert.deepStrictEqual(cloudReceivers({ baseUrl: 'https://api.example.com/v1' }), ['api.example.com']);
     assert.deepStrictEqual(cloudReceivers({ ...local, backgroundConfig: { baseUrl: 'https://bg.example.com/v1' } }), ['bg.example.com']);
     assert.strictEqual(cloudReceivers({ ...local, model: 'big:cloud' }).length, 1);
+    assert.deepStrictEqual(cloudReceivers({ ...local, fallbackModels: ['small', 'big:120b-cloud'] }), ['big:120b-cloud'], 'запасная модель');
     assert.strictEqual(cloudReceivers({ baseUrl: 'мусор' }).length, 1, 'непонятный адрес — спросить');
     assert.strictEqual(cloudReceivers({ baseUrl: 'https://localhost.example.com' }).length, 1);
   });

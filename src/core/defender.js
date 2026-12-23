@@ -23,10 +23,11 @@ function defenderConfig(config) {
 
 /**
  * Кому, кроме этого компьютера, уйдёт история чата: [адрес]. Пусто — модель
- * локальная. Фоновый профиль тоже считается: он сжимает ту же историю.
+ * локальная. Фоновый профиль тоже считается: он сжимает ту же историю. И запасные
+ * модели: при сбое основной тот же чат уйдёт им.
  */
 function cloudReceivers(config) {
-  return [config, config?.backgroundConfig].filter(Boolean).flatMap(({ baseUrl, model }) => {
+  return [config, config?.backgroundConfig].filter(Boolean).flatMap(({ baseUrl, model, fallbackModels }) => {
     let host;
     try {
       host = new URL(baseUrl).hostname;
@@ -34,7 +35,8 @@ function cloudReceivers(config) {
       return [String(baseUrl || '?')]; // адрес не разобрать — лучше спросить
     }
     if (!/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(host)) return [host];
-    return /[:-]cloud$/i.test(String(model || '')) ? [String(model)] : []; // облачная модель через местную Ollama
+    const models = [model, ...(Array.isArray(fallbackModels) ? fallbackModels : [])];
+    return models.map((m) => String(m || '')).filter((m) => /[:-]cloud$/i.test(m)); // облачная модель через местную Ollama
   });
 }
 
