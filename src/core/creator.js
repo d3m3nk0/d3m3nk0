@@ -78,6 +78,10 @@ async function startCopy(repo) {
     cwd: repo, env, detached: true, stdio: 'ignore', windowsHide: true,
   });
   child.on('error', () => {});
+  // Окно копии закрыли руками: её номер Windows может отдать чужой программе, а stopCopy() завершил бы её.
+  child.on('exit', () => {
+    if (copyPid === child.pid) copyPid = null;
+  });
   child.unref();
   copyPid = child.pid;
   return copyPid;

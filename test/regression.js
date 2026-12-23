@@ -1416,6 +1416,26 @@ async function main() {
     assert.ok(!/Режим создателя/.test(buildSystemPrompt({ provider: 'openai', model: 'm', workdir: copy })));
   });
 
+  await check('режим создателя: копия закрылась сама — останавливать нечего, чужой процесс не заденет', async () => {
+    const creator = require('../src/core/creator');
+    const repo = path.join(TMP_ROOT, 'creator-closed');
+    fs.mkdirSync(repo, { recursive: true });
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'd3m3nk0', scripts: { start: 'node start.js' } }));
+    fs.writeFileSync(path.join(repo, 'start.js'), "require('node:fs').writeFileSync('started', '');");
+    const pid = await creator.startCopy(repo);
+    const alive = () => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 100 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(fs.existsSync(path.join(repo, 'started')), 'копия не запускалась');
+    assert.strictEqual(await creator.stopCopy(), false);
+  });
+
   await check('режим создателя: перенос в основную версию — только закоммиченное, после тестов, fast-forward', async () => {
     const creator = require('../src/core/creator');
     const { execFileSync } = require('node:child_process');
