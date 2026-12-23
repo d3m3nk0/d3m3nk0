@@ -1135,6 +1135,21 @@ async function testTools() {
     assert.strictEqual(fs.readFileSync(file, 'utf8'), 'a\r\nd\ne\n');
   });
 
+  await check('запись без content и правка без new_string — отказ, файл цел; пустая строка — можно', async () => {
+    const wd = tmpDir('no-text');
+    const c = { workdir: wd };
+    const file = path.join(wd, 'a.txt');
+    fs.writeFileSync(file, 'важное\n');
+    await assert.rejects(runTool('write_file', { path: 'a.txt' }, c), /content: файл не изменён/);
+    await assert.rejects(runTool('edit_file', { path: 'a.txt', old_string: 'важное' }, c), /new_string: файл не изменён/);
+    await assert.rejects(runTool('edit_file', { path: 'a.txt', old_string: 'в', new_string: null, replace_all: true }, c), /new_string/);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), 'важное\n');
+    await runTool('edit_file', { path: 'a.txt', old_string: 'важное', new_string: '' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), '\n');
+    await runTool('write_file', { path: 'a.txt', content: '' }, c);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), '');
+  });
+
   const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {

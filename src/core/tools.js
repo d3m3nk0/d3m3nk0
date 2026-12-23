@@ -335,6 +335,11 @@ function toGlobRegex(pattern) {
   return new RegExp(out + '$', 'i');
 }
 
+/** Модель забыла поле или прислала не текст: без проверки файл стал бы пустым или получил слово «undefined». */
+function needText(input, name) {
+  if (typeof input[name] !== 'string') throw new Error(tr('Нет текста в поле {name}: файл не изменён', { name }));
+}
+
 /** Текст файла: UTF-8 или UTF-16 с меткой (так пишет «>» в PowerShell). utf8: false — часть букв не прочиталась. */
 function decodeFile(buf) {
   if (buf[0] === 0xff && buf[1] === 0xfe) return { text: new TextDecoder('utf-16le').decode(buf), utf8: false, utf16: true };
@@ -508,9 +513,10 @@ const tools = [
     },
     async run(input, ctx) {
       const file = resolvePath(input, ctx);
+      needText(input, 'content');
       await fsp.mkdir(path.dirname(file), { recursive: true });
-      await fsp.writeFile(file, input.content ?? '', 'utf8');
-      return tr('Записан {file} ({bytes} байт)', { file, bytes: Buffer.byteLength(input.content ?? '', 'utf8') });
+      await fsp.writeFile(file, input.content, 'utf8');
+      return tr('Записан {file} ({bytes} байт)', { file, bytes: Buffer.byteLength(input.content, 'utf8') });
     },
   },
   {
@@ -533,6 +539,7 @@ const tools = [
       // Пустой old_string «находится» везде: с replace_all он разрезал бы файл
       // по каждой букве, поэтому такой вызов отвергаем сразу.
       if (!String(input.old_string ?? '')) throw new Error(tr('old_string пуст — нечего заменять'));
+      needText(input, 'new_string');
       const { text, utf8 } = decodeFile(await fsp.readFile(file));
       // Записанный обратно как UTF-8, такой файл потерял бы все буквы, а не только в месте правки.
       if (!utf8) throw new Error(tr('Файл не в UTF-8: правка испортила бы остальной текст, он не изменён. Правь командой с нужной кодировкой'));

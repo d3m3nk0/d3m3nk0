@@ -677,6 +677,7 @@
       'The file is not UTF-8: editing would damage the rest of the text, so it was not changed. Edit it with a command that sets the encoding',
       'Le fichier n’est pas en UTF-8 : la modification abîmerait le reste du texte, il n’a pas été changé. Modifie-le avec une commande qui précise l’encodage',
     ],
+    ['Нет текста в поле {name}: файл не изменён', 'No text in the {name} field: the file was not changed', 'Pas de texte dans le champ {name} : le fichier n’a pas été changé'],
     ['old_string пуст — нечего заменять', 'old_string is empty: nothing to replace', 'old_string est vide : rien à remplacer'],
     ['old_string не найден в файле', 'old_string was not found in the file', 'old_string introuvable dans le fichier'],
     ['old_string встречается {count} раз; уточни фрагмент или включи replace_all', 'old_string occurs {count} times; make the fragment more specific or enable replace_all', 'old_string apparaît {count} fois ; précise le fragment ou active replace_all'],
