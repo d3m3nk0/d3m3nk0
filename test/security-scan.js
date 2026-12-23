@@ -267,6 +267,13 @@ async function main() {
     await assert.rejects(scan.runScan({}, { platform: 'win32', run: fakeRun(calm()), signal: ac.signal }), /прервано/);
   });
 
+  await check('файл без возможности подписи (.bat) — «подписи нет», а не «не подтверждена»; с издателем — не подтверждена', () => {
+    const file = 'C:\\Users\\r\\AppData\\Roaming\\go.bat';
+    const fact = (sign) => scan.analyze({ autostart: { entries: [{ where: 'Run', name: 'go', command: file, enabled: true }] } }, { signatures: { [file]: sign } }).findings.map((f) => f.fact).join();
+    assert.match(fact({ status: 'UnknownError' }), /\(подписи нет\)/);
+    assert.match(fact({ status: 'UnknownError', signer: 'Кто-то' }), /\(подпись не подтверждена\)/);
+  });
+
   await check('не Windows — понятный отказ', async () => {
     await assert.rejects(scan.runScan({}, { platform: 'linux', run: fakeRun(calm()) }), /только в Windows/);
   });
