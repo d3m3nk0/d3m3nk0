@@ -42,7 +42,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { tr } = require('../i18n/i18n');
 const { coveredByProgramRule, isAlwaysAllowed, isInterpreter, programOf } = require('./permissions');
-const { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, WRITE_HINTS } = require('./dangerous');
+const { isDangerous, fileDeletions, hiddenLaunches, gitDiscards, commandCwd, splitCommand, stripPrefixes, innerCommands, parseGit, baseProgram, WRITE_HINTS } = require('./dangerous');
 const { alwaysAsks } = require('./command-risks');
 const { outsidePaths } = require('./outside-paths');
 const { creatorBlock } = require('./creator');
@@ -443,18 +443,19 @@ const WRITE_PROGRAMS = new Set([
 
 const baseName = (w) => String(w).split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|com|ps1)$/, '');
 
-/** Обёртки, внутри которых другая команда: cmd /c "…", powershell -Command "…". */
-function unwrap(words) {
-  const prog = baseName(words[0]?.v || '');
-  if (prog === 'cmd') {
-    const i = words.findIndex((w) => /^\/[ck]$/i.test(w.v));
-    if (i > 0) return words.slice(i + 1).map((w) => w.v).join(' ');
-  }
-  if (prog === 'powershell' || prog === 'pwsh') {
-    const i = words.findIndex((w) => /^-(?:c|command)$/i.test(w.v));
-    if (i > 0) return words.slice(i + 1).map((w) => w.v).join(' ');
-  }
-  return null;
+/** Та же часть команды без обёрток: (git push), git.exe push, sudo git push, git -C . push → git push. */
+function plainSegments(command) {
+  return splitCommand(command).flatMap((raw) => {
+    const words = stripPrefixes(raw);
+    if (!words.length) return [];
+    const prog = baseProgram(words[0]);
+    const out = [[prog, ...words.slice(1)]];
+    if (prog === 'git') {
+      const { sub, args } = parseGit(words);
+      out.push([prog, sub, ...args]);
+    }
+    return out.map((w) => normCommand(w.join(' ')));
+  });
 }
 
 /** Похожие на путь части слова: @файл, имя=@файл, --opt=файл, -Param:файл, (gc файл). */
@@ -479,21 +480,22 @@ const OPAQUE = /\$[\w{(:]|%[\w]+%|`|\^|-e(?:nc|ncodedcommand)?\s|frombase64strin
 
 /**
  * Что команда читает и пишет (эвристика).
- *   segments — нормализованные команды (с развёрнутыми cmd /c, powershell -c);
+ *   segments — нормализованные команды (с развёрнутыми cmd /c, powershell -c, bash -c…);
  *   reads / writes — абсолютные пути; opaque — пути могли не распознаться.
  */
 function analyzeCommand(command, cwd, depth = 0) {
   const res = { segments: [], reads: [], writes: [], opaque: OPAQUE.test(String(command || '')), writeish: false };
+  res.segments.push(...plainSegments(command));
   for (const words of tokenize(command)) {
-    const inner = depth < 2 ? unwrap(words) : null;
-    if (inner) {
-      const sub = analyzeCommand(inner, cwd, depth + 1);
+    const own = stripPrefixes(words.filter((w) => !w.redir).map((w) => w.v));
+    const inner = depth < 4 && own.length ? innerCommands(own).filter((x) => x.trim()) : [];
+    for (const text of inner) {
+      const sub = analyzeCommand(text, cwd, depth + 1);
       res.segments.push(...sub.segments);
       res.reads.push(...sub.reads);
       res.writes.push(...sub.writes);
       res.opaque = res.opaque || sub.opaque;
       res.writeish = res.writeish || sub.writeish;
-      continue;
     }
     const text = words.map((w) => w.v).join(' ');
     res.segments.push(normCommand(text));
