@@ -135,6 +135,7 @@ async function main() {
       for (const e of explain?.items || []) console.log(`\n${tr('Что сделает:')} ${e.what}\n${tr('Чем грозит:')} ${e.risk}\n${tr('Можно вернуть:')} ${e.undo}`);
       if (explain?.more) console.log(tr('… и ещё действий: {n}', { n: explain.more }));
       if (reason) console.log(`\n${reason}`);
+      if (kind === 'history_cloud') return /^y/i.test((await ask(`${tr('Отправить историю в облако?')} [y/N] `)).trim());
       // Команду показываем целиком: удаление в хвосте длинной цепочки не должно прятаться за обрезкой.
       const shown = name === 'run_command' ? JSON.stringify(input) : JSON.stringify(input).slice(0, 200);
       ans = await ask(`\n${tr('Разрешить {name} {input}? [y/N] ', { name, input: shown })}`);

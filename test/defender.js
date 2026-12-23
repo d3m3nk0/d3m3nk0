@@ -114,6 +114,77 @@ async function main() {
     assert.deepStrictEqual(saved, []);
   });
 
+  await check('осмотр в истории, потом облачная модель: вопрос до первого запроса, отказ ничего не отправляет', async () => {
+    const llm = await startFakeLlm({ chunkDelayMs: 1 });
+    try {
+      const cfg = { ...loadConfig(), provider: 'openai', baseUrl: llm.url(), apiKey: '', model: 'model-ok', workdir: TMP, memory: false, mcpServers: {} };
+      // Местная Ollama с облачной моделью: адрес 127.0.0.1, а история уходит наружу.
+      const cloud = { ...cfg, model: 'gpt-oss:cloud' };
+      const history = (name, isError = false) => [
+        { role: 'user', blocks: [{ type: 'text', text: 'проверь' }] },
+        { role: 'assistant', blocks: [{ type: 'tool_use', id: 's1', name, input: {} }] },
+        { role: 'user', blocks: [{ type: 'tool_result', id: 's1', content: 'программы и сеть', is_error: isError }] },
+        { role: 'assistant', blocks: [{ type: 'text', text: 'всё в порядке' }] },
+      ];
+      const make = (config, messages, answer, opts) => {
+        const asked = [];
+        const ev = [];
+        const agent = new Agent({ config, session: null, mcp: null, emit: (e) => ev.push(e), askPermission: async (r) => { asked.push(r); return answer; } });
+        agent.loadHistory(messages, opts);
+        return { agent, asked, ev };
+      };
+      for (const name of ['security_scan', 'file_check', 'network_check']) {
+        const { agent, asked, ev } = make(cfg, history(name), false);
+        await agent.send('привет');
+        assert.deepStrictEqual(asked, [], 'локальная модель: спрашивать не о чем');
+        agent.updateConfig(cloud);
+        const before = llm.requests.length;
+        await agent.send('а теперь облаком');
+        assert.deepStrictEqual(asked.map((r) => [r.kind, r.input.where]), [['history_cloud', ['gpt-oss:cloud']]], name);
+        assert.strictEqual(llm.requests.length, before, `${name}: история ушла после отказа`);
+        assert.strictEqual(ev.at(-1).outcome, 'stopped');
+        assert.match(JSON.stringify(agent.history.at(-1)), /Не отправлено/);
+        assert.strictEqual((await agent.compact()).outcome, 'stopped');
+        assert.strictEqual(llm.requests.length, before, `${name}: /compact отправил историю`);
+      }
+      const yes = make(cloud, history('security_scan'), true);
+      const start = llm.requests.length;
+      await yes.agent.send('раз');
+      await yes.agent.send('два');
+      assert.strictEqual(yes.asked.length, 1, 'после «да» по этому адресу больше не спрашиваем');
+      assert.strictEqual(llm.requests.length, start + 2);
+
+      const sections = { task: 'т', done: 'д', files: '—', decisions: '—', todo: '—' };
+      const old = make(cloud, history('security_scan'), false, { summary: { sections, covered: 4, at: 1 } });
+      await old.agent.send('дальше');
+      assert.strictEqual(old.asked.length, 1, 'осмотр сжат в резюме, но вопрос остался');
+
+      const clean = make(cloud, history('read_file'), false);
+      await clean.agent.send('дальше');
+      const failedScan = make(cloud, history('security_scan', true), false);
+      await failedScan.agent.send('дальше');
+      assert.deepStrictEqual([clean.asked, failedScan.asked], [[], []], 'осмотра не было — вопроса нет');
+    } finally {
+      await llm.close();
+    }
+  });
+
+  await check('фоновое сжатие облаком: без разрешения история с осмотром не уходит', async () => {
+    const cfg = { ...loadConfig(), provider: 'openai', baseUrl: 'http://127.0.0.1:1/v1', model: 'm', workdir: TMP, memory: false, contextBudget: 4000, maxTokens: 100 };
+    const long = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', blocks: [{ type: 'text', text: 'длинное сообщение '.repeat(120) }] }));
+    const agent = new Agent({ config: { ...cfg, backgroundConfig: { ...cfg, baseUrl: 'https://api.example.com/v1' } }, session: null, mcp: null });
+    let sent = 0;
+    agent.summaryRunner = async () => { sent++; throw new Error('стоп'); };
+    agent.loadHistory(long);
+    await agent.maybeSummarize();
+    assert.strictEqual(sent, 1, 'без осмотра сжатие должно идти');
+    agent.scanned = true;
+    assert.strictEqual(agent.maybeSummarize(), null);
+    agent.scanShared.add('api.example.com');
+    await agent.maybeSummarize();
+    assert.strictEqual(sent, 2, 'после «да» сжатие снова идёт');
+  });
+
   await check('промпт: инструкция только в режиме, до «Чьи указания выполнять», переведена', () => {
     const cfg = { provider: 'openai', model: 'm', workdir: TMP, memory: false };
     const on = buildSystemPrompt({ ...cfg, defenderActive: true });

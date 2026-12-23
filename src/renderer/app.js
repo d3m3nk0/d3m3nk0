@@ -589,11 +589,12 @@ function permissionExplain({ items, more }) {
 function showPermission(req) {
   if (req.kind === 'rules_trust') return showRulesTrust(req);
   const box = el('div', 'perm');
-  box.append(el('div', 'perm-title', tr('Запрос доступа: {name}', { name: req.name })));
+  const cloud = req.kind === 'history_cloud'; // не вызов инструмента: показывать нечего, кроме причины
+  box.append(el('div', 'perm-title', cloud ? tr('Отправить историю в облако?') : tr('Запрос доступа: {name}', { name: req.name })));
   // Почему спрашиваем вопреки режиму: правило проекта, путь наружу, опасное.
   if (req.explain) box.append(permissionExplain(req.explain));
   if (req.reason) box.append(el('div', 'perm-reason', req.reason));
-  box.append(el('pre', null, permissionText(req)));
+  if (!cloud) box.append(el('pre', null, permissionText(req)));
 
   const actions = el('div', 'perm-actions');
   const deny = el('button', 'ghost', tr('Отклонить'));

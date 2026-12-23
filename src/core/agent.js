@@ -35,6 +35,20 @@ const { tr } = I18N;
 
 const MAX_STEPS = 40;
 const EDIT_TOOLS = new Set(['write_file', 'edit_file']);
+// Их итог — сведения об этом компьютере, сети и файлах: облачной модели он уходит только после «да».
+const SCAN_TOOLS = new Set(['security_scan', 'security_known', 'file_check', 'network_check']);
+
+/** Есть ли в истории удачный осмотр, проверка файла или сети. */
+function hasScan(messages) {
+  const ids = new Set();
+  for (const m of messages) {
+    for (const b of m.blocks || []) {
+      if (b.type === 'tool_use' && SCAN_TOOLS.has(b.name)) ids.add(b.id);
+      if (b.type === 'tool_result' && !b.is_error && ids.has(b.id)) return true;
+    }
+  }
+  return false;
+}
 
 const RULES_FILES = rulesMod.INSTRUCTION_FILES;
 const RULES_MAX_CHARS = 8000; // ~2000 токенов: правила уходят в каждый запрос
@@ -303,6 +317,8 @@ class Agent {
     // «Осторожный режим»: файлы, которые агент создал сам или на правку которых получил «да».
     this.clearedFiles = new Set();
     this.messages = [];
+    this.scanned = false; // в чате был осмотр: признак остаётся и после сжатия истории
+    this.scanShared = new Set(); // облачные адреса, которым человек разрешил отдать этот итог
     this.system = buildSystemPrompt(config);
     this.busy = false;
     this.controller = null;
@@ -325,6 +341,8 @@ class Agent {
   loadHistory(messages, { summary = null, backgroundUsage = null } = {}) {
     this.ownFiles.clear();
     this.clearedFiles.clear();
+    this.scanned = hasScan(messages); // по журналу целиком: в резюме вызовов уже не видно
+    this.scanShared.clear();
     this.journalCount = messages.length;
     this.journalIndex = new WeakMap();
     messages.forEach((m, i) => this.journalIndex.set(m, i));
@@ -407,6 +425,26 @@ class Agent {
     }
     this.rulesNoticed = snap.hash;
     if (answer !== ABORTED) this.emit({ type: 'info', message: tr('Правила проекта приняты не полностью: allow не действуют до подтверждения') });
+  }
+
+  /**
+   * В чате есть итог осмотра, а история уйдёт в облако, о котором ещё не спрашивали
+   * (сменили профиль посреди чата): спросить до первого запроса. true — можно слать.
+   */
+  async confirmScanShare(signal) {
+    const where = this.scanned ? cloudReceivers(this.config).filter((x) => !this.scanShared.has(x)) : [];
+    if (!where.length) return true;
+    const answer = await untilAborted(this.askPermission({
+      id: `history-cloud-${Date.now()}`,
+      kind: 'history_cloud',
+      name: 'history',
+      input: { where },
+      always: null,
+      reason: tr('В этом чате есть итог осмотра: программы, сеть или файлы этого компьютера. Вместе с историей он уйдёт в облако: {where}.', { where: where.join(', ') }),
+    }), signal);
+    if (answer !== true && answer !== 'always') return false;
+    for (const x of where) this.scanShared.add(x);
+    return true;
   }
 
   /** Добавить правило «Разрешать всегда» и сохранить его в настройках. */
@@ -581,6 +619,15 @@ class Agent {
     let outcome = 'done'; // done | stopped | error | guard: окно решает, слать ли очередь дальше
 
     try {
+      if (!(await this.confirmScanShare(sig)) && !sig.aborted) {
+        outcome = 'stopped';
+        const text = tr('Не отправлено: история с итогом осмотра осталась на этом компьютере. Выберите локальную модель или начните новый чат.');
+        const note = { role: 'assistant', blocks: [{ type: 'text', text: `[${text}]` }] };
+        this.messages.push(note);
+        this.record(note);
+        this.emit({ type: 'info', message: text });
+        return;
+      }
       for (let step = 0; step < MAX_STEPS; step++) {
         this.compactIfNeeded();
         this.emit({ type: 'turn_start', step });
@@ -715,6 +762,11 @@ class Agent {
             output = call.name.startsWith('mcp__')
               ? await (this.reverse.decide(call.name) ? this.reverse.call(call.name, call.input, { signal: sig }) : this.mcp.call(call.name, call.input, { signal: sig }))
               : await runTool(call.name, call.input || {}, ctx);
+            if (SCAN_TOOLS.has(call.name)) {
+              this.scanned = true;
+              // О своих облачных адресах вызов уже спросил сам (checkAction).
+              if (decision.verdict === 'ask') for (const x of cloudReceivers(this.config)) this.scanShared.add(x);
+            }
             if (call.name === 'write_file') {
               const file = overwriteTarget(call.input?.path, this.config.workdir);
               if (file) this.ownFiles.add(file);
@@ -818,6 +870,8 @@ class Agent {
    */
   maybeSummarize() {
     if (this.summarizing) return null;
+    // Итог осмотра в историю попал, а облаку его отдать не разрешали: в фоне не спросить — не сжимаем.
+    if (this.scanned && cloudReceivers(this.config).some((x) => !this.scanShared.has(x))) return null;
     const budget = this.config.contextBudget || 120000;
     const threshold = summarizer.thresholdOf(this.config);
     const check = summarizer.shouldSummarize({ messages: this.messages, busy: this.busy, usedTokens: this.requestTokens(), budget, threshold });
@@ -888,6 +942,7 @@ class Agent {
     const done = () => ({ outcome: 'done', message: tr('Разговор сжат: запрос к модели был ~{before} токенов, стал ~{after}. Последний ход остался дословно.', { before, after: this.requestTokens() }) });
     const applyPending = () => !!this.pendingSummary && this.applySummary(this.pendingSummary);
     try {
+      if (!(await this.confirmScanShare(signal))) return signal.aborted ? stopped() : { outcome: 'stopped', message: tr('Не отправлено: история с итогом осмотра осталась на этом компьютере. Выберите локальную модель или начните новый чат.') };
       // Кот уже сжимает в фоне: второй такой же запрос не нужен, ждём его итог.
       if (this.summarizing) {
         await untilAborted(this.summarizing, signal);
