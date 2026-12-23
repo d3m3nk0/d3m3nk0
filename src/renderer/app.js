@@ -1031,9 +1031,21 @@ document.addEventListener('keydown', (e) => {
 
 let mcpToolsKnown = false;
 
+/** Рабочая папка сменилась: приложенное, но не отправленное агент открыл бы только в прежней. */
+async function carryAttachments() {
+  for (const a of [...pending, ...queue.flatMap((m) => m.items)]) {
+    if (!a.abs) continue; // из старого сообщения: известен только путь внутри той папки
+    const res = await window.d3.attachFile(a.abs);
+    if (res.ok) Object.assign(a, res);
+  }
+  renderAttachments();
+}
+
 async function refreshConfig() {
   const cfg = await window.d3.getConfig();
+  const before = currentConfig?.live?.workdir;
   currentConfig = cfg;
+  if (before && dirKey(before) !== dirKey(cfg.live?.workdir)) await carryAttachments();
   // Язык — первым: ниже тексты уже на нём.
   const langChanged = applyLanguage(cfg.language);
   // Шапка — по действующим настройкам: активный профиль поверх «Модель и ключ».

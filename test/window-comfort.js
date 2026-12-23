@@ -241,6 +241,19 @@ async function main() {
       }
     });
 
+    await check('вложение не отправили, а папка сменилась — файл едет в новую', async () => {
+      const first = await currentChat();
+      const other = path.join(tmp, 'другая');
+      fs.mkdirSync(other);
+      await evaluate(`addAttachment(window.d3.attachFile(${JSON.stringify(path.join(tmp, 'me.png'))}))`);
+      await evaluate(`newChatIn(${JSON.stringify(other)})`);
+      await evaluate(say('что на картинке'));
+      await until(IDLE);
+      const rel = fake.requests.at(-1).text.match(/^- (.+?) \(картинка/m)?.[1];
+      assert.ok(rel && fs.existsSync(path.join(other, rel)), `агенту назвали файл, которого в папке нет: ${rel}`);
+      await evaluate(`openSession(${JSON.stringify(first)})`);
+    });
+
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
       const file = path.join(work, 'agent.permissions.json');
       fs.writeFileSync(file, '{');
