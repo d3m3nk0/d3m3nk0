@@ -939,10 +939,11 @@ async function testProviders() {
       assert.ok(!('authorization' in lastReq.headers), 'пустой ключ — без Authorization');
       assert.deepStrictEqual(text, ['Смотрю']);
       assert.deepStrictEqual(reasoning, ['план']);
-      assert.deepStrictEqual(started, ['call_0', 'c2']);
+      assert.match(started[0], /^call_\w+_0$/);
+      assert.deepStrictEqual(started, [r.blocks[1].id, 'c2']);
       assert.deepStrictEqual(r.blocks, [
         { type: 'text', text: 'Смотрю' },
-        { type: 'tool_use', id: 'call_0', name: 'read_file', input: { path: 'x' } },
+        { type: 'tool_use', id: started[0], name: 'read_file', input: { path: 'x' } },
         { type: 'tool_use', id: 'c2', name: 'list_dir', input: {} },
       ]);
       assert.strictEqual(r.stopReason, 'tool_calls');

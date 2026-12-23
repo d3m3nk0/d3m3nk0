@@ -111,7 +111,11 @@ async function main() {
       { index: 0, id: 'a', function: { name: 'read_file', arguments: '{"path":' } },
       { index: 0, id: 'a', function: { name: 'read_file', arguments: '"1"}' } },
     ])).calls, [A]);
-    assert.deepStrictEqual((await collect([{ index: 0, function: { name: 'read_file', arguments: '{"path":"1"}' } }])).calls, [['call_0', ...A.slice(1)]]);
+    // Сервер id не дал: свой, и в следующем ответе — другой, иначе в истории спутались бы результаты.
+    const noId = async () => (await collect([{ index: 0, function: { name: 'read_file', arguments: '{"path":"1"}' } }])).calls[0];
+    const [one, two] = [await noId(), await noId()];
+    assert.deepStrictEqual([one.slice(1), two.slice(1)], [A.slice(1), A.slice(1)]);
+    assert.ok(/^call_\w+$/.test(one[0]) && one[0] !== two[0], `${one[0]} ${two[0]}`);
   });
 
   await check('поток: без стрима повторяем только отказ в стриминге, остальные ошибки видны сразу', async () => {

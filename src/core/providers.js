@@ -334,6 +334,9 @@ const STREAM_WORD = '(?<![a-z])stream(?:ing|ed)?(?![a-z_])';
 const NO_STREAM = new RegExp(`${STREAM_WORD}[^.;\\n]{0,60}${REFUSAL}|${REFUSAL}[^.;\\n]{0,60}${STREAM_WORD}`, 'i');
 const noStreaming = (text) => NO_STREAM.test(String(text));
 
+/** Сервер не дал вызову id: свой, не повторяющийся в чате — по id окно находит результат вызова. */
+const ownCallId = (i) => `call_${Math.random().toString(36).slice(2, 10)}_${i}`;
+
 /** Аргументы вызова дописаны до конца: пусто или целый JSON. */
 function argsComplete(args) {
   if (!args.trim()) return true;
@@ -447,7 +450,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
         // новый id и имя после дописанных аргументов — это следующий вызов.
         const next = cur?.ownId && tc.id && tc.id !== cur.id && tc.function?.name && argsComplete(cur.args);
         if (!cur || next) {
-          cur = { idx, id: `call_${calls.length}`, ownId: false, name: '', args: '', announced: false };
+          cur = { idx, id: ownCallId(calls.length), ownId: false, name: '', args: '', announced: false };
           calls.push(cur);
           byIndex.set(idx, cur);
         }
@@ -497,7 +500,7 @@ function openAIWhole(raw, onText, onToolStart, onReasoning) {
   }
   for (const [i, tc] of (msg.tool_calls || []).entries()) {
     if (!tc.function?.name) continue;
-    const id = tc.id || `call_${i}`;
+    const id = tc.id || ownCallId(i);
     onToolStart?.({ id, name: tc.function.name });
     blocks.push({ type: 'tool_use', id, name: tc.function.name, input: safeJson(tc.function.arguments) });
   }
