@@ -74,6 +74,20 @@ async function closeClient(client, transport) {
   }
 }
 
+/** Все страницы списка: длинный список сервер вправе отдавать частями (nextCursor). */
+async function listAllTools(client) {
+  const tools = [];
+  const seen = new Set();
+  let cursor;
+  do {
+    seen.add(cursor);
+    const page = await client.listTools(cursor === undefined ? undefined : { cursor });
+    tools.push(...(page.tools || []));
+    cursor = page.nextCursor;
+  } while (cursor && !seen.has(cursor)); // курсор по кругу — ошибка сервера, а не повод зависнуть
+  return { tools };
+}
+
 class McpManager {
   constructor() {
     this.servers = new Map(); // name -> { client, tools: [{name, description, input_schema}] }
@@ -133,7 +147,7 @@ class McpManager {
       listed = await Promise.race([
         (async () => {
           await client.connect(transport);
-          return client.listTools();
+          return listAllTools(client);
         })(),
         timeout,
         stopped,
@@ -228,7 +242,8 @@ class McpManager {
       ...(timeoutMs ? { timeout: timeoutMs } : {}),
     });
     const parts = (res.content || [])
-      .map((c) => (c.type === 'text' ? c.text : `[${c.type}]`))
+      // Вложенный файл (resource) с текстом — это и есть ответ; двоичное — только пометка.
+      .map((c) => (c.type === 'text' ? c.text : c.type === 'resource' && typeof c.resource?.text === 'string' ? c.resource.text : `[${c.type}]`))
       .filter(Boolean);
     const text = parts.join('\n') || tr('(пустой ответ)');
     if (res.isError) throw new Error(text);

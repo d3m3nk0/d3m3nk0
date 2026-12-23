@@ -1300,6 +1300,17 @@ async function testMcp() {
     });
   }
 
+  await check('mcp: список инструментов по частям собирается целиком, текст вложенного файла доходит до модели', async () => {
+    const own = new McpManager();
+    try {
+      const tools = await own.connect('r', { command: process.execPath, args: [raw] });
+      assert.deepStrictEqual(tools.map((t) => t.rawName), ['one', 'two']);
+      assert.strictEqual(await own.call('mcp__r__two', {}), 'файл:\nсодержимое\n[resource]');
+    } finally {
+      await own.closeAll();
+    }
+  });
+
   await check('mcp: closeAll очищает список серверов', () => assert.deepStrictEqual(m.status, []));
 }
 
