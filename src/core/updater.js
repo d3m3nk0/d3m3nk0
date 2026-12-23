@@ -160,11 +160,16 @@ async function applyUpdate({ root = APP_ROOT, sha, deps, latest }) {
   if (blocked) return { ok: false, error: blocked };
   const from = (await git(root, ['rev-parse', 'HEAD'])).out;
   const version = diskVersion(root);
+  // Библиотеки прошлого обновления ещё не ставились: их ставим вместе с этими, а возвращаемся туда, где всё работало.
+  const before = readState(root);
+  const waiting = before?.stage === 'install' && before.to === from ? before : null;
   // Запись — до замены файлов: обрыв между ними не оставит новый код со старыми библиотеками.
-  writeState(root, { stage: deps ? 'install' : 'done', from, to: sha, version, latest });
-  const merged = await git(root, ['merge', '--ff-only', '--quiet', sha], 120000);
+  writeState(root, { stage: deps || waiting ? 'install' : 'done', from: waiting?.from || from, to: sha, version: waiting?.version || version, latest });
+  // Свой файл из .gitignore или .git/info/exclude git по умолчанию молча заменил бы одноимённым новым.
+  const merged = await git(root, ['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', sha], 120000);
   if (merged.code) {
-    clearState(root);
+    if (waiting) writeState(root, waiting);
+    else clearState(root);
     return { ok: false, error: tr('Не удалось обновить: {out}', { out: merged.err.slice(0, 400) }) };
   }
   return { ok: true };
@@ -188,6 +193,8 @@ function takeResult(root = APP_ROOT) {
   const s = readState(root);
   if (!s || s.stage === 'install') return null;
   clearState(root);
+  // Запись делается до замены файлов: если на ней всё оборвалось, программа осталась прежней.
+  if (s.stage === 'done' && compareVersions(diskVersion(root), s.latest) < 0) return null;
   return s.stage === 'done' ? { ok: true, version: s.latest } : { ok: false, version: s.version, latest: s.latest, error: s.error };
 }
 
@@ -251,8 +258,10 @@ async function finishUpdate({ root = APP_ROOT, install = npmInstall, log = conso
   if (r.ok) return writeState(root, { ...s, stage: 'done' });
   log(tr('Обновление не установилось, возвращаю версию {version}', { version: s.version }));
   const back = await git(root, ['reset', '--keep', s.from]);
-  if (!back.code) install(root);
-  writeState(root, { ...s, stage: 'failed', error: back.code ? `${r.error}; ${back.err.slice(0, 300)}` : r.error });
+  const again = back.code ? { ok: true } : install(root);
+  const byHand = again.ok ? '' : tr('библиотеки прежней версии тоже не установились, выполните npm install в папке программы');
+  if (byHand) log(byHand); // без библиотек окно может и не открыться
+  writeState(root, { ...s, stage: 'failed', error: [r.error, back.err.slice(0, 300), byHand].filter(Boolean).join('; ') });
 }
 
 module.exports = { APP_ROOT, RESTART_CODE, checkUpdate, applyUpdate, finishUpdate, takeResult, compareVersions, changesSince, sameDeps, unpackElectron };

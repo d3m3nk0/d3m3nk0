@@ -114,6 +114,40 @@ const LOG = '## 1.0.1 — сегодня\n\n### Добавлено\n\n- Кноп
     assert.deepStrictEqual([version(copy), up.takeResult(copy)], ['1.0.1', { ok: true, version: '1.0.1' }]);
   });
 
+  await check('библиотеки не встали и при возврате — об этом сказано, а не «всё возвращено»', async () => {
+    const { hub, copy } = pair();
+    release(hub, '1.0.1', { deps: { a: '2' } });
+    await up.applyUpdate({ root: copy, ...(await up.checkUpdate({ root: copy })) });
+    const lines = [];
+    await up.finishUpdate({ root: copy, install: () => ({ ok: false, error: 'нет сети' }), log: (l) => lines.push(l) });
+    assert.strictEqual(version(copy), '1.0');
+    assert.match(up.takeResult(copy).error, /^нет сети; .*npm install/);
+    assert.match(lines.at(-1), /npm install/);
+  });
+
+  await check('второе обновление раньше перезапуска не отменяет установку библиотек первого', async () => {
+    const { hub, copy } = pair();
+    const next = async () => up.applyUpdate({ root: copy, ...(await up.checkUpdate({ root: copy })) });
+    release(hub, '1.0.1', { deps: { a: '2' } });
+    await next();
+    release(hub, '1.0.2', { deps: { a: '2' } });
+    assert.deepStrictEqual(await next(), { ok: true });
+    const seen = [];
+    await up.finishUpdate({ root: copy, install: (root) => (seen.push(version(root)), { ok: seen.length > 1, error: 'нет сети' }), log: () => {} });
+    assert.deepStrictEqual(seen, ['1.0.2', '1.0'], 'возврат — к версии, чьи библиотеки стоят');
+    assert.deepStrictEqual(up.takeResult(copy), { ok: false, version: '1.0', latest: '1.0.2', error: 'нет сети' });
+  });
+
+  await check('обрыв до замены файлов — окно не говорит, что обновилось', async () => {
+    const { hub, copy } = pair();
+    release(hub, '1.0.1');
+    const r = await up.checkUpdate({ root: copy });
+    await up.applyUpdate({ root: copy, ...r });
+    g(copy, 'reset', '-q', '--hard', 'HEAD~1'); // запись есть, а код прежний
+    assert.strictEqual(up.takeResult(copy), null);
+    assert.strictEqual((await up.checkUpdate({ root: copy })).state, 'available');
+  });
+
   await check('свои правки, другая ветка и свои коммиты — обновление отказывается', async () => {
     const { hub, copy } = pair();
     release(hub, '1.0.1');
@@ -131,6 +165,18 @@ const LOG = '## 1.0.1 — сегодня\n\n### Добавлено\n\n- Кноп
     g(copy, 'switch', '-q', 'main');
     g(copy, 'commit', '-q', '--allow-empty', '-m', 'mine');
     await refuse(/свои коммиты/);
+  });
+
+  await check('свой игнорируемый файл с именем нового файла — отказ, а не замена', async () => {
+    const { hub, copy } = pair();
+    fs.appendFileSync(path.join(copy, '.git', 'info', 'exclude'), '\nNOTES.md\n');
+    fs.writeFileSync(path.join(copy, 'NOTES.md'), 'моё');
+    fs.writeFileSync(path.join(hub, 'NOTES.md'), 'чужое');
+    release(hub, '1.0.1');
+    const r = await up.applyUpdate({ root: copy, ...(await up.checkUpdate({ root: copy })) });
+    assert.strictEqual(fs.readFileSync(path.join(copy, 'NOTES.md'), 'utf8'), 'моё');
+    assert.match(r.error, /NOTES\.md/);
+    assert.deepStrictEqual([version(copy), up.takeResult(copy)], ['1.0', null]);
   });
 
   await check('здесь новее, чем на GitHub; скачано мимо кнопки — только перезапуск', async () => {

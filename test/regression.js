@@ -84,9 +84,9 @@ const assistantTexts = (messages) =>
  * Запустить cli.js в эмулированном терминале по сценарию нажатий.
  * Возвращает записи CLI с метками времени, склеенный вывод и код выхода.
  */
-function runCli(home, steps, timeoutMs = CLI_TIMEOUT_MS) {
+function runCli(home, steps, timeoutMs = CLI_TIMEOUT_MS, args = []) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(__dirname, 'helpers', 'cli-tty.js'), JSON.stringify(steps)], {
+    const child = spawn(process.execPath, [path.join(__dirname, 'helpers', 'cli-tty.js'), JSON.stringify(steps), ...args], {
       env: { ...process.env, D3M3NK0_HOME: home },
     });
     let raw = '';
@@ -179,6 +179,49 @@ async function cliScenarios() {
       assert.ok(!r.timedOut, `CLI не вышел за 5 с (ожидающий question() завис)`);
       assert.strictEqual(r.exit, 0);
       assert.ok(Date.now() - started < 5000);
+    });
+  }
+
+  {
+    const home = makeHome('ctrl-d', llm.url('stream'));
+    const r = await runCli(home, [{ after: PROMPT, delay: 200, send: '\u0004' }], 8000);
+    await check('Ctrl+D в покое: CLI выходит с кодом 0, а не висит из-за MCP', () => {
+      assert.ok(!r.timedOut, 'CLI завис');
+      assert.strictEqual(r.exit, 0);
+    });
+  }
+
+  {
+    const slow = { fake: { command: process.execPath, args: ['-e', `setTimeout(() => require(${JSON.stringify(FAKE_MCP.fake.args[0])}), 2500)`] } };
+    const url = llm.url('stream');
+    const home = makeHome('ctrl-c-connect', url, { mcpServers: slow, language: 'ru' });
+    const r = await runCli(home, [{ after: '', delay: 1200, send: CTRL_C }], CLI_TIMEOUT_MS, ['привет']);
+    await check('Ctrl+C, пока подключается MCP: задача из командной строки не выполняется', () => {
+      assert.ok(!r.timedOut, 'CLI завис');
+      assert.ok(r.raw.includes('"sent"'), 'нажатия не было');
+      assert.deepStrictEqual(journal(home), [], 'задача ушла модели после Ctrl+C');
+      assert.strictEqual(r.exit, 130);
+    });
+  }
+
+  {
+    // Задания из трубы; «y» пришло раньше вопроса «Разрешить?» — это не ответ на него.
+    const home = makeHome('pipe', llm.url('stream'), { permissionMode: 'ask' });
+    const r = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [path.join(ROOT, 'cli.js')], { env: { ...process.env, D3M3NK0_HOME: home } });
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      const timer = setTimeout(() => child.kill(), CLI_TIMEOUT_MS);
+      child.on('close', (code) => (clearTimeout(timer), resolve({ code, out })));
+      child.stdin.end('запиши файл\ny\nпривет\n');
+    });
+    await check('CLI из трубы: выполнены все строки, конец ввода на вопросе — отказ, выход с кодом 0', () => {
+      const messages = journal(home);
+      const asked = messages.filter((m) => m.role === 'user').flatMap((m) => m.blocks).filter((b) => b.type === 'text').map((b) => b.text);
+      assert.deepStrictEqual(asked, ['запиши файл', 'y', 'привет'], r.out);
+      assert.ok(!fs.existsSync(path.join(home, 'work', 'denied.txt')), 'файл создан без согласия');
+      assert.strictEqual(assistantTexts(messages).at(-1), STREAM_CHUNKS.join(''));
+      assert.strictEqual(r.code, 0);
     });
   }
 
@@ -1416,6 +1459,26 @@ async function main() {
     assert.ok(!/Режим создателя/.test(buildSystemPrompt({ provider: 'openai', model: 'm', workdir: copy })));
   });
 
+  await check('режим создателя: копия закрылась сама — останавливать нечего, чужой процесс не заденет', async () => {
+    const creator = require('../src/core/creator');
+    const repo = path.join(TMP_ROOT, 'creator-closed');
+    fs.mkdirSync(repo, { recursive: true });
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'd3m3nk0', scripts: { start: 'node start.js' } }));
+    fs.writeFileSync(path.join(repo, 'start.js'), "require('node:fs').writeFileSync('started', '');");
+    const pid = await creator.startCopy(repo);
+    const alive = () => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 100 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(fs.existsSync(path.join(repo, 'started')), 'копия не запускалась');
+    assert.strictEqual(await creator.stopCopy(), false);
+  });
+
   await check('режим создателя: перенос в основную версию — только закоммиченное, после тестов, fast-forward', async () => {
     const creator = require('../src/core/creator');
     const { execFileSync } = require('node:child_process');
@@ -1453,6 +1516,20 @@ async function main() {
     assert.ok(r.ok && r.count === 1, JSON.stringify(r));
     assert.strictEqual(fs.readFileSync(path.join(mainRepo, 'a.txt'), 'utf8').trim(), 'two'); // git может вернуть CRLF
     assert.ok(status.some((m) => /тесты копии/i.test(m)), status.join(' | '));
+
+    // Пока шли тесты, в копии появился новый коммит или правка: их никто не проверял.
+    const head = g(mainRepo, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(copyRepo, 'a.txt'), 'three\n');
+    g(copyRepo, 'commit', '-q', '-am', 'third');
+    const during = (change) => creator.transfer(copyRepo, { appRoot: mainRepo, runTests: async () => (change(), { ok: true, out: '' }) });
+    r = await during(() => g(copyRepo, 'commit', '-q', '--allow-empty', '-m', 'untested'));
+    assert.ok(!r.ok && /изменилась/.test(r.error), JSON.stringify(r));
+    r = await during(() => fs.writeFileSync(path.join(copyRepo, 'a.txt'), 'four\n'));
+    assert.ok(!r.ok && /изменилась/.test(r.error), JSON.stringify(r));
+    assert.strictEqual(g(mainRepo, 'rev-parse', 'HEAD'), head, 'перенесено непроверенное');
+    g(copyRepo, 'checkout', '-q', '--', '.');
+    r = await creator.transfer(copyRepo, { appRoot: mainRepo, runTests: passing });
+    assert.ok(r.ok && r.count === 2, JSON.stringify(r));
   });
 
   await check('профили: смена без перезапуска — следующий запрос уходит на новый профиль, история цела', async () => {
@@ -1624,6 +1701,24 @@ async function main() {
     assert.match(out, /Session : \d/, out.slice(0, 300));
     assert.match(out, /jetons : /, out.slice(-300));
     assert.ok(!/Сессия:|токены:/.test(out), 'остались русские надписи');
+  });
+
+  await check('test:mcp: программ из README нет — пропуск с кодом 0; есть, но сервер сломан — провал', () => {
+    const { spawnSync } = require('node:child_process');
+    const base = path.join(TMP_ROOT, 'mcp-smoke');
+    const run = () => spawnSync(process.execPath, [path.join(__dirname, 'mcp-smoke.js')], { env: { ...process.env, APPDATA: base, USERPROFILE: base }, encoding: 'utf8', timeout: 60000 });
+    const absent = run();
+    assert.strictEqual(absent.status, 0, absent.stdout + absent.stderr);
+    assert.match(absent.stdout, /ПРОПУЩЕНО[^]*rea\.mjs/);
+    assert.ok(!/рабочий/.test(absent.stdout));
+    if (!fs.existsSync('C:\\Program Files\\nodejs\\node.exe')) return; // command из README есть не везде
+    const script = path.join(base, 'npm', 'node_modules', 'rea-agents', 'scripts', 'rea.mjs');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.writeFileSync(script, 'process.exit(1);');
+    fs.mkdirSync(path.join(base, 'Ghidra', 'ghidra_12.2_PUBLIC'), { recursive: true });
+    const broken = run();
+    assert.strictEqual(broken.status, 1, broken.stdout + broken.stderr);
+    assert.match(broken.stderr, /FAIL/);
   });
 
   await check('CLI: --help показывает справку; ни запроса, ни сессии', async () => {

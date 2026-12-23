@@ -10,7 +10,7 @@
  *    git-команды (push, reset --hard, clean, удаление веток, смена remote) —
  *    сами запреты живут в creator-guard.js;
  *  - «Перенести в основную версию» — после тестов копии и с подтверждения
- *    пользователя: git pull --ff-only из копии в репозиторий запущенной программы.
+ *    пользователя: git fetch и merge --ff-only из копии в репозиторий запущенной программы.
  *
  * Править саму запущенную программу нельзя: одна ошибка — и чинить её некому.
  */
@@ -78,6 +78,10 @@ async function startCopy(repo) {
     cwd: repo, env, detached: true, stdio: 'ignore', windowsHide: true,
   });
   child.on('error', () => {});
+  // Окно копии закрыли руками: её номер Windows может отдать чужой программе, а stopCopy() завершил бы её.
+  child.on('exit', () => {
+    if (copyPid === child.pid) copyPid = null;
+  });
   child.unref();
   copyPid = child.pid;
   return copyPid;
@@ -119,8 +123,13 @@ async function transfer(repo, { appRoot = APP_ROOT, onStatus = () => {}, runTest
   if (!tests.ok) return { ok: false, error: tr('Тесты копии не прошли — перенос остановлен'), details: tests.out };
 
   onStatus(tr('Переношу правки…'));
-  const pull = await git(appRoot, ['pull', '--ff-only', repo, 'HEAD']);
-  if (pull.code) return { ok: false, error: tr('Не удалось перенести (истории разошлись?): {out}', { out: pull.out.trim().slice(0, 400) }) };
+  // Переносим ровно то, что проверили тесты: пока они шли, агент мог закоммитить или поправить ещё.
+  const fetched = await git(appRoot, ['fetch', '--quiet', repo, 'HEAD']);
+  const got = fetched.code ? '' : (await git(appRoot, ['rev-parse', 'FETCH_HEAD'])).out.trim();
+  const edited = (await git(repo, ['status', '--porcelain', '--untracked-files=no'])).out.trim();
+  if (got && (got !== copyHead || edited)) return { ok: false, error: tr('Копия изменилась, пока шли тесты, — перенос остановлен. Повторите его') };
+  const merged = fetched.code ? fetched : await git(appRoot, ['merge', '--ff-only', '--no-overwrite-ignore', copyHead]);
+  if (merged.code) return { ok: false, error: tr('Не удалось перенести (истории разошлись?): {out}', { out: merged.out.trim().slice(0, 400) }) };
   const count = Number((await git(appRoot, ['rev-list', '--count', `${before}..HEAD`])).out.trim()) || 0;
   return { ok: true, count, message: tr('Перенесено коммитов: {n}. Перезапустите d3m3nk0, чтобы изменения заработали', { n: count }) };
 }

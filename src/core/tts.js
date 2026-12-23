@@ -96,6 +96,28 @@ async function unpack(archive, dest) {
   }
 }
 
+function isAlive(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch (e) {
+    return e.code !== 'ESRCH';
+  }
+}
+
+/** Обрывки загрузок, чей процесс уже закрыт: выход посреди скачивания оставлял до 795 МБ навсегда. */
+function dropStale(dir) {
+  for (const name of fs.readdirSync(dir)) {
+    const m = name.match(/^\.tmp-(?:(\d+)-)?\w{6}$/);
+    if (!m) continue;
+    const at = path.join(dir, name);
+    try {
+      if (m[1] ? !isAlive(Number(m[1])) : Date.now() - fs.statSync(at).mtimeMs > 86400000) fs.rmSync(at, { recursive: true, force: true }); // имя без номера — от прежних версий
+    } catch {
+      // файл занят: новой загрузке обрывок не мешает, уберёт следующая
+    }
+  }
+}
+
 /**
  * Скачать голос. Файл с чужой суммой не распаковывается, а папка голоса
  * появляется только целиком: обрыв на середине не оставит «скачанный» голос.
@@ -105,7 +127,8 @@ async function installVoice(id, { onProgress = () => {}, dir = VOICES_DIR, voice
   const { url, files, folder, timeoutMs = 15 * 60000 } = voice;
   if (hasFiles(path.join(dir, folder), files)) return;
   fs.mkdirSync(dir, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(dir, '.tmp-'));
+  dropStale(dir);
+  const tmp = fs.mkdtempSync(path.join(dir, `.tmp-${process.pid}-`));
   try {
     const archive = path.join(tmp, url.endsWith('.zip') ? 'voice.zip' : 'voice.tar.bz2');
     const hash = crypto.createHash('sha256');

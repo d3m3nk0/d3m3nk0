@@ -279,12 +279,13 @@ const isLoopback = (a) => /^(?:127\.|::1$|::ffff:127\.)/i.test(String(a || ''));
 
 /** Подпись файла: ok | store | none | bad | missing | unknown (не проверена). */
 function signOf(file, signatures) {
-  const status = file && signatures[file]?.status;
+  const { status, signer } = (file && signatures[file]) || {};
   if (!status || status === 'Unreadable') return 'unknown';
   if (status === 'Valid') return 'ok';
   // У программ из Microsoft Store подписан весь пакет, а не каждый файл.
   if (status === 'NotSigned' && /\\program files\\windowsapps\\/i.test(file)) return 'store';
-  if (status === 'NotSigned' || status === 'NotSupportedFileFormat') return 'none';
+  // UnknownError без издателя — у .bat, .cmd, .py, .jar подписи и быть не может; с издателем — подпись плохая.
+  if (status === 'NotSigned' || status === 'NotSupportedFileFormat' || (status === 'UnknownError' && !signer)) return 'none';
   return status === 'Missing' ? 'missing' : 'bad';
 }
 

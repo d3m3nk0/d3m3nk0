@@ -59,6 +59,15 @@ async function main() {
   if (cautiousState(config).active) console.log(tr('Осторожный режим: модель без отказов. Команды спрашивают каждый раз, ваши файлы — один раз за чат, yolo закрыт.'));
   const mcp = new McpManager();
   const rl = readline.createInterface({ input: stdin, output: stdout });
+  // Задания из трубы приходят раньше, чем их спросят (пока подключаются MCP или идёт
+  // ответ): без очереди они терялись. На вопрос «Разрешить?» они не отвечают.
+  const early = [];
+  if (!stdin.isTTY) rl.on('line', (line) => early.push(line));
+  // Задача в командной строке: Ctrl+C, пока подключаются MCP, отменяет и её. Без обработчика
+  // readline лишь закрывался, а задача после подключения всё равно уходила модели.
+  const once = args.join(' ').trim();
+  const quit = () => process.exit(130);
+  if (once) rl.on('SIGINT', quit);
 
   const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
   for (const r of report) {
@@ -115,6 +124,8 @@ async function main() {
   // уметь его отменить: rl.close() сам по себе ожидающий rl.question() не завершает,
   // и цикл ниже повис бы на await навсегда.
   let questionAbort = null;
+  // Ввод кончился (Ctrl+D, конец трубы): readline сам ожидающий вопрос не завершает.
+  rl.on('close', () => questionAbort?.abort());
   const ask = async (prompt) => {
     questionAbort = new AbortController();
     try {
@@ -170,6 +181,7 @@ async function main() {
     rl.close();
     if (once) process.exit(130);
   };
+  rl.off('SIGINT', quit);
   rl.on('SIGINT', onInterrupt); // терминал: readline перехватывает Ctrl+C сам
   process.on('SIGINT', onInterrupt); // stdin не терминал (pipe)
   const profileTag = config.activeProfileName ? ` · ${tr('профиль «{name}»', { name: config.activeProfileName })}` : '';
@@ -177,7 +189,6 @@ async function main() {
   console.log(`d3m3nk0${agentTag} · ${config.provider}/${config.model}${profileTag} · ${config.workdir}`);
   console.log(`${tr('Сессия: {id}', { id: agent.session.id })}\n`);
 
-  const once = args.join(' ').trim();
   if (once) {
     await agent.send(once);
     await mcp.closeAll();
@@ -188,7 +199,7 @@ async function main() {
   for (;;) {
     let line;
     try {
-      line = await ask('› ');
+      line = early.length ? early.shift() : await ask('› ');
     } catch {
       break;
     }
