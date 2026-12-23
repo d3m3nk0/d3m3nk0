@@ -1,6 +1,6 @@
 {
   "name": "d3m3nk0",
-  "version": "0.6.1",
+  "version": "0.6.1.1",
   "private": true,
   "description": "d3m3nk0 — desktop coding agent",
   "main": "src/main/main.js",

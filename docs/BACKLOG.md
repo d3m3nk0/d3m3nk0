@@ -48,3 +48,5 @@
 - Спрашивать ли всегда о `Clear-Content`, `truncate -s 0` и командах через `ssh` — SECURITY_NOTES 3.13.
 - Не доказано, проверить на настоящих серверах: `max_completion_tokens` для новых моделей OpenAI; лишний `/v1` в адресе
   Gemini (`/v1beta/openai`); `content` списком у рассуждающих моделей Mistral.
+- «Перенести в основную версию» не ставит библиотеки, если в копии изменился `package-lock.json`.
+- `scripts/launch.js`: окно, снятое сигналом (сбой Electron в Linux), выглядит как обычный выход.
