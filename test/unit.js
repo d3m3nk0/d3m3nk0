@@ -1870,8 +1870,13 @@ async function testVoice() {
     await assert.rejects(install(good, '../irina'), /Неизвестный голос/);
     await assert.rejects(install(good, 'constructor'), /Неизвестный голос/);
     assert.deepStrictEqual(fs.readdirSync(dir), [], 'остались обрывки');
+    // Программу закрыли посреди загрузки: обрывок убирает следующая, идущую рядом не трогает.
+    const closed = require('node:child_process').spawnSync(process.execPath, ['-e', '']).pid;
+    const running = `.tmp-${process.pid}-aaaaaa`;
+    for (const name of [`.tmp-${closed}-aaaaaa`, '.tmp-oldold', '.tmp-newnew', running]) fs.mkdirSync(path.join(dir, name));
+    fs.utimesSync(path.join(dir, '.tmp-oldold'), 1, 1);
     await install(good);
-    assert.deepStrictEqual(fs.readdirSync(dir), ['irina']);
+    assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['.tmp-newnew', running, 'irina'].sort());
     assert.strictEqual(T.isInstalled('irina', dir), true);
   });
 
