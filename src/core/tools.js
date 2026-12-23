@@ -298,10 +298,10 @@ async function searchRoot(input, ctx, { files = false } = {}) {
 
 /**
  * Glob -> RegExp.
- * Поддерживает *, ?, ** и **\/ (ноль или больше папок).
+ * Поддерживает *, ?, **, **\/ (ноль или больше папок) и {a,b}.
  */
 function toGlobRegex(pattern) {
-  const src = String(pattern).replace(/\\/g, '/');
+  const src = String(pattern).replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
   let out = '^';
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
@@ -319,6 +319,10 @@ function toGlobRegex(pattern) {
       }
     } else if (c === '?') {
       out += '[^/]';
+    } else if (c === '{' && /^\{[^{}]*,[^{}]*\}/.test(src.slice(i))) {
+      const end = src.indexOf('}', i);
+      out += `(?:${src.slice(i + 1, end).split(',').map((p) => toGlobRegex(p).source.slice(1, -1)).join('|')})`;
+      i = end;
     } else {
       out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
     }

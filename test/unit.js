@@ -1078,6 +1078,17 @@ async function testTools() {
     await assert.rejects(runTool('glob_search', { pattern: '*', path: 'src/a.js' }, c), /Это не папка/);
   });
 
+  await check('glob: {a,b} и «./» в начале — как в обычных масках', async () => {
+    const wd = tmpDir('glob-braces');
+    for (const n of ['a.js', 'b.ts', 'c.css', '{x}.txt']) fs.writeFileSync(path.join(wd, n), 'слово\n');
+    const c = { workdir: wd };
+    assert.strictEqual(await runTool('glob_search', { pattern: '**/*.{js,ts}' }, c), 'a.js\nb.ts');
+    assert.strictEqual(await runTool('glob_search', { pattern: '{a,c}.*' }, c), 'a.js\nc.css');
+    assert.strictEqual(await runTool('glob_search', { pattern: './*.js' }, c), 'a.js');
+    assert.strictEqual(await runTool('glob_search', { pattern: '{x}.txt' }, c), '{x}.txt', 'без запятой — буквально');
+    assert.strictEqual(await runTool('grep_search', { pattern: 'слово', include: '*.{js,ts}' }, c), 'a.js:1: слово\nb.ts:1: слово');
+  });
+
   const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {
