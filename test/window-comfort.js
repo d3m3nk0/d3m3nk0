@@ -57,6 +57,50 @@ async function main() {
       await evaluate(`document.getElementById('settings').close()`);
     });
 
+    await check('откат правок: кнопка у правки и у ответа, отмена возврата, после перезагрузки страницы кнопки на месте', async () => {
+      const file = path.join(work, 'undo-me.txt');
+      const read = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+      fs.writeFileSync(file, 'мой текст');
+      await evaluate(`window.d3.setMode('allow-edits').then(refreshConfig)`);
+      await evaluate(say(`вызови ${JSON.stringify({ name: 'edit_file', input: { path: 'undo-me.txt', old_string: 'мой', new_string: 'чужой' } })}`));
+      await until(`${IDLE} && !!document.querySelector('.undo-turn')`);
+      assert.strictEqual(read(), 'чужой текст');
+      assert.match(await evaluate(`document.querySelector('.undo-turn').textContent`), /: 1$/);
+      await snap('undo');
+      await evaluate(`document.querySelector('.undo-turn').click()`);
+      await until(`document.querySelector('.undo-turn').textContent === tr('Отменить возврат')`);
+      assert.strictEqual(read(), 'мой текст');
+      await evaluate(`document.querySelector('.undo-turn').click()`);
+      await until(`document.querySelector('.undo-turn').textContent !== tr('Отменить возврат')`);
+      assert.strictEqual(read(), 'чужой текст');
+
+      await evaluate(`window.d3.history().then(renderHistory)`);
+      await until(`document.querySelectorAll('.undo-turn').length === 1 && document.querySelectorAll('.undo-row').length === 1`);
+      // Файл изменил человек: сначала вопрос, отказ ничего не трогает.
+      fs.writeFileSync(file, 'моя поздняя правка');
+      await inMain(`globalThis.asked = []; globalThis.box = electron.dialog.showMessageBox; electron.dialog.showMessageBox = async (w, o) => { globalThis.asked.push(o.detail); return { response: globalThis.asked.length === 1 ? 1 : 0 }; };`);
+      const one = `document.querySelector('.undo-row .undo-edit')`;
+      await evaluate(`${one}.click()`);
+      await until(`!${one}.disabled`);
+      assert.strictEqual(read(), 'моя поздняя правка');
+      await evaluate(`${one}.click()`);
+      await until(`${one}.textContent === tr('Отменить возврат')`);
+      assert.strictEqual(read(), 'мой текст');
+      assert.match(await inMain(`electron.dialog.showMessageBox = globalThis.box; return globalThis.asked[1];`), /undo-me\.txt/);
+      await snap('undo-done');
+
+      // Модель узнаёт о возврате, а в чате служебной пометки нет.
+      await evaluate(say('привет'));
+      await until(`${IDLE} && document.querySelectorAll('.msg.user').length === 2`);
+      assert.match(fake.requests.at(-1).text, /undo-me\.txt/);
+      await evaluate(`window.d3.history().then(renderHistory)`);
+      await until(`document.querySelectorAll('.msg.user').length === 2`);
+      const chat = await evaluate(`window.d3.listSessions().then((l) => l.find((x) => x.current).id)`);
+      await evaluate(`window.d3.setMode('ask').then(refreshConfig).then(() => window.d3.newSession()).then(() => { renderHistory([]); return refreshSessions(); })`);
+      fs.rmSync(path.join(home, 'sessions', `${chat}.jsonl`)); // чат в «Библиотеке» и списке следующим проверкам не нужен
+      await evaluate(`refreshSessions()`);
+    });
+
     await check('режим доступа: в строке состояния, меняется без настроек, yolo красный, сохраняется', async () => {
       assert.strictEqual(await evaluate(`document.getElementById('mode-badge').textContent`), 'ask');
       const before = await evaluate(`getComputedStyle(document.getElementById('mode-badge')).color`);

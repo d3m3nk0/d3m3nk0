@@ -494,9 +494,74 @@ function addToolCard(id, name, input) {
   scrollDown();
 }
 
-function updateToolCard(id, ok, output, image, { live = true } = {}) {
+/* ------------------------------ откат правок ------------------------------ */
+
+/**
+ * Кнопка возврата. После нажатия она же отменяет возврат: main отвечает номерами
+ * записей о нём, и следующий щелчок возвращает уже их.
+ */
+function undoButton(selector, label, title) {
+  const b = el('button', 'undo-edit', label);
+  b.type = 'button';
+  b.title = title;
+  let next = selector;
+  let undone = false;
+  b.onclick = async () => {
+    b.disabled = true;
+    const res = await window.d3.undoEdits(next).catch((e) => ({ ok: false, error: e.message }));
+    b.disabled = false;
+    if (res.cancelled) return;
+    if (!res.ok) return addError(tr('Не удалось вернуть: {error}', { error: res.error }));
+    for (const f of res.failed) addError(tr('Не удалось вернуть: {error}', { error: `${f.file} — ${f.error}` }));
+    if (!res.done.length) {
+      if (!res.failed.length) addInfo(tr(res.same ? 'Возвращать нечего: файлы уже такие' : 'Сохранённых копий больше нет: они хранятся 30 дней'));
+      return;
+    }
+    next = { ids: res.done.map((f) => f.id) };
+    undone = !undone;
+    b.textContent = undone ? tr('Отменить возврат') : label;
+    const names = res.done.map((f) => `${f.file.split(/[\\/]/).pop()}${f.removed ? ` (${tr('файла больше нет')})` : ''}`);
+    addInfo(tr(undone ? 'Возвращено как было: {files}' : 'Возврат отменён: {files}', { files: names.join(', ') }));
+  };
+  return b;
+}
+
+/** Под каждым ответом, где менялись файлы, — кнопка на все его правки сразу. */
+function placeUndo() {
+  const turns = [];
+  for (const n of transcript.children) {
+    if (n.matches('.msg.user') || !turns.length) turns.push([]);
+    turns.at(-1).push(n);
+  }
+  for (const nodes of turns) {
+    if (nodes.some((n) => n.querySelector('.undo-turn'))) continue;
+    const cards = nodes.flatMap((n) => (n.matches('.tool') ? [n] : [...n.querySelectorAll('.tool')])).filter((c) => c.dataset.turn);
+    if (!cards.length) continue;
+    const files = new Set(cards.map((c) => c.dataset.file)).size;
+    const b = undoButton(
+      { turn: cards[0].dataset.turn },
+      tr('Вернуть файлы как было: {n}', { n: files }),
+      tr('Вернёт файлы к виду до этого ответа. Изменения, сделанные командами и плагинами, не возвращаются.'),
+    );
+    b.classList.add('undo-turn');
+    let row = nodes.findLast((n) => n.matches('.msg-tools.assistant'));
+    if (!row) {
+      row = el('div', 'msg-tools assistant retry-row');
+      nodes.at(-1).after(row);
+    }
+    row.append(b);
+  }
+}
+
+function updateToolCard(id, ok, output, image, { live = true, edit = null } = {}) {
   const c = toolCards.get(id);
   if (!c) return;
+  if (edit) {
+    c.card.dataset.turn = edit.turn;
+    const row = el('div', 'undo-row');
+    row.append(undoButton({ ids: [edit.id] }, tr('Вернуть как было'), tr('Вернёт файл к виду до этой правки')));
+    c.body.append(row);
+  }
   c.card.classList.remove('running');
   c.card.classList.add(ok ? 'ok' : 'err');
   c.status.textContent = ok ? tr('готово') : tr('ошибка');
@@ -911,6 +976,7 @@ function renderHistory(messages) {
   for (const [at, m] of messages.entries()) {
     for (const b of m.blocks || []) {
       if (b.type === 'text' && b.text.trim()) {
+        if (b.note) continue; // пометка для модели о возвращённых файлах
         if (m.role === 'user') {
           foldWork(transcript); // прошлый ход закончен
           addUser(b.text);
@@ -918,11 +984,12 @@ function renderHistory(messages) {
       } else if (b.type === 'tool_use') {
         addToolCard(b.id, b.name, b.input);
         const res = resultOf(at, b.id);
-        if (res) updateToolCard(b.id, !res.is_error, res.content, res.image, { live: false });
+        if (res) updateToolCard(b.id, !res.is_error, res.content, res.image, { live: false, edit: messages[at + 1].edits?.[b.id] });
       }
     }
   }
   if (!busy) foldWork(transcript);
+  if (!busy) placeUndo();
   placeRetry();
   scrollDown();
   window.d3.memory().then(setCompanionLabel).catch(() => {});
@@ -1422,7 +1489,7 @@ window.d3.onEvent((ev) => {
       break;
     case 'tool_end':
       removePendingTool(ev.id, ev.name); // вызов отклонён — карточки не было
-      updateToolCard(ev.id, ev.ok, ev.output, ev.image);
+      updateToolCard(ev.id, ev.ok, ev.output, ev.image, { edit: ev.edit });
       break;
     case 'turn_start':
       endReasoning(); // у каждого шага свой блок рассуждения
@@ -1601,6 +1668,7 @@ let turnStarted = 0;
 function finishTurn() {
   const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 120;
   foldWork(transcript, turnStarted ? Date.now() - turnStarted : 0);
+  placeUndo();
   turnStarted = 0;
   if (atBottom) scrollDown();
 }

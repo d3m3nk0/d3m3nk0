@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('d3', {
   deleteSkill: (name) => ipcRenderer.invoke('learn:deleteSkill', name),
   send: (text) => ipcRenderer.invoke('agent:send', text),
   compact: () => ipcRenderer.invoke('agent:compact'),
+  undoEdits: (selector) => ipcRenderer.invoke('edits:undo', selector),
   turnDone: (outcome) => ipcRenderer.invoke('turn:done', outcome),
   onOpenChat: (cb) => ipcRenderer.on('chat:open', (_e, chat) => cb(chat)),
   abort: () => ipcRenderer.invoke('agent:abort'),

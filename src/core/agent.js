@@ -22,11 +22,12 @@ const { isDangerous, commandCwd } = require('./dangerous');
 const { alwaysAsks, explainAction } = require('./command-risks');
 const { cautiousState, effectiveMode } = require('./cautious');
 const rulesMod = require('./rules');
-const { toolSchemas, defenderTools, runTool, outsidePath, overwriteTarget } = require('./tools');
+const { toolSchemas, defenderTools, runTool, outsidePath, overwriteTarget, resolvePath, realPath } = require('./tools');
 const { cloudReceivers } = require('./defender');
 const { Reverse } = require('./reverse');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
 const summarizer = require('./summarizer');
+const { EditHistory, targetOf, newId } = require('./edit-history');
 const memory = require('./memory');
 const skills = require('./skills');
 const I18N = require('../i18n/i18n');
@@ -34,6 +35,7 @@ const I18N = require('../i18n/i18n');
 const { tr } = I18N;
 
 const MAX_STEPS = 40;
+const UNDO_NAMES = 20; // сколько возвращённых файлов назвать модели поимённо
 const EDIT_TOOLS = new Set(['write_file', 'edit_file']);
 // Их итог — сведения об этом компьютере, сети и файлах: облачной модели он уходит только после «да».
 const SCAN_TOOLS = new Set(['security_scan', 'security_known', 'file_check', 'network_check']);
@@ -250,6 +252,9 @@ class LoopGuard {
   }
 }
 
+/** Правки хода в журнал: { id вызова: { id, turn } } — по ним окно ставит кнопки возврата. */
+const withEdits = (edits) => (Object.keys(edits).length ? { edits: { ...edits } } : {});
+
 /** Копия сообщения без данных картинок (для журнала сессии). */
 function withoutImageData(message) {
   return {
@@ -316,6 +321,8 @@ class Agent {
     this.ownFiles = new Set();
     // «Осторожный режим»: файлы, которые агент создал сам или на правку которых получил «да».
     this.clearedFiles = new Set();
+    // Прежние версии файлов для отката правок: по чату, поэтому без журнала их нет.
+    this.edits = session?.id ? new EditHistory(session.id) : null;
     this.messages = [];
     this.scanned = false; // в чате был осмотр: признак остаётся и после сжатия истории
     this.scanShared = new Set(); // облачные адреса, которым человек разрешил отдать этот итог
@@ -362,6 +369,64 @@ class Agent {
     if (!this.session) return;
     this.session.append({ kind: 'message', message: journalCopy });
     this.journalIndex.set(message, this.journalCount++);
+  }
+
+  /** Перед правкой: копия прежней версии. Не вышло — правка идёт, но человек об этом узнает. */
+  keepVersion(input, ctx) {
+    if (!this.edits || !input?.path) return null;
+    try {
+      resolvePath(input, ctx); // закрытый путь (ключи, чужая папка) инструмент отвергнет сам: копия не нужна
+    } catch {
+      return null;
+    }
+    const file = targetOf(input.path, ctx.workdir);
+    try {
+      return this.edits.before(file);
+    } catch (e) {
+      this.noUndo(file, e);
+      return null;
+    }
+  }
+
+  /** После правки (и неудачной: файл мог записаться наполовину): { id, turn } для кнопки или null. */
+  noteEdit(point, turn) {
+    if (!point) return null;
+    try {
+      const e = this.edits.after(point, turn);
+      return e && { id: e.id, turn };
+    } catch (e) {
+      this.noUndo(point.file, e);
+      return null;
+    }
+  }
+
+  noUndo(file, e) {
+    this.emit({ type: 'info', message: tr('Вернуть эту правку кнопкой не получится: {file} — {error}', { file: path.basename(file), error: e.message }) });
+  }
+
+  /** Вернуть файлы: { turn } — как до ответа, { ids } — как до этих правок. Итог — см. EditHistory.revert(). */
+  undoEdits(selector) {
+    if (this.busy) throw new Error(tr('Агент сейчас отвечает — попробуйте после ответа'));
+    if (!this.edits) return { done: [], failed: [], same: 0 };
+    const res = this.edits.revert(selector);
+    // Содержимое снова не агента: замена такого файла целиком опять спросит.
+    for (const { file } of res.done) {
+      this.ownFiles.delete(file);
+      this.clearedFiles.delete(file);
+    }
+    return res;
+  }
+
+  /** Пометка для модели о возвращённых файлах: иначе она считала бы свои правки на месте. */
+  undoNote() {
+    const files = this.edits?.untold() || [];
+    if (!files.length) return null;
+    const list = files.map((f) => {
+      const rel = path.relative(realPath(this.config.workdir), f.file);
+      return `${rel.startsWith('..') ? f.file : rel}${f.removed ? ` (${tr('файла больше нет')})` : ''}`;
+    });
+    const more = list.length > UNDO_NAMES ? ` ${tr('и ещё {n}', { n: list.length - UNDO_NAMES })}` : '';
+    return `[${tr('Пользователь вернул прежние версии файлов: {files}. Перечитай их, прежде чем править.', { files: list.slice(0, UNDO_NAMES).join(', ') + more })}]`;
   }
 
   /** Решение по действию: единая точка проверки (src/core/rules.js). */
@@ -606,15 +671,18 @@ class Agent {
       throw e;
     }
 
-    const userMessage = { role: 'user', blocks: [{ type: 'text', text }] };
+    const undone = this.undoNote();
+    const userMessage = { role: 'user', blocks: [...(undone ? [{ type: 'text', text: undone, note: true }] : []), { type: 'text', text }] };
     this.messages.push(userMessage);
     this.record(userMessage);
+    if (undone) this.edits.markTold();
     this.emit({ type: 'user_message', message: userMessage });
 
     // Текст текущего шага, уже показанный пользователю, и вызовы, ждущие
     // результата. Живут вне try и в this.live, чтобы при отмене, обрыве или
     // закрытии окна (shutdown) попасть в историю, а не пропасть.
-    const live = (this.live = { streamed: '', calls: null, results: null });
+    const live = (this.live = { streamed: '', calls: null, results: null, edits: {} });
+    const turn = newId(); // ход: «вернуть файлы как до ответа»
     const guard = new LoopGuard(this.config.loopGuard);
     let outcome = 'done'; // done | stopped | error | guard: окно решает, слать ли очередь дальше
 
@@ -694,6 +762,7 @@ class Agent {
         const results = [];
         live.calls = toolUses;
         live.results = results;
+        live.edits = {};
         for (const call of toolUses) {
           // «Стоп» посреди серии вызовов: остальные не выполняем, но каждому
           // tool_use нужен свой tool_result — иначе API отвергнет историю.
@@ -749,6 +818,7 @@ class Agent {
           let output = '';
           let isError = false;
           const writes = call.name === 'write_file' || call.name === 'edit_file';
+          let point = null;
           const existed = writes && !!overwriteTarget(call.input?.path, this.config.workdir);
           try {
             const ctx = {
@@ -767,6 +837,7 @@ class Agent {
               resizeImage: this.imageResizer,
               cropImage: this.imageCropper,
             };
+            if (writes) point = this.keepVersion(call.input, ctx);
             output = call.name.startsWith('mcp__')
               ? await (this.reverse.decide(call.name) ? this.reverse.call(call.name, call.input, { signal: sig }) : this.mcp.call(call.name, call.input, { signal: sig }))
               : await runTool(call.name, call.input || {}, ctx);
@@ -787,15 +858,17 @@ class Agent {
             output = tr('Ошибка инструмента: {error}', { error: e.message });
             isError = true;
           }
+          const edit = this.noteEdit(point, turn);
+          if (edit) live.edits[call.id] = edit;
           // view_image возвращает { text, image }: картинка едет модели отдельным блоком.
           const image = output && typeof output === 'object' ? output.image : null;
           const text = output && typeof output === 'object' ? String(output.text ?? '') : output;
           results.push({ type: 'tool_result', id: call.id, content: text, is_error: isError, ...(image ? { image } : {}) });
-          this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: !isError, output: text, ...(image ? { image } : {}) });
+          this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: !isError, output: text, ...(image ? { image } : {}), ...(edit ? { edit } : {}) });
         }
 
         live.calls = null;
-        const toolMessage = { role: 'user', blocks: results };
+        const toolMessage = { role: 'user', blocks: results, ...withEdits(live.edits) };
         this.messages.push(toolMessage);
         // В журнал — без base64: картинка остаётся на диске, в истории только путь.
         this.record(toolMessage, withoutImageData(toolMessage));
@@ -1088,7 +1161,7 @@ class Agent {
             results.push({ type: 'tool_result', id: call.id, content: tr('Вызов не выполнен: {reason}', { reason }), is_error: true });
           }
         }
-        this.session.append({ kind: 'message', message: withoutImageData({ role: 'user', blocks: results }) });
+        this.session.append({ kind: 'message', message: withoutImageData({ role: 'user', blocks: results, ...withEdits(live.edits) }) });
       } else {
         // И без текста (модель ещё рассуждала) — пометка: после открытия видно,
         // что ответ оборвался, а очередь «вопрос—ответ» в журнале не ломается.

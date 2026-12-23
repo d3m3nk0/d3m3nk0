@@ -253,13 +253,13 @@ function realPath(abs) {
 
 /**
  * Папки с ключами и журналами: .d3m3nk0 рабочей папки, config.json и его копии рядом
- * (config.json.broken-…, config.backup-….json — в них те же ключи), sessions и
- * security (отчёты осмотра, список «это моё») в D3M3NK0_HOME. Встроенные инструменты в них не ходят ни в каком режиме —
+ * (config.json.broken-…, config.backup-….json — в них те же ключи), sessions, undo
+ * (прежние версии файлов) и security (отчёты осмотра, список «это моё») в D3M3NK0_HOME. Встроенные инструменты в них не ходят ни в каком режиме —
  * агенту незачем читать собственные ключи, а прочитанное уходит модели.
  */
 function secretReason(abs, ctx) {
-  const { CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR } = require('./config');
-  const secrets = [path.join(ctx.workdir, '.d3m3nk0'), CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR];
+  const { CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR, UNDO_DIR } = require('./config');
+  const secrets = [path.join(ctx.workdir, '.d3m3nk0'), CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR, UNDO_DIR];
   const real = realPath(abs);
   const home = path.dirname(CONFIG_FILE);
   const isCopy = (dir, p) => isWithin(dir, p) && /^config/i.test(path.relative(dir, p));

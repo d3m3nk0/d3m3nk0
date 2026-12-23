@@ -33,6 +33,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { SESSIONS_DIR, ensureHome } = require('./config');
 const { sessionName } = require('./session-name');
+const { removeHistory } = require('./edit-history');
 
 /** Сообщение пользователя с текстом (а не результаты инструментов). */
 function isUserText(entry) {
@@ -280,6 +281,7 @@ class Session {
       if (trash) await trash(file);
       else fs.unlinkSync(file);
     }
+    removeHistory(id); // копии для отката правок без чата не нужны
     const set = readPinned();
     if (set.delete(id)) writePinned(set);
   }

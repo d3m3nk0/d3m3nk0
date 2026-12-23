@@ -16,6 +16,8 @@ const CONFIG_FILE = path.join(HOME, 'config.json');
 const SESSIONS_DIR = path.join(HOME, 'sessions');
 const SECURITY_DIR = path.join(HOME, 'security'); // отчёты и снимки осмотра компьютера
 
+const UNDO_DIR = path.join(HOME, 'undo'); // прежние версии файлов для отката правок (edit-history.js)
+
 const DEFAULTS = {
   provider: 'anthropic', // 'anthropic' | 'openai' (любой OpenAI-совместимый endpoint)
   model: 'claude-sonnet-4-5',
@@ -175,4 +177,4 @@ function saveConfig(patch) {
   return next;
 }
 
-module.exports = { HOME, CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR, DEFAULTS, loadConfig, saveConfig, ensureHome, configLoadError };
+module.exports = { HOME, CONFIG_FILE, SESSIONS_DIR, SECURITY_DIR, UNDO_DIR, DEFAULTS, loadConfig, saveConfig, ensureHome, configLoadError };

@@ -27,6 +27,7 @@ const updater = require('../core/updater');
 const { defenderConfig, cloudReceivers } = require('../core/defender');
 const { cautiousState, isUncensored } = require('../core/cautious');
 const { Session } = require('../core/session');
+const { pruneHistory } = require('../core/edit-history');
 const { searchSessions } = require('../core/session-search');
 const { collectLibrary } = require('../core/library');
 const memory = require('../core/memory');
@@ -564,6 +565,7 @@ async function startActiveServer({ ask = false, replace = false } = {}) {
 }
 
 app.whenReady().then(async () => {
+  setTimeout(pruneHistory, 5000); // старые копии для отката правок
   if (process.env.D3M3NK0_SCREENSHOT || process.env.D3M3NK0_SMOKE) startup = { stage: 'off' };
   else if (process.platform === 'win32') {
     // Та же копия спрятана в трее: она показала своё окно, второе не нужно.
@@ -1514,6 +1516,36 @@ ipcMain.handle('agent:compact', async () => {
   const result = agent.compact();
   turn = result.then((r) => page !== pageNo && emit({ type: 'idle', outcome: r.outcome }), () => {});
   return result;
+});
+
+/**
+ * «Вернуть как было»: { turn } — все файлы ответа, { ids } — отдельные правки.
+ * Файл с тех пор менялся — сначала вопрос: пропадут и более поздние изменения.
+ */
+ipcMain.handle('edits:undo', async (_e, raw) => {
+  const selector = typeof raw?.turn === 'string' ? { turn: raw.turn } : { ids: Array.isArray(raw?.ids) ? raw.ids.map(String) : [] };
+  const own = agent;
+  const working = () => ({ ok: false, error: tr('Агент сейчас отвечает — попробуйте после ответа') });
+  if (!own?.edits || own.busy || sending) return working();
+  const changed = own.edits.plan(selector).filter((f) => f.changed).map((f) => f.file);
+  if (changed.length) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      noLink: true,
+      buttons: [tr('Вернуть'), tr('Отмена')],
+      defaultId: 1,
+      cancelId: 1,
+      message: tr('После этой правки файлы менялись ещё. Всё равно вернуть?'),
+      detail: `${changed.slice(0, 10).join('\n')}${changed.length > 10 ? `\n${tr('и ещё {n}', { n: changed.length - 10 })}` : ''}\n\n${tr('Более поздние изменения в них тоже уйдут. Возврат можно отменить той же кнопкой.')}`,
+    });
+    if (response !== 0) return { ok: false, cancelled: true };
+  }
+  if (own !== agent || own.busy || sending) return working();
+  try {
+    return { ok: true, ...own.undoEdits(selector) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
 });
 
 // Ход окончен и очередь пуста: уведомить, если на окно не смотрят.

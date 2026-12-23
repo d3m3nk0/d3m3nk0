@@ -8,7 +8,7 @@
  *   node cli.js "задача"        один запрос и выход
  *   node cli.js --help          справка: модель и её сервер не запускаются
  *
- * Команды: /compact — сжать разговор в резюме, /new — начать новый чат, /exit — выход.
+ * Команды: /undo — вернуть файлы как до ответа, /compact — сжать разговор в резюме, /new — начать новый чат, /exit — выход.
  */
 
 const readline = require('node:readline/promises');
@@ -24,6 +24,7 @@ const I18N = require('./src/i18n/i18n');
 
 const { tr } = I18N;
 const { Session } = require('./src/core/session');
+const { pruneHistory } = require('./src/core/edit-history');
 const { McpManager } = require('./src/core/mcp');
 const { Agent } = require('./src/core/agent');
 
@@ -33,6 +34,7 @@ const HELP = [
   'node cli.js --help — эта справка',
   '',
   'Команды в разговоре:',
+  '/undo — вернуть файлы как до последнего ответа',
   '/compact — сжать разговор в резюме',
   '/new — начать новый чат',
   '/exit — выход',
@@ -57,6 +59,7 @@ async function main() {
     if (!r.ok) console.log(r.error);
   }
   if (cautiousState(config).active) console.log(tr('Осторожный режим: модель без отказов. Команды спрашивают каждый раз, ваши файлы — один раз за чат, yolo закрыт.'));
+  pruneHistory(); // старые копии для отката правок
   const mcp = new McpManager();
   const rl = readline.createInterface({ input: stdin, output: stdout });
   // Задания из трубы приходят раньше, чем их спросят (пока подключаются MCP или идёт
@@ -214,6 +217,24 @@ async function main() {
       agent = newAgent();
       console.log(tr('Новый чат. Прежний сохранён.'));
       console.log(`${tr('Сессия: {id}', { id: agent.session.id })}\n`);
+      continue;
+    }
+    if (text === '/undo') {
+      const turn = agent.edits.lastTurn();
+      if (!turn) {
+        console.log(`${tr('Возвращать нечего: в этом чате агент файлов не менял или всё уже возвращено')}\n`);
+        continue;
+      }
+      const changed = agent.edits.plan({ turn }).filter((f) => f.changed);
+      if (changed.length) {
+        console.log(`${tr('После этой правки файлы менялись ещё. Всё равно вернуть?')}\n${changed.map((f) => `  ${f.file}`).join('\n')}`);
+        const ans = await ask('[y/N] ').catch(() => '');
+        if (!/^y/i.test(ans.trim())) continue;
+      }
+      const res = agent.undoEdits({ turn });
+      for (const f of res.done) console.log(tr('Возвращено как было: {files}', { files: `${f.file}${f.removed ? ` (${tr('файла больше нет')})` : ''}` }));
+      for (const f of res.failed) console.log(tr('Не удалось вернуть: {error}', { error: `${f.file} — ${f.error}` }));
+      console.log('');
       continue;
     }
     if (text === '/compact') {
