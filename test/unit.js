@@ -105,6 +105,14 @@ async function testPermissions() {
     assert.strictEqual(perms.isAlwaysAllowed('read_file', {}, null), false);
   });
 
+  await check('permissions: «Разрешать всегда» не предлагается программам, которые выполняют код из аргументов', () => {
+    for (const command of ['python3.12 x.py', 'C:\\Python\\python3.11.exe x.py', 'php8.2 -r x', 'nohup node x.js', 'iex x', 'timeout 5 node x.js', 'forfiles /c "cmd /c node x"', 'ssh host x', 'tsx a.ts', 'cmd/c node x', 'find . -exec node x {} +']) {
+      assert.strictEqual(perms.suggestRule('run_command', { command }), null, `предложено: ${command}`);
+      assert.strictEqual(perms.isAlwaysAllowed('run_command', { command }, [{ tool: 'run_command', program: perms.programOf(command) }]), false, `старое правило действует: ${command}`);
+    }
+    for (const command of ['find . -name a.js', 'generer.cmd --type x', 'npm test', 'python-config --libs']) assert.ok(perms.suggestRule('run_command', { command }), command);
+  });
+
   await check('permissions: suggestRule, ruleLabel, sameRule', () => {
     assert.deepStrictEqual(perms.suggestRule('run_command', { command: 'git status' }).rule, { tool: 'run_command', program: 'git' });
     assert.strictEqual(perms.suggestRule('run_command', { command: 'git status | more' }), null);
