@@ -57,6 +57,17 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE, { ...PRO
     await evaluate(`window.d3.setConfig({ baseUrl: 'http://127.0.0.1:9' }).then(refreshConfig)`);
   });
 
+  await check('карточка «Отправить историю в облако?»: причина с адресом, без имени инструмента, два ответа', async () => {
+    const card = await evaluate(`(() => {
+      showPermission({ id: 'h1', kind: 'history_cloud', name: 'history', input: { where: ['api.example.com'] }, always: null, reason: 'уйдёт в облако: api.example.com' });
+      const box = document.querySelector('#permission-area .perm, .perm');
+      const seen = { title: box.querySelector('.perm-title').textContent, reason: box.querySelector('.perm-reason').textContent, pre: !!box.querySelector('pre'), buttons: [...box.querySelectorAll('button')].map((b) => b.textContent) };
+      box.querySelector('button').click();
+      return { ...seen, left: document.querySelectorAll('.perm').length };
+    })()`);
+    assert.deepStrictEqual(card, { title: 'Отправить историю в облако?', reason: 'уйдёт в облако: api.example.com', pre: false, buttons: ['Отклонить', 'Разрешить'], left: 0 });
+  });
+
   await check('«Проверить обновление»: из меню агента и из настроек, итог — в окошке, вопрос — без него', async () => {
     const answer = (res) => inMain(`electron.ipcMain.removeHandler('update:check'); electron.ipcMain.handle('update:check', () => (${JSON.stringify(res)}));`);
     const shown = `document.getElementById('info-dialog').open && document.getElementById('info-body').textContent`;
