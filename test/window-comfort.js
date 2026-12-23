@@ -1081,6 +1081,16 @@ async function main() {
       assert.strictEqual(asked, before);
     });
 
+    await check('диктовка: окно ушло в трей — микрофон выключается, запись не распознаётся', async () => {
+      const before = asked;
+      await evaluate(`micBtn.click()`);
+      await until(`voiceState === 'recording'`);
+      await evaluate(`talkTest.say(600)`);
+      await inMain(`electron.BrowserWindow.getAllWindows()[0].webContents.send('window:hidden')`);
+      await until(DARK, 3000);
+      assert.strictEqual(asked, before);
+    });
+
     await check('разговор: сбой микрофона, распознавания, озвучки и шум выключают режим и микрофон', async () => {
       const off = async (re) => {
         await until(`!(${talkOn}) && ${DARK}`, 20000);

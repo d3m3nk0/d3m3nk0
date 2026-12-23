@@ -1906,7 +1906,10 @@ function stopTalk(reason = '') {
 }
 
 window.d3.onModelChanged(() => refreshConfig());
-window.d3.onHidden(() => stopTalk()); // окно ушло в трей: микрофон не слушает
+window.d3.onHidden(() => { // окно ушло в трей: микрофон не слушает
+  stopTalk();
+  recording?.cancel();
+});
 
 function showTalk() {
   $('talk-bar').hidden = !talking;
