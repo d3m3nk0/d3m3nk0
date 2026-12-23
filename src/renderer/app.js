@@ -1699,7 +1699,11 @@ async function submit(text) {
   setBusy(true);
   setPhase(tr('ждём ответ сервера…'));
   try {
-    await window.d3.send(text);
+    const res = await window.d3.send(text);
+    if (res.moved) { // чат сменили раньше, чем агент начал: сообщение писали не для этого
+      const { text: typed, items } = window.AttachView.parseAttachments(text);
+      reuseMessage(typed, items);
+    }
   } catch (e) {
     addError(String(e.message || e));
     setBusy(false);

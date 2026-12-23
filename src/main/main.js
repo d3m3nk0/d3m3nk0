@@ -1441,18 +1441,37 @@ ipcMain.handle('learn:skill', (_e, name) => {
 });
 ipcMain.handle('learn:deleteSkill', (_e, name) => learnChange(() => shell.trashItem(path.dirname(skills.skillFile(name, skills.DIR)))));
 
+// Сообщение, которое ещё не дошло до агента: он пересобирается или проверяется сервер.
+let sending = null;
+
+/**
+ * Дождаться готового агента. Во время пересборки прежний ещё на месте, но сообщение ему
+ * терять нельзя: новый о нём не узнает. false — пока ждали, нажали «Стоп» или сменили чат.
+ */
+async function agentReady(what) {
+  const own = (sending = { what, session });
+  try {
+    await followServer();
+    while (building || !agent) await buildAgent();
+    return sending === own && own.session === session;
+  } finally {
+    if (sending === own) sending = null;
+  }
+}
+
 ipcMain.handle('agent:send', async (_e, text) => {
-  // Если стартовая сборка ещё идёт, buildAgent() дождётся её, а не начнёт новую.
-  if (!agent) await buildAgent();
-  await followServer();
+  const from = session;
+  if (!(await agentReady('send'))) {
+    if (from !== session) emit({ type: 'idle', outcome: 'stopped' });
+    return { ok: false, moved: from !== session };
+  }
   agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) }));
   return { ok: true };
 });
 
 // Команда /compact. Итог показывает страница: { outcome, message }.
 ipcMain.handle('agent:compact', async () => {
-  if (!agent) await buildAgent();
-  await followServer();
+  if (!(await agentReady('compact'))) return { outcome: 'stopped', message: tr('Остановлено пользователем') };
   return agent.compact();
 });
 
@@ -1464,6 +1483,12 @@ ipcMain.handle('turn:done', (_e, outcome) => {
 
 ipcMain.handle('agent:abort', () => {
   agent?.abort();
+  // Ход ещё не начался — и не начнётся. Об остановке /compact скажет его собственный ответ.
+  if (sending?.what === 'send') {
+    emit({ type: 'info', message: tr('Остановлено пользователем') });
+    emit({ type: 'idle', outcome: 'stopped' });
+  }
+  sending = null;
   // Агент больше не ждёт этих ответов (см. untilAborted в agent.js): закрываем их отказом.
   for (const resolve of pendingPermissions.values()) resolve(false);
   pendingPermissions.clear();

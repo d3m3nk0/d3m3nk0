@@ -132,6 +132,40 @@ async function main() {
       assert.ok(!(await evaluate(mine)).includes('второе'));
     });
 
+    // Плагин, который две секунды подключается и выходит: столько длится пересборка агента.
+    const SLOW = { mcpServers: { slow: { command: process.execPath, args: ['-e', 'setTimeout(() => {}, 2000)'] } } };
+    const rebuild = (patch) => evaluate(`window.rebuilt = false; void window.d3.setConfig(${JSON.stringify(patch)}).then(() => (window.rebuilt = true))`);
+    const currentChat = () => evaluate(`window.d3.listSessions().then((l) => l.find((s) => s.current)?.id)`);
+
+    await check('пересборка агента: сообщение ждёт нового агента, «Стоп» его отменяет, при смене чата оно возвращается в поле', async () => {
+      const first = await currentChat();
+      const asked = () => fake.requests.filter((r) => /пересборк/.test(r.text)).length;
+      try {
+        await rebuild(SLOW);
+        await evaluate(say('ответь во время пересборки'));
+        await until(IDLE);
+        assert.ok(await evaluate(`window.rebuilt`), 'ответил прежний агент');
+        assert.strictEqual((await evaluate(`window.d3.usage()`)).messages, (await evaluate(`window.d3.history()`)).length, 'новый агент не знает о сообщении');
+
+        const before = asked();
+        await rebuild({ maxTokens: 5001 });
+        await evaluate(say('отменю до пересборки'));
+        await evaluate(`document.getElementById('stop').click()`);
+        await until(`${IDLE} && window.rebuilt`);
+        await evaluate(`window.d3.usage()`);
+        assert.strictEqual(asked(), before, 'остановленное сообщение ушло модели');
+
+        await evaluate(`newChatIn(null)`);
+        await rebuild({ maxTokens: 5002 });
+        await evaluate(say('для нового чата, пересборка'));
+        await evaluate(`openSession(${JSON.stringify(first)})`);
+        await until(`${IDLE} && document.getElementById('input').value === 'для нового чата, пересборка'`);
+        assert.strictEqual(asked(), before, 'сообщение ушло в другой чат');
+      } finally {
+        await evaluate(`document.getElementById('input').value = ''; window.d3.setConfig({ mcpServers: {} }).then(refreshConfig)`);
+      }
+    });
+
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
       const file = path.join(work, 'agent.permissions.json');
       fs.writeFileSync(file, '{');
