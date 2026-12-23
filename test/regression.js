@@ -1703,6 +1703,24 @@ async function main() {
     assert.ok(!/Сессия:|токены:/.test(out), 'остались русские надписи');
   });
 
+  await check('test:mcp: программ из README нет — пропуск с кодом 0; есть, но сервер сломан — провал', () => {
+    const { spawnSync } = require('node:child_process');
+    const base = path.join(TMP_ROOT, 'mcp-smoke');
+    const run = () => spawnSync(process.execPath, [path.join(__dirname, 'mcp-smoke.js')], { env: { ...process.env, APPDATA: base, USERPROFILE: base }, encoding: 'utf8', timeout: 60000 });
+    const absent = run();
+    assert.strictEqual(absent.status, 0, absent.stdout + absent.stderr);
+    assert.match(absent.stdout, /ПРОПУЩЕНО[^]*rea\.mjs/);
+    assert.ok(!/рабочий/.test(absent.stdout));
+    if (!fs.existsSync('C:\\Program Files\\nodejs\\node.exe')) return; // command из README есть не везде
+    const script = path.join(base, 'npm', 'node_modules', 'rea-agents', 'scripts', 'rea.mjs');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.writeFileSync(script, 'process.exit(1);');
+    fs.mkdirSync(path.join(base, 'Ghidra', 'ghidra_12.2_PUBLIC'), { recursive: true });
+    const broken = run();
+    assert.strictEqual(broken.status, 1, broken.stdout + broken.stderr);
+    assert.match(broken.stderr, /FAIL/);
+  });
+
   await check('CLI: --help показывает справку; ни запроса, ни сессии', async () => {
     const home = makeHome('cli-help', llm.url('stream'), { mcpServers: {} });
     const before = llm.requests.length;
