@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('d3', {
   library: () => ipcRenderer.invoke('library:list'),
   viewLibrary: (id, big = false) => ipcRenderer.invoke('library:view', { id, big }),
   revealLibrary: (id) => ipcRenderer.invoke('library:reveal', id),
+  agentNow: () => ipcRenderer.invoke('agent:now'),
   history: () => ipcRenderer.invoke('agent:history'),
   memory: () => ipcRenderer.invoke('memory:get'),
   saveMemory: (text) => ipcRenderer.invoke('memory:save', text),

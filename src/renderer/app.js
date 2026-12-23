@@ -898,6 +898,7 @@ function renderHistory(messages) {
   transcript.replaceChildren();
   toolCards.clear();
   pendingTools.clear();
+  currentAssistant = null; // пузырь ушёл вместе с прежней лентой
   endReasoning();
   if (!messages.length) {
     showEmptyState();
@@ -1401,6 +1402,8 @@ window.d3.onEvent((ev) => {
     case 'tool_start':
       lastAnswer = null; // вслух — только итог, а не слова между вызовами
       removePendingTool(ev.id, ev.name); // строку ожидания сменяет обычная карточка
+      // После перезагрузки страницы карточка этого вызова уже построена по журналу.
+      if (toolCards.get(ev.id)?.card.classList.contains('running')) toolCards.get(ev.id).card.remove();
       addToolCard(ev.id, ev.name, ev.input);
       setPhase(tr('выполняется {name}…', { name: ev.name }));
       break;
@@ -3070,7 +3073,15 @@ $('new-folder').replaceChildren(window.StartScreen.icon('folder-plus'));
   await refreshConfig();
   await refreshProfile();
   await refreshSessions();
-  showEmptyState();
+  // Страницу могли перезагрузить посреди чата: он и идущий ход остались в главном процессе.
+  const now = await window.d3.agentNow();
+  if (now.busy) setBusy(true);
+  const said = [...transcript.querySelectorAll('.msg.info, .msg.error')]; // заставка уже могла рассказать о сервере
+  if (now.history.length) renderHistory(now.history);
+  else showEmptyState();
+  transcript.append(...said);
+  permissionArea.replaceChildren(); // вопрос мог прийти и событием, пока окно грузилось
+  now.permissions.forEach(showPermission);
   input.focus();
   const updated = await window.d3.updateResult(); // программу только что обновили?
   if (updated) (updated.ok ? addInfo : addError)(updated.message || updated.error);

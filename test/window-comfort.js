@@ -192,6 +192,32 @@ async function main() {
       }
     });
 
+    await check('перезагрузка страницы (Ctrl+R): чат на месте, вопрос агента и «Стоп» — тоже', async () => {
+      const reload = async () => {
+        await evaluate(`window.stale = true`);
+        await cdp.send('Page.reload');
+        await until(`!window.stale && document.readyState === 'complete' && !document.getElementById('splash') && !!document.querySelector('#transcript .msg.user')`, 15000);
+      };
+      const first = await currentChat();
+      await evaluate(`newChatIn(null)`);
+      await evaluate(say('ответь до перезагрузки'));
+      await until(`${IDLE} && document.querySelector('.msg.assistant')`);
+      await reload();
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#transcript > .msg')].map((n) => n.className.split(' ')[1])`), ['user', 'assistant']);
+      assert.ok(await evaluate(IDLE));
+
+      fs.writeFileSync(path.join(work, 'b.txt'), 'раз');
+      await evaluate(say('вызови {"name":"edit_file","input":{"path":"b.txt","old_string":"раз","new_string":"два"}}'));
+      await until(`document.querySelector('.perm')`);
+      await reload();
+      await until(`!${IDLE} && !document.getElementById('stop').hidden && document.querySelectorAll('.perm').length === 1`);
+      await evaluate(`[...document.querySelectorAll('.perm button')].pop().click()`);
+      await until(`${IDLE} && document.querySelector('details.work')`);
+      assert.strictEqual(fs.readFileSync(path.join(work, 'b.txt'), 'utf8'), 'два');
+      assert.strictEqual(await evaluate(`document.querySelectorAll('.tool').length`), 1, 'карточка вызова задвоилась');
+      await evaluate(`openSession(${JSON.stringify(first)})`);
+    });
+
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
       const file = path.join(work, 'agent.permissions.json');
       fs.writeFileSync(file, '{');
@@ -455,7 +481,7 @@ async function main() {
     await check('полоса иконок: состояние переживает перезапуск окна, ширина — тоже', async () => {
       await evaluate(`setRail(true)`);
       await evaluate(`setTimeout(() => location.reload(), 50); window.stale = true`);
-      await until(`!window.stale && !!document.querySelector('.start-chip') && !!document.getElementById('app-version').textContent && !document.getElementById('splash')`);
+      await until(`!window.stale && !!document.querySelector('.start-chip, .msg.user') && !!document.getElementById('app-version').textContent && !document.getElementById('splash')`);
       assert.strictEqual(await width('#sidebar'), 60);
       await evaluate(`setRail(false)`);
       assert.strictEqual(await width('#sidebar'), 300);
@@ -659,8 +685,8 @@ async function main() {
       assert.strictEqual(await evaluate(`transcript.scrollTop`), top, 'чат потерял прокрутку');
       await evaluate(`transcript.style.flex = ''`);
 
-      fs.writeFileSync(path.join(work, 'c.txt'), 'раз');
-      await evaluate(say('вызови {"name":"edit_file","input":{"path":"c.txt","old_string":"раз","new_string":"два"}}'));
+      fs.writeFileSync(path.join(work, 'b.txt'), 'раз');
+      await evaluate(say('вызови {"name":"edit_file","input":{"path":"b.txt","old_string":"раз","new_string":"два"}}'));
       await chord('Digit2');
       await until(`document.getElementById('page-wait').checkVisibility() && document.getElementById('nav-state').checkVisibility()`);
       await snap('page-wait');

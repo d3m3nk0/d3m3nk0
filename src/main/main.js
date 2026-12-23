@@ -129,11 +129,17 @@ const chatName = () => Session.list().find((s) => s.id === session.id)?.name;
 
 function askPermission(req) {
   return new Promise((resolve) => {
-    pendingPermissions.set(req.id, resolve);
+    pendingPermissions.set(req.id, { req, resolve });
     if (!win || win.isDestroyed()) return resolve(false);
     win.webContents.send('permission:request', req);
     if (config.notify !== false) notifier.question({ sessionId: session.id, chat: chatName() });
   });
+}
+
+/** Ход окончен: вопросы без ответа — отказ, ждать их больше некому. */
+function dropPermissions() {
+  for (const { resolve } of pendingPermissions.values()) resolve(false);
+  pendingPermissions.clear();
 }
 
 /**
@@ -282,7 +288,10 @@ function createWindow() {
     callback(micOnly || permission === 'clipboard-sanitized-write');
   });
   guardWindow(win.webContents, PAGE);
-  win.webContents.on('did-start-loading', () => sidePanel.closeMonitor()); // страница начинается заново
+  win.webContents.on('did-start-loading', () => { // страница начинается заново
+    pageNo++;
+    sidePanel.closeMonitor();
+  });
   win.loadFile(PAGE);
   // <title> страницы иначе заменил бы заголовок окна с версией.
   win.on('page-title-updated', (e) => e.preventDefault());
@@ -1380,6 +1389,14 @@ ipcMain.handle('folder:menu', async (_e, { dir, empty }) => {
 // что уходит модели, а чат показывает разговор целиком.
 ipcMain.handle('agent:history', () => journalHistory().history);
 
+// Страница началась заново (Ctrl+R, смена модели): чат, идёт ли ход и на что ждут ответа.
+let pageNo = 0; // итог /compact, начатого прежней страницей, новая узнает из события
+ipcMain.handle('agent:now', () => ({
+  history: journalHistory().history,
+  busy: !!(agent?.busy || sending),
+  permissions: [...pendingPermissions.values()].map((p) => p.req),
+}));
+
 // Кот-суммаризатор: что агент помнит о сессии и правка резюме из панели.
 ipcMain.handle('memory:get', () => (agent ? agent.memoryInfo() : null));
 ipcMain.handle('memory:save', (_e, text) => {
@@ -1483,15 +1500,16 @@ ipcMain.handle('agent:send', async (_e, text) => {
     if (from !== session) emit({ type: 'idle', outcome: 'stopped' });
     return { ok: false, moved: from !== session };
   }
-  turn = agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) }));
+  turn = agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) })).finally(dropPermissions);
   return { ok: true };
 });
 
 // Команда /compact. Итог показывает страница: { outcome, message }.
 ipcMain.handle('agent:compact', async () => {
+  const page = pageNo;
   if (!(await agentReady('compact'))) return { outcome: 'stopped', message: tr('Остановлено пользователем') };
   const result = agent.compact();
-  turn = result.catch(() => {});
+  turn = result.then((r) => page !== pageNo && emit({ type: 'idle', outcome: r.outcome }), () => {});
   return result;
 });
 
@@ -1510,8 +1528,7 @@ ipcMain.handle('agent:abort', () => {
   }
   sending = null;
   // Агент больше не ждёт этих ответов (см. untilAborted в agent.js): закрываем их отказом.
-  for (const resolve of pendingPermissions.values()) resolve(false);
-  pendingPermissions.clear();
+  dropPermissions();
   return { ok: true };
 });
 
@@ -1630,9 +1647,9 @@ ipcMain.handle('voice:say', async (_e, { name, text }) => {
 ipcMain.handle('mcp:plugins', () => describePlugins(config.mcpServers, mcpReport));
 
 ipcMain.on('permission:reply', (_e, { id, approved, always }) => {
-  const resolve = pendingPermissions.get(id);
-  if (resolve) {
+  const asked = pendingPermissions.get(id);
+  if (asked) {
     pendingPermissions.delete(id);
-    resolve(always ? 'always' : !!approved);
+    asked.resolve(always ? 'always' : !!approved);
   }
 });
