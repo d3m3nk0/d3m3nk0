@@ -110,6 +110,13 @@ async function main() {
     assert.strictEqual(fs.readdirSync(HOME).filter((f) => f.startsWith('config.json.broken-')).length, 1);
   });
 
+  await check('config: файл с BOM (сохранён Блокнотом или PowerShell) читается', () => {
+    fs.writeFileSync(config.CONFIG_FILE, '\ufeff{ "model": "своя" }');
+    const { result, warnings } = quiet(() => config.loadConfig());
+    assert.strictEqual(result.model, 'своя');
+    assert.deepStrictEqual(warnings, []);
+  });
+
   await check('config: JSON не объект (массив, null) — тоже ошибка, а не «пустые настройки»', () => {
     for (const text of ['[]', 'null', '"строка"']) {
       fs.writeFileSync(config.CONFIG_FILE, text);

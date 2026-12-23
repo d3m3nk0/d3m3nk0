@@ -95,7 +95,8 @@ function readSaved() {
     return { saved: {}, error: e };
   }
   try {
-    const saved = JSON.parse(text);
+    // Блокнот и PowerShell 5 сохраняют UTF-8 с BOM: JSON.parse его не понимает.
+    const saved = JSON.parse(text.replace(/^\ufeff/, ''));
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('config.json: ожидался объект JSON');
     return { saved, error: null };
   } catch (e) {
