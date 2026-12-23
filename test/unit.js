@@ -1175,6 +1175,24 @@ async function testTools() {
     assert.strictEqual(decodeOutput(Buffer.alloc(0)), '');
   });
 
+  await check('run_command: у длинного вывода видны и начало, и конец', async () => {
+    const wd = tmpDir('longout');
+    // 45 тысяч символов — режет только показ; мегабайт — ещё и сборщик вывода.
+    for (const [file, lines] of [['mid.js', 1500], ['big.js', 40000]]) {
+      fs.writeFileSync(path.join(wd, file), `let s = 'НАЧАЛО\\n'; for (let i = 0; i < ${lines}; i++) s += 'строка номер ' + i + ' ............\\n'; process.stdout.write(s + 'ОШИБКА В КОНЦЕ\\n');`);
+      const out = await runTool('run_command', { command: `node ${file}` }, { workdir: wd });
+      assert.match(out, /^exit code: 0\nstdout:\nНАЧАЛО\nстрока номер 0 /, file);
+      assert.match(out, /ОШИБКА В КОНЦЕ$/, file);
+      assert.strictEqual(out.match(/середина вывода вырезана/g)?.length, 1, file);
+      assert.ok(out.length < 30300 && !/[\0�]/.test(out), `${file}: ${out.length}`);
+    }
+    fs.writeFileSync(path.join(wd, 'line.js'), "process.stdout.write('ы'.repeat(400001) + 'КОНЕЦ')"); // одна строка без переносов
+    const line = await runTool('run_command', { command: 'node line.js' }, { workdir: wd });
+    assert.ok(/КОНЕЦ$/.test(line) && !/[\0�]/.test(line), line.slice(-60));
+    fs.writeFileSync(path.join(wd, 'short.js'), "console.log('раз'); console.error('два')");
+    assert.strictEqual(await runTool('run_command', { command: 'node short.js' }, { workdir: wd }), 'exit code: 0\nstdout:\nраз\nstderr:\nдва');
+  });
+
   if (process.platform === 'win32') {
     await check('run_command (Windows): кириллица в echo и именах файлов из dir доходит при любой кодировке консоли', async () => {
       const wd = tmpDir('cyrillic');

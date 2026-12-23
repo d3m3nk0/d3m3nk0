@@ -96,6 +96,58 @@ function truncate(text, max = MAX_OUTPUT) {
   return `${head}\n\n${tr('[...обрезано: показано {max} из {len} символов]', { max, len: text.length })}`;
 }
 
+/** Вывод команды: начало и конец, без середины. Ошибка сборки и итог тестов — в последних строках. */
+function truncateMiddle(text, { max = MAX_OUTPUT, lost = 0 } = {}) {
+  if (text.length <= max && !lost) return text;
+  const head = Math.floor(max / 3);
+  const cut = text.length > max ? [text.slice(0, head), text.slice(text.length - (max - head))] : text.split(GAP);
+  return `${cut[0].replace(GAP, '\n')}\n\n${tr('[...середина вывода вырезана, ниже — его конец]')}\n\n${(cut[1] || '').replace(GAP, '\n')}`;
+}
+const GAP = '\u0000\u0000';
+
+/**
+ * Сборщик вывода: первые и последние half байт, середина длинного вывода в памяти не копится.
+ * text(decode) — строка; вырезанное помечено GAP. Режем по строкам, чтобы не разрезать букву.
+ */
+function outputKeeper(half = MAX_OUTPUT * 2) {
+  const head = [];
+  const tail = [];
+  let headBytes = 0;
+  let tailBytes = 0;
+  let lost = 0;
+  const wholeChars = (b, from) => {
+    let i = from;
+    while (i < b.length && i < from + 3 && (b[i] & 0xc0) === 0x80) i++;
+    return i;
+  };
+  return {
+    get lost() { return lost; },
+    push(d) {
+      if (headBytes < half) {
+        head.push(d);
+        headBytes += d.length;
+        return;
+      }
+      tail.push(d);
+      tailBytes += d.length;
+      while (tailBytes - tail[0].length >= half) {
+        lost += tail[0].length;
+        tailBytes -= tail.shift().length;
+      }
+    },
+    text(decode) {
+      if (!lost) return decode(Buffer.concat([...head, ...tail]));
+      const a = Buffer.concat(head);
+      const b = Buffer.concat(tail);
+      const end = a.lastIndexOf(0x0a);
+      const start = b.indexOf(0x0a);
+      let last = a.length; // нет ни одного переноса: отступаем до начала последней буквы UTF-8
+      if (end < 0) while (last > a.length - 4 && last > 0 && a[last - 1] >= 0x80) last--;
+      return decode(Buffer.concat([a.subarray(0, end < 0 ? last : end), Buffer.from(GAP), b.subarray(start < 0 ? wholeChars(b, 0) : start + 1)]));
+    },
+  };
+}
+
 /**
  * region у view_image: четыре числа в пикселях. Принимаем и float — модель
  * иногда округляет не до целого; отрицательные и нулевые размеры отвергаем,
@@ -709,13 +761,8 @@ const tools = [
         running.add(child);
         // Байты, а не строки: кодировку видно только по всему выводу
         // (UTF-8 или OEM-кодировка консоли, см. console-encoding.js).
-        const out = { stdout: [], stderr: [], stdoutBytes: 0, stderrBytes: 0 };
-        const collect = (name) => (d) => {
-          if (out[`${name}Bytes`] >= MAX_OUTPUT * 4) return;
-          out[name].push(d);
-          out[`${name}Bytes`] += d.length;
-        };
-        const text = (name) => decodeOutput(Buffer.concat(out[name]));
+        const out = { stdout: outputKeeper(), stderr: outputKeeper() };
+        const text = (name) => truncateMiddle(out[name].text(decodeOutput).trim(), { lost: out[name].lost });
         let killed = false;
         let aborted = false;
         let done = false;
@@ -733,8 +780,8 @@ const tools = [
           const parts = [`exit code: ${code}${why}`];
           const stdout = text('stdout');
           const stderr = text('stderr');
-          if (stdout.trim()) parts.push(`stdout:\n${truncate(stdout.trim())}`);
-          if (stderr.trim()) parts.push(`stderr:\n${truncate(stderr.trim())}`);
+          if (stdout) parts.push(`stdout:\n${stdout}`);
+          if (stderr) parts.push(`stderr:\n${stderr}`);
           return parts.join('\n');
         };
         let grace = null;
@@ -752,8 +799,8 @@ const tools = [
           stop();
         };
         ctx.signal?.addEventListener('abort', onAbort, { once: true });
-        child.stdout.on('data', collect('stdout'));
-        child.stderr.on('data', collect('stderr'));
+        child.stdout.on('data', (d) => out.stdout.push(d));
+        child.stderr.on('data', (d) => out.stderr.push(d));
         child.on('error', (e) => {
           finish(tr('Не удалось запустить команду: {error}', { error: e.message }));
         });
