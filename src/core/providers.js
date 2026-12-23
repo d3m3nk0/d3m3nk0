@@ -272,6 +272,9 @@ function toOpenAIMessages(system, messages) {
     const toolResults = (m.blocks || []).filter((b) => b.type === 'tool_result');
 
     if (m.role === 'assistant') {
+      // Ответ без текста и вызовов (модель только рассуждала): такое сообщение серверы
+      // отвергают (400) при каждом следующем запросе.
+      if (!texts.join('') && !toolUses.length) continue;
       const msg = { role: 'assistant', content: texts.join('\n') || null };
       if (toolUses.length) {
         msg.tool_calls = toolUses.map((t) => ({

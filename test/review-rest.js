@@ -34,7 +34,7 @@ const { parseInline } = require('../src/renderer/markdown');
 const { attachFile } = require('../src/core/attachments');
 const { McpManager } = require('../src/core/mcp');
 const { launchServer } = require('../src/core/autostart');
-const { runTurn, noStreaming } = require('../src/core/providers');
+const { runTurn, noStreaming, toOpenAIMessages, toAnthropicMessages } = require('../src/core/providers');
 const { runWithRetry } = require('../src/core/resilience');
 
 let failed = false;
@@ -179,6 +179,14 @@ async function main() {
         await assert.rejects(runTurn({ config: { ...config, provider }, system: 's', messages: [], tools: [] }), (e) => e.code === 'D3_NETWORK', provider);
       });
     }
+  });
+
+  await check('история: пустой ответ модели не уходит OpenAI-совместимому серверу', () => {
+    const user = (text) => ({ role: 'user', blocks: [{ type: 'text', text }] });
+    const sent = toOpenAIMessages('s', [user('а'), { role: 'assistant', blocks: [] }, user('б')]);
+    assert.deepStrictEqual(sent.map((m) => [m.role, m.content]), [['system', 's'], ['user', 'а'], ['user', 'б']]);
+    const call = toOpenAIMessages('s', [{ role: 'assistant', blocks: [{ type: 'tool_use', id: 'a', name: 'x', input: {} }] }]);
+    assert.strictEqual(call[1].tool_calls.length, 1, 'вызов без текста остаётся');
   });
 
   /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
