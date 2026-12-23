@@ -51,6 +51,12 @@ function httpError(message, status) {
   return e;
 }
 
+/**
+ * Тело запроса. Обрезка длинного вывода может разрезать эмодзи пополам, а строгие
+ * разборщики JSON (Anthropic, llama.cpp) отвергают такую половинку: меняем её на «�».
+ */
+const toBody = (o) => JSON.stringify(o, (_k, v) => (typeof v === 'string' ? v.toWellFormed() : v));
+
 async function endpointRequest(url, init) {
   try {
     return await fetch(url, init);
@@ -166,7 +172,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
       ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify(body),
+    body: toBody(body),
     signal,
   });
   if (!res.ok) {
@@ -362,7 +368,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
         // ключ не ждут, а «Bearer » без значения некоторые из них отвергают.
         ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
       },
-      body: JSON.stringify(payload),
+      body: toBody(payload),
       signal,
     });
 

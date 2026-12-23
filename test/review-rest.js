@@ -36,6 +36,7 @@ const { McpManager } = require('../src/core/mcp');
 const { launchServer } = require('../src/core/autostart');
 const { runTurn, noStreaming, toOpenAIMessages, toAnthropicMessages } = require('../src/core/providers');
 const { runWithRetry } = require('../src/core/resilience');
+const { truncateToolResult } = require('../src/core/context');
 
 let failed = false;
 async function check(name, fn) {
@@ -197,6 +198,23 @@ async function main() {
     assert.deepStrictEqual(ask.content.map((b) => b.type), ['tool_use']);
     assert.match(ask.content[0].id, /^[A-Za-z0-9_-]+$/);
     assert.strictEqual(answer.content[0].tool_use_id, ask.content[0].id);
+  });
+
+  await check('запрос: половинка эмодзи после обрезки вывода не уходит на сервер', async () => {
+    const content = truncateToolResult('x' + '😀'.repeat(3000), 300);
+    assert.ok(!content.isWellFormed(), 'обрезка не задела эмодзи — проверка ни о чём');
+    for (const provider of ['openai', 'anthropic']) {
+      await withServer((_body, res) => {
+        res.writeHead(400);
+        res.end('x');
+      }, async ({ config, seen }) => {
+        const messages = [{ role: 'user', blocks: [{ type: 'tool_result', id: 'a', content }] }];
+        await assert.rejects(runTurn({ config: { ...config, provider }, system: 's', messages, tools: [] }));
+        const m = seen[0].messages.at(-1);
+        const sent = provider === 'openai' ? m.content : m.content[0].content;
+        assert.ok(sent.isWellFormed() && sent.includes('😀'), provider);
+      });
+    }
   });
 
   /* ---- 11. «Разрешать всегда» для оболочек и git ---- */
