@@ -136,7 +136,8 @@ async function ensureServer(profile, opts = {}) {
         onStatus(tr('Сервер модели готов за {sec} с', { sec: Math.round((Date.now() - t0) / 1000) }));
         return { ...last, started: true };
       }
-      if (last.reachable !== false && !last.loading) return last; // отвечает, но с ошибкой — ждать нечего
+      // Отвечает, но с ошибкой — ждать нечего. Молчит (порт открыт, модель ещё читается) — ждём.
+      if (last.reachable !== false && !last.loading && !last.timeout) return last;
       if (isGone()) return { ok: false, error: tr('Сервер модели закрылся, не запустившись. Причина — в журнале: значок модели возле часов → «Журнал сервера»') };
       onStage('load');
     }

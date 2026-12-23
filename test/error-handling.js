@@ -266,6 +266,29 @@ async function main() {
     assert.strictEqual(r.started, true);
   });
 
+  await check('автозапуск: сервер открыл порт, но молчит, пока читает модель, — ждём дальше', async () => {
+    const file = path.join(TMP_ROOT, 'start-slow.cmd');
+    fs.writeFileSync(file, 'echo');
+    let asked = 0;
+    const srv = await serve((_req, res) => {
+      if (++asked > 2) res.end(JSON.stringify({ data: [{ id: 'm' }] }));
+    });
+    let first = true;
+    try {
+      const r = await ensureServer({ baseUrl: srv.url, model: 'm', startCommand: file }, {
+        probe: async (p, o) => {
+          if (!first) return probeProfile(p, o);
+          first = false;
+          return notRunning();
+        },
+        launch: () => {}, pollMs: 5, probeTimeoutMs: 300, timeoutMs: 10000,
+      });
+      assert.deepStrictEqual([r.ok, r.started], [true, true], r.error);
+    } finally {
+      await srv.close();
+    }
+  });
+
   /* --------------------------------- MCP --------------------------------- */
 
   const FAKE_MCP = path.join(__dirname, 'helpers', 'fake-mcp.js');
