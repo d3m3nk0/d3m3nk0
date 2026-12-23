@@ -147,7 +147,7 @@ let building = null;
  * Собрать агента.
  *  - buildAgent()          — «нужен готовый агент»: если сборка уже идёт,
  *                            присоединиться к ней, а не запускать вторую.
- *  - buildAgent({history}) — явная пересборка (настройки, новая/загруженная
+ *  - buildAgent({history} или функция) — явная пересборка (настройки, новая/загруженная
  *                            сессия): ждёт предыдущую и выполняется после неё.
  */
 function buildAgent(opts) {
@@ -167,9 +167,25 @@ function buildAgent(opts) {
   return run;
 }
 
-async function doBuildAgent({ history = [], summary = null, backgroundUsage = null } = {}) {
+/** Идущий ход: промис, который заканчивается, когда агент всё дописал в журнал. */
+let turn = Promise.resolve();
+const TURN_END_MS = 5000; // инструмент может не послушаться отмены — вечно не ждём
+
+/** Оборвать идущий ответ и дождаться, пока агент запишет, на чём остановился. */
+async function endTurn() {
   agent?.abort();
-  await mcp.closeAll();
+  await mcp.closeAll(); // вызов плагина на отмену не отвечает — его обрывает закрытие
+  if (!agent?.busy) return;
+  await Promise.race([turn, new Promise((r) => setTimeout(r, TURN_END_MS))]);
+  if (!agent.busy) return;
+  agent.shutdown(tr('прервано пользователем')); // остаток в журнал уже не попадёт
+  emit({ type: 'idle', outcome: 'stopped' });
+}
+
+/** opts — { history, summary, backgroundUsage } или функция: её зовут, когда прежний ход уже закончен. */
+async function doBuildAgent(opts = {}) {
+  await endTurn();
+  const { history = [], summary = null, backgroundUsage = null } = typeof opts === 'function' ? opts() : opts;
   const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
   mcpReport = report;
   for (const r of report) {
@@ -185,8 +201,10 @@ async function doBuildAgent({ history = [], summary = null, backgroundUsage = nu
         (kTokens > 40 ? ` — ${tr('много, ограничьте набор через "tools" в настройках')}` : ''),
     });
   }
-  agent = new Agent({
-    config: live(), session, mcp, emit, askPermission, imageResizer: resizeImage, imageCropper: cropImage,
+  let self = null;
+  const own = (event) => (!self || self === agent) && emit(event); // прежний агент в новый чат не пишет
+  agent = self = new Agent({
+    config: live(), session, mcp, emit: own, askPermission, imageResizer: resizeImage, imageCropper: cropImage,
     onConfigChange: (patch) => {
       config = saveConfig(patch);
     },
@@ -720,7 +738,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   // Имя и уведомление агента не касаются: пересборка прервала бы ответ.
   if (Object.keys(clean).every((k) => ['displayName', 'notify', 'notifySound', ...Object.values(SOUND_KEYS)].includes(k))) return { ok: true };
   I18N.setLang(config.language);
-  await buildAgent(journalHistory());
+  await buildAgent(journalHistory); // читается после прерванного ответа: он тоже нужен модели
   const cur = live();
   return { ok: true, workdir: cur.workdir, model: cur.model, provider: cur.provider };
 });
@@ -1465,14 +1483,16 @@ ipcMain.handle('agent:send', async (_e, text) => {
     if (from !== session) emit({ type: 'idle', outcome: 'stopped' });
     return { ok: false, moved: from !== session };
   }
-  agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) }));
+  turn = agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) }));
   return { ok: true };
 });
 
 // Команда /compact. Итог показывает страница: { outcome, message }.
 ipcMain.handle('agent:compact', async () => {
   if (!(await agentReady('compact'))) return { outcome: 'stopped', message: tr('Остановлено пользователем') };
-  return agent.compact();
+  const result = agent.compact();
+  turn = result.catch(() => {});
+  return result;
 });
 
 // Ход окончен и очередь пуста: уведомить, если на окно не смотрят.

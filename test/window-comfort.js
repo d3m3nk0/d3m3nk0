@@ -166,6 +166,32 @@ async function main() {
       }
     });
 
+    await check('чат и настройки посреди ответа: конец хода пишется в свой чат, новый агент его помнит', async () => {
+      const run = async () => {
+        await evaluate(say('долгая команда'));
+        await until(`document.querySelector('#transcript > .tool.running')`);
+      };
+      const first = await currentChat();
+      try {
+        await evaluate(`window.d3.setMode('yolo').then(refreshConfig)`);
+        await run();
+        await evaluate(`window.d3.setConfig({ maxTokens: 5003 })`);
+        await until(IDLE);
+        assert.strictEqual((await evaluate(`window.d3.usage()`)).messages, (await evaluate(`window.d3.history()`)).length, 'агент забыл прерванный вызов');
+
+        await evaluate(`newChatIn(null)`);
+        await run();
+        // Отправленное после открытия другого чата: события прежнего хода сюда не приходят.
+        await evaluate(`window.late = []; window.opened = false; window.d3.onEvent((e) => window.opened && window.late.push(e.type))`);
+        await evaluate(`openSession(${JSON.stringify(first)}).then(() => (window.opened = true))`);
+        await new Promise((r) => setTimeout(r, 1000));
+        assert.deepStrictEqual(await evaluate(`window.late.filter((t) => t !== 'mcp_status')`), []);
+        assert.ok(await evaluate(IDLE));
+      } finally {
+        await evaluate(`window.d3.setMode('ask').then(refreshConfig)`);
+      }
+    });
+
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
       const file = path.join(work, 'agent.permissions.json');
       fs.writeFileSync(file, '{');
