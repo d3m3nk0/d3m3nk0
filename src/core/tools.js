@@ -32,6 +32,10 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'out', '.venv', '__py
 // read_file: сколько строк отдать, если limit не задан.
 const READ_MAX_LINES = 2000;
 
+// glob_search и grep_search: глубина папок. За ссылки обход не заходит, кругов нет; предел — от
+// чудовищного дерева. При 8 терялись проекты Java: app/src/main/java/com/фирма/проект/…
+const SEARCH_DEPTH = 40;
+
 // grep_search: сколько всего времени можно потратить на сверку с шаблоном.
 // Обычный поиск укладывается в доли секунды, дольше считает только шаблон
 // с катастрофическим перебором вроде «(a+)+$».
@@ -579,7 +583,7 @@ const tools = [
       const { root } = await searchRoot(input, ctx);
       const re = toGlobRegex(input.pattern);
       const hits = [];
-      for await (const item of walk(root, 0, 8, hiddenFrom(ctx))) {
+      for await (const item of walk(root, 0, SEARCH_DEPTH, hiddenFrom(ctx))) {
         if (item.type !== 'file') continue;
         const rel = path.relative(root, item.path).split(path.sep).join('/');
         if (re.test(rel) || re.test(item.name)) hits.push(rel);
@@ -610,7 +614,7 @@ const tools = [
       const out = [];
       const timeoutMs = ctx.grepTimeoutMs || GREP_TIMEOUT_MS; // в ctx — только для тестов
       const matcher = new LineMatcher(input.pattern, { signal: ctx.signal, timeoutMs });
-      const items = isFile ? [{ type: 'file', path: root, name: path.basename(root) }] : walk(root, 0, 8, hiddenFrom(ctx));
+      const items = isFile ? [{ type: 'file', path: root, name: path.basename(root) }] : walk(root, 0, SEARCH_DEPTH, hiddenFrom(ctx));
       try {
         for await (const item of items) {
           if (ctx.signal?.aborted) throw new Error(tr('прервано'));

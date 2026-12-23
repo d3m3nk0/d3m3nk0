@@ -1089,6 +1089,15 @@ async function testTools() {
     assert.strictEqual(await runTool('grep_search', { pattern: 'слово', include: '*.{js,ts}' }, c), 'a.js:1: слово\nb.ts:1: слово');
   });
 
+  await check('поиск находит файл глубоко в дереве (пакеты Java)', async () => {
+    const wd = tmpDir('deep');
+    const rel = 'app/src/main/java/com/firm/project/feature/ui/view/Main.java';
+    fs.mkdirSync(path.dirname(path.join(wd, rel)), { recursive: true });
+    fs.writeFileSync(path.join(wd, rel), 'class Main {}\n');
+    assert.strictEqual(await runTool('glob_search', { pattern: '**/*.java' }, { workdir: wd }), rel);
+    assert.strictEqual(await runTool('grep_search', { pattern: 'class Main' }, { workdir: wd }), `${rel}:1: class Main {}`);
+  });
+
   const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {
