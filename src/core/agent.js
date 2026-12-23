@@ -34,6 +34,7 @@ const I18N = require('../i18n/i18n');
 const { tr } = I18N;
 
 const MAX_STEPS = 40;
+const EDIT_TOOLS = new Set(['write_file', 'edit_file']);
 
 const RULES_FILES = rulesMod.INSTRUCTION_FILES;
 const RULES_MAX_CHARS = 8000; // ~2000 токенов: правила уходят в каждый запрос
@@ -187,6 +188,9 @@ function buildSystemPrompt(config) {
  *  - maxErrors подряд неудачных вызовов (ошибка инструмента или для run_command
  *    ненулевой код выхода) → стоп;
  *  - один и тот же вызов (имя + параметры) maxRepeats раз → стоп (ходит по кругу).
+ *    Удачная правка файла начинает счёт остальных вызовов заново: «правка → npm test»
+ *    несколько раз подряд — обычная работа. Сами правки считаются весь ход, поэтому
+ *    круг «туда и обратно» всё равно остановится.
  * check() возвращает причину остановки или null.
  */
 class LoopGuard {
@@ -218,6 +222,10 @@ class LoopGuard {
         if (this.errorStreak >= this.maxErrors) return tr('{n} неудачных вызова подряд (последний — {last})', { n: this.errorStreak, last: this.lastError });
       } else if (result) {
         this.errorStreak = 0;
+      }
+      const edited = EDIT_TOOLS.has(call.name);
+      if (edited && result && !result.is_error) {
+        for (const k of this.seen.keys()) if (!EDIT_TOOLS.has(k.slice(0, k.indexOf(' ')))) this.seen.delete(k);
       }
       const key = `${call.name} ${JSON.stringify(call.input || {})}`;
       const n = (this.seen.get(key) || 0) + 1;
@@ -705,7 +713,7 @@ class Agent {
               cropImage: this.imageCropper,
             };
             output = call.name.startsWith('mcp__')
-              ? await (this.reverse.decide(call.name) ? this.reverse.call(call.name, call.input, { signal: sig }) : this.mcp.call(call.name, call.input))
+              ? await (this.reverse.decide(call.name) ? this.reverse.call(call.name, call.input, { signal: sig }) : this.mcp.call(call.name, call.input, { signal: sig }))
               : await runTool(call.name, call.input || {}, ctx);
             if (call.name === 'write_file') {
               const file = overwriteTarget(call.input?.path, this.config.workdir);
@@ -750,6 +758,16 @@ class Agent {
           this.record(note);
           this.emit({ type: 'guard_stop', message: tr('Остановился: {reason}. Подскажите, что делать дальше.', { reason: stop }) });
           break;
+        }
+        // Шаги кончились, а модель ещё работает: без пометки это выглядело бы готовым
+        // ответом, и окно отправило бы следующее сообщение из очереди.
+        if (step === MAX_STEPS - 1) {
+          outcome = 'guard';
+          const reason = tr('сделано {n} шагов за один запрос — это предел', { n: MAX_STEPS });
+          const note = { role: 'assistant', blocks: [{ type: 'text', text: `[${tr('Остановлено: {reason}', { reason })}]` }] };
+          this.messages.push(note);
+          this.record(note);
+          this.emit({ type: 'guard_stop', message: tr('Остановился: {reason}. Напишите «продолжай», если работа не закончена.', { reason }) });
         }
       }
     } catch (e) {

@@ -1766,6 +1766,71 @@ async function main() {
     assert.ok(/3 неудачных/.test(g.check([call(6, 'f')], [res(6, 'exit code: 2')]) || ''), 'не сработало на 3 подряд');
   });
 
+  await check('метания: «правка → тот же тест» не круг, а круг из одних и тех же правок — круг', () => {
+    const { LoopGuard } = require('../src/core/agent');
+    let n = 0;
+    const step = (g, name, input, ok = true) => {
+      const id = `c${n++}`;
+      return g.check([{ id, name, input }], [{ id, content: 'exit code: 0', is_error: !ok }]);
+    };
+    const work = new LoopGuard();
+    for (let i = 0; i < 6; i++) {
+      assert.strictEqual(step(work, 'edit_file', { path: 'a.js', old_text: `${i}`, new_text: `${i + 1}` }), null);
+      assert.strictEqual(step(work, 'run_command', { command: 'npm test' }), null, `остановлен на прогоне ${i + 1}`);
+    }
+    const flip = new LoopGuard();
+    const stops = [0, 1, 2].map(() => step(flip, 'edit_file', { path: 'a.js', old_text: '1', new_text: '2' }) || step(flip, 'edit_file', { path: 'a.js', old_text: '2', new_text: '1' }));
+    assert.match(stops[2] || '', /хожу по кругу/);
+    const failed = new LoopGuard({ maxErrors: 99 });
+    step(failed, 'list_dir', {});
+    step(failed, 'list_dir', {});
+    step(failed, 'edit_file', { path: 'нет' }, false);
+    assert.match(step(failed, 'list_dir', {}) || '', /хожу по кругу/, 'неудачная правка сбросила счёт');
+  });
+
+  await check('предел шагов: 40 разных вызовов — заметная остановка, а не молчаливый конец', async () => {
+    const ev = [];
+    let calls = 0;
+    const srv = require('node:http').createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      const fn = { name: 'list_dir', arguments: JSON.stringify({ path: '.', n: calls++ }) };
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: `s${calls}`, type: 'function', function: fn }] }, finish_reason: 'tool_calls' }] }));
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    try {
+      const wd = fs.mkdtempSync(path.join(TMP_ROOT, 'steps-'));
+      const config = { ...loadConfig(), provider: 'openai', baseUrl: `http://127.0.0.1:${srv.address().port}/v1`, apiKey: 'test', workdir: wd, permissionMode: 'ask', mcpServers: {} };
+      const agent = new Agent({ config, session: null, mcp: null, emit: (e) => ev.push(e) });
+      await agent.send('работай');
+      assert.strictEqual(calls, 40);
+      assert.match(ev.find((e) => e.type === 'guard_stop')?.message || '', /40 шагов/);
+      assert.strictEqual(ev.find((e) => e.type === 'idle').outcome, 'guard');
+      assert.strictEqual(agent.history.at(-1).role, 'assistant');
+    } finally {
+      srv.closeAllConnections();
+      srv.close();
+    }
+  });
+
+  await check('«Стоп» прерывает зависший вызов MCP', async () => {
+    const ev = [];
+    const mcp = {
+      toolDefs: [],
+      call: (_n, _i, { signal } = {}) => new Promise((resolve, reject) => {
+        const t = setTimeout(() => resolve('поздно'), 5000);
+        signal?.addEventListener('abort', () => { clearTimeout(t); reject(new Error('отменено')); });
+      }),
+    };
+    const wd = fs.mkdtempSync(path.join(TMP_ROOT, 'mcp-stop-'));
+    const config = { ...loadConfig(), provider: 'openai', baseUrl: llm.url('stream'), apiKey: 'test', workdir: wd, permissionMode: 'yolo', mcpServers: {} };
+    const agent = new Agent({ config, session: null, mcp, askPermission: async () => true, emit: (e) => { ev.push(e); if (e.type === 'tool_start') setTimeout(() => agent.abort(), 50); } });
+    const t0 = Date.now();
+    await agent.send('вызови {"name": "mcp__x__slow", "input": {}}');
+    assert.ok(Date.now() - t0 < 3000, `ждали ${Date.now() - t0} мс`);
+    assert.strictEqual(ev.find((e) => e.type === 'idle').outcome, 'stopped');
+  });
+
   /* ---------------------- зацикливание в рассуждении ---------------------- */
 
   await check('зацикливание: повтор в рассуждении обрывает запрос с понятным сообщением', async () => {
