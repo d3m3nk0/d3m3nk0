@@ -35,7 +35,7 @@ async function main() {
   whisper.unref();
   const opts = {
     title: 'удобство окна',
-    timeoutMs: 150000,
+    timeoutMs: 210000,
     config: { baseUrl: fake.url('stream'), voice: { apiKey: 'test', baseUrl: `http://127.0.0.1:${whisper.address().port}/v1` } },
     prepare: ({ tmp }) => fs.writeFileSync(path.join(tmp, 'me.png'), pngBytes(90, 60, [40, 120, 200])),
   };
@@ -130,6 +130,130 @@ async function main() {
       await evaluate(`document.getElementById('input').value = ''; document.querySelector('.queue-head button').click()`);
       await until(`(${mine}).at(-1) === 'первое' && ${IDLE}`);
       assert.ok(!(await evaluate(mine)).includes('второе'));
+    });
+
+    // Плагин, который две секунды подключается и выходит: столько длится пересборка агента.
+    const SLOW = { mcpServers: { slow: { command: process.execPath, args: ['-e', 'setTimeout(() => {}, 2000)'] } } };
+    const rebuild = (patch) => evaluate(`window.rebuilt = false; void window.d3.setConfig(${JSON.stringify(patch)}).then(() => (window.rebuilt = true))`);
+    const currentChat = () => evaluate(`window.d3.listSessions().then((l) => l.find((s) => s.current)?.id)`);
+
+    await check('пересборка агента: сообщение ждёт нового агента, «Стоп» его отменяет, при смене чата оно возвращается в поле', async () => {
+      const first = await currentChat();
+      const asked = () => fake.requests.filter((r) => /пересборк/.test(r.text)).length;
+      try {
+        await rebuild(SLOW);
+        await evaluate(say('ответь во время пересборки'));
+        await until(IDLE);
+        assert.ok(await evaluate(`window.rebuilt`), 'ответил прежний агент');
+        assert.strictEqual((await evaluate(`window.d3.usage()`)).messages, (await evaluate(`window.d3.history()`)).length, 'новый агент не знает о сообщении');
+
+        const before = asked();
+        await rebuild({ maxTokens: 5001 });
+        await evaluate(say('отменю до пересборки'));
+        await evaluate(`document.getElementById('stop').click()`);
+        await until(`${IDLE} && window.rebuilt`);
+        await evaluate(`window.d3.usage()`);
+        assert.strictEqual(asked(), before, 'остановленное сообщение ушло модели');
+
+        await evaluate(`newChatIn(null)`);
+        await rebuild({ maxTokens: 5002 });
+        await evaluate(say('для нового чата, пересборка'));
+        await evaluate(`openSession(${JSON.stringify(first)})`);
+        await until(`${IDLE} && document.getElementById('input').value === 'для нового чата, пересборка'`);
+        assert.strictEqual(asked(), before, 'сообщение ушло в другой чат');
+      } finally {
+        await evaluate(`document.getElementById('input').value = ''; window.d3.setConfig({ mcpServers: {} }).then(refreshConfig)`);
+      }
+    });
+
+    await check('чат и настройки посреди ответа: конец хода пишется в свой чат, новый агент его помнит', async () => {
+      const run = async () => {
+        await evaluate(say('долгая команда'));
+        await until(`document.querySelector('#transcript > .tool.running')`);
+      };
+      const first = await currentChat();
+      try {
+        await evaluate(`window.d3.setMode('yolo').then(refreshConfig)`);
+        await run();
+        await evaluate(`window.d3.setConfig({ maxTokens: 5003 })`);
+        await until(IDLE);
+        assert.strictEqual((await evaluate(`window.d3.usage()`)).messages, (await evaluate(`window.d3.history()`)).length, 'агент забыл прерванный вызов');
+
+        await evaluate(`newChatIn(null)`);
+        await run();
+        // Отправленное после открытия другого чата: события прежнего хода сюда не приходят.
+        await evaluate(`window.late = []; window.opened = false; window.d3.onEvent((e) => window.opened && window.late.push(e.type))`);
+        await evaluate(`openSession(${JSON.stringify(first)}).then(() => (window.opened = true))`);
+        await new Promise((r) => setTimeout(r, 1000));
+        assert.deepStrictEqual(await evaluate(`window.late.filter((t) => t !== 'mcp_status')`), []);
+        assert.ok(await evaluate(IDLE));
+      } finally {
+        await evaluate(`window.d3.setMode('ask').then(refreshConfig)`);
+      }
+    });
+
+    await check('перезагрузка страницы (Ctrl+R): чат на месте, вопрос агента и «Стоп» — тоже', async () => {
+      const reload = async () => {
+        await evaluate(`window.stale = true`);
+        await cdp.send('Page.reload');
+        await until(`!window.stale && document.readyState === 'complete' && !document.getElementById('splash') && !!document.querySelector('#transcript .msg.user')`, 15000);
+      };
+      const first = await currentChat();
+      await evaluate(`newChatIn(null)`);
+      await evaluate(say('ответь до перезагрузки'));
+      await until(`${IDLE} && document.querySelector('.msg.assistant')`);
+      await reload();
+      assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('#transcript > .msg')].map((n) => n.className.split(' ')[1])`), ['user', 'assistant']);
+      assert.ok(await evaluate(IDLE));
+
+      fs.writeFileSync(path.join(work, 'b.txt'), 'раз');
+      await evaluate(say('вызови {"name":"edit_file","input":{"path":"b.txt","old_string":"раз","new_string":"два"}}'));
+      await until(`document.querySelector('.perm')`);
+      await reload();
+      await until(`!${IDLE} && !document.getElementById('stop').hidden && document.querySelectorAll('.perm').length === 1`);
+      await evaluate(`[...document.querySelectorAll('.perm button')].pop().click()`);
+      await until(`${IDLE} && document.querySelector('details.work')`);
+      assert.strictEqual(fs.readFileSync(path.join(work, 'b.txt'), 'utf8'), 'два');
+      assert.strictEqual(await evaluate(`document.querySelectorAll('.tool').length`), 1, 'карточка вызова задвоилась');
+      await evaluate(`openSession(${JSON.stringify(first)})`);
+    });
+
+    await check('щелчок по открытому чату посреди ответа его не прерывает', async () => {
+      await evaluate(say('расскажи долго'));
+      await until(`currentAssistant && rawText.get(currentAssistant).includes('слово')`);
+      await evaluate(`openSession(${JSON.stringify(await currentChat())})`);
+      assert.ok(!(await evaluate(IDLE)));
+      await until(IDLE, 15000);
+      assert.match(await evaluate(`rawText.get([...document.querySelectorAll('#transcript > .msg.assistant')].at(-1))`), /слово60 $/);
+    });
+
+    await check('история: у вызовов с одинаковым id в разных ходах — свои результаты', async () => {
+      const turn = (n) => [
+        { role: 'user', blocks: [{ type: 'text', text: `ход ${n}` }] },
+        { role: 'assistant', blocks: [{ type: 'tool_use', id: 'call_0', name: 'list_dir', input: { path: String(n) } }] },
+        { role: 'user', blocks: [{ type: 'tool_result', id: 'call_0', content: `вывод ${n}`, is_error: n === 1 }] },
+      ];
+      try {
+        await evaluate(`renderHistory(${JSON.stringify([...turn(1), ...turn(2)])})`);
+        assert.deepStrictEqual(await evaluate(`[...document.querySelectorAll('.tool')].map((n) => [n.querySelector('.tool-output').textContent, n.classList.contains('err')])`), [['вывод 1', true], ['вывод 2', false]]);
+      } finally {
+        await evaluate(`window.d3.history().then(renderHistory)`);
+      }
+    });
+
+    await check('вложение не отправили, а папка сменилась — файл едет в новую', async () => {
+      const first = await currentChat();
+      const other = path.join(tmp, 'другая');
+      fs.mkdirSync(other);
+      await evaluate(`addAttachment(window.d3.attachFile(${JSON.stringify(path.join(tmp, 'me.png'))}))`);
+      await evaluate(`newChatIn(${JSON.stringify(other)})`);
+      await evaluate(say('что на картинке'));
+      await until(IDLE);
+      const rel = fake.requests.at(-1).text.match(/^- (.+?) \(картинка/m)?.[1];
+      assert.ok(rel && fs.existsSync(path.join(other, rel)), `агенту назвали файл, которого в папке нет: ${rel}`);
+      const extra = await currentChat();
+      await evaluate(`openSession(${JSON.stringify(first)})`);
+      fs.rmSync(path.join(home, 'sessions', `${extra}.jsonl`)); // библиотеку проверяют дальше: файл этого чата там лишний
     });
 
     await check('файл правил с ошибкой: сообщение показано, окно не остаётся занятым', async () => {
@@ -395,7 +519,7 @@ async function main() {
     await check('полоса иконок: состояние переживает перезапуск окна, ширина — тоже', async () => {
       await evaluate(`setRail(true)`);
       await evaluate(`setTimeout(() => location.reload(), 50); window.stale = true`);
-      await until(`!window.stale && !!document.querySelector('.start-chip') && !!document.getElementById('app-version').textContent && !document.getElementById('splash')`);
+      await until(`!window.stale && !!document.querySelector('.start-chip, .msg.user') && !!document.getElementById('app-version').textContent && !document.getElementById('splash')`);
       assert.strictEqual(await width('#sidebar'), 60);
       await evaluate(`setRail(false)`);
       assert.strictEqual(await width('#sidebar'), 300);
@@ -599,8 +723,8 @@ async function main() {
       assert.strictEqual(await evaluate(`transcript.scrollTop`), top, 'чат потерял прокрутку');
       await evaluate(`transcript.style.flex = ''`);
 
-      fs.writeFileSync(path.join(work, 'c.txt'), 'раз');
-      await evaluate(say('вызови {"name":"edit_file","input":{"path":"c.txt","old_string":"раз","new_string":"два"}}'));
+      fs.writeFileSync(path.join(work, 'b.txt'), 'раз');
+      await evaluate(say('вызови {"name":"edit_file","input":{"path":"b.txt","old_string":"раз","new_string":"два"}}'));
       await chord('Digit2');
       await until(`document.getElementById('page-wait').checkVisibility() && document.getElementById('nav-state').checkVisibility()`);
       await snap('page-wait');
@@ -956,6 +1080,16 @@ async function main() {
       await until(LISTENS);
       await evaluate(`newChatIn(null)`);
       await until(`!(${talkOn}) && ${DARK}`);
+      assert.strictEqual(asked, before);
+    });
+
+    await check('диктовка: окно ушло в трей — микрофон выключается, запись не распознаётся', async () => {
+      const before = asked;
+      await evaluate(`micBtn.click()`);
+      await until(`voiceState === 'recording'`);
+      await evaluate(`talkTest.say(600)`);
+      await inMain(`electron.BrowserWindow.getAllWindows()[0].webContents.send('window:hidden')`);
+      await until(DARK, 3000);
       assert.strictEqual(asked, before);
     });
 

@@ -128,6 +128,15 @@ async function main() {
       assert.strictEqual((await views())[0].shown, true);
     });
 
+    await check('монитор: открыли и закрыли несколько раз — обработчики не копятся', async () => {
+      const at = () => views().then((v) => v.length);
+      for (let i = 0; i < 3; i++) {
+        await evaluate(`${nav('terminal')}.click(); document.getElementById('dock-tab-monitor').click()`);
+        for (const end = Date.now() + 5000; Date.now() < end && !(await at()); ) await sleep(50);
+      }
+      assert.strictEqual(await inMain(`return electron.session.fromPartition('server-monitor').listenerCount('will-download')`), 1);
+    });
+
     await check('терминал: команда, папка и переменные живут между командами', async () => {
       await evaluate(`${nav('terminal')}.click()`);
       assert.deepStrictEqual(await views(), [], 'монитор остался поверх терминала');

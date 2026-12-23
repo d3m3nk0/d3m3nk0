@@ -87,6 +87,8 @@ function createSidePanel({ ipcMain, getWindow, getCurrent, getProfiles, isLoadin
     if (!old.webContents.isDestroyed()) old.webContents.close();
   }
 
+  const noDownload = (e) => e.preventDefault();
+
   function openMonitor(win, url) {
     const origin = new URL(url).origin;
     const v = new WebContentsView({ webPreferences: { partition: 'server-monitor', sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -97,7 +99,8 @@ function createSidePanel({ ipcMain, getWindow, getCurrent, getProfiles, isLoadin
       if (URL.parse(e.url)?.origin !== origin) e.preventDefault();
     };
     for (const event of ['will-navigate', 'will-frame-navigate', 'will-redirect']) wc.on(event, stay);
-    wc.session.on('will-download', (e) => e.preventDefault());
+    // Сессия у монитора одна на все открытия вкладки: обработчик нужен тоже один.
+    if (!wc.session.listeners('will-download').includes(noDownload)) wc.session.on('will-download', noDownload);
     v.origin = origin;
     win.contentView.addChildView(v);
     wc.loadURL(url).catch(() => {}); // сервер закрылся: панель сама уберёт страницу

@@ -24,7 +24,7 @@ const { switchServer, choicesFor, trayServer, listProcesses, killTree } = requir
 const { createTray, copyId, wakeHidden, answerWakes, SERVER_QUIT, FOCUS } = require('./tray');
 const creator = require('../core/creator');
 const updater = require('../core/updater');
-const { defenderConfig } = require('../core/defender');
+const { defenderConfig, cloudReceivers } = require('../core/defender');
 const { cautiousState, isUncensored } = require('../core/cautious');
 const { Session } = require('../core/session');
 const { searchSessions } = require('../core/session-search');
@@ -129,11 +129,17 @@ const chatName = () => Session.list().find((s) => s.id === session.id)?.name;
 
 function askPermission(req) {
   return new Promise((resolve) => {
-    pendingPermissions.set(req.id, resolve);
+    pendingPermissions.set(req.id, { req, resolve });
     if (!win || win.isDestroyed()) return resolve(false);
     win.webContents.send('permission:request', req);
     if (config.notify !== false) notifier.question({ sessionId: session.id, chat: chatName() });
   });
+}
+
+/** Ход окончен: вопросы без ответа — отказ, ждать их больше некому. */
+function dropPermissions() {
+  for (const { resolve } of pendingPermissions.values()) resolve(false);
+  pendingPermissions.clear();
 }
 
 /**
@@ -147,7 +153,7 @@ let building = null;
  * Собрать агента.
  *  - buildAgent()          — «нужен готовый агент»: если сборка уже идёт,
  *                            присоединиться к ней, а не запускать вторую.
- *  - buildAgent({history}) — явная пересборка (настройки, новая/загруженная
+ *  - buildAgent({history} или функция) — явная пересборка (настройки, новая/загруженная
  *                            сессия): ждёт предыдущую и выполняется после неё.
  */
 function buildAgent(opts) {
@@ -167,9 +173,25 @@ function buildAgent(opts) {
   return run;
 }
 
-async function doBuildAgent({ history = [], summary = null, backgroundUsage = null } = {}) {
+/** Идущий ход: промис, который заканчивается, когда агент всё дописал в журнал. */
+let turn = Promise.resolve();
+const TURN_END_MS = 5000; // инструмент может не послушаться отмены — вечно не ждём
+
+/** Оборвать идущий ответ и дождаться, пока агент запишет, на чём остановился. */
+async function endTurn() {
   agent?.abort();
-  await mcp.closeAll();
+  await mcp.closeAll(); // вызов плагина на отмену не отвечает — его обрывает закрытие
+  if (!agent?.busy) return;
+  await Promise.race([turn, new Promise((r) => setTimeout(r, TURN_END_MS))]);
+  if (!agent.busy) return;
+  agent.shutdown(tr('прервано пользователем')); // остаток в журнал уже не попадёт
+  emit({ type: 'idle', outcome: 'stopped' });
+}
+
+/** opts — { history, summary, backgroundUsage } или функция: её зовут, когда прежний ход уже закончен. */
+async function doBuildAgent(opts = {}) {
+  await endTurn();
+  const { history = [], summary = null, backgroundUsage = null } = typeof opts === 'function' ? opts() : opts;
   const report = await mcp.connectAll(config.mcpServers, { envPassthrough: config.envPassthrough });
   mcpReport = report;
   for (const r of report) {
@@ -185,8 +207,10 @@ async function doBuildAgent({ history = [], summary = null, backgroundUsage = nu
         (kTokens > 40 ? ` — ${tr('много, ограничьте набор через "tools" в настройках')}` : ''),
     });
   }
-  agent = new Agent({
-    config: live(), session, mcp, emit, askPermission, imageResizer: resizeImage, imageCropper: cropImage,
+  let self = null;
+  const own = (event) => (!self || self === agent) && emit(event); // прежний агент в новый чат не пишет
+  agent = self = new Agent({
+    config: live(), session, mcp, emit: own, askPermission, imageResizer: resizeImage, imageCropper: cropImage,
     onConfigChange: (patch) => {
       config = saveConfig(patch);
     },
@@ -264,7 +288,10 @@ function createWindow() {
     callback(micOnly || permission === 'clipboard-sanitized-write');
   });
   guardWindow(win.webContents, PAGE);
-  win.webContents.on('did-start-loading', () => sidePanel.closeMonitor()); // страница начинается заново
+  win.webContents.on('did-start-loading', () => { // страница начинается заново
+    pageNo++;
+    sidePanel.closeMonitor();
+  });
   win.loadFile(PAGE);
   // <title> страницы иначе заменил бы заголовок окна с версией.
   win.on('page-title-updated', (e) => e.preventDefault());
@@ -720,7 +747,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   // Имя и уведомление агента не касаются: пересборка прервала бы ответ.
   if (Object.keys(clean).every((k) => ['displayName', 'notify', 'notifySound', ...Object.values(SOUND_KEYS)].includes(k))) return { ok: true };
   I18N.setLang(config.language);
-  await buildAgent(journalHistory());
+  await buildAgent(journalHistory); // читается после прерванного ответа: он тоже нужен модели
   const cur = live();
   return { ok: true, workdir: cur.workdir, model: cur.model, provider: cur.provider };
 });
@@ -1078,6 +1105,7 @@ ipcMain.handle('usage:get', () => ({
   background: agent ? agent.memoryInfo().background : null,
   model: live().model,
   provider: live().activeProfileName || providerLabel(live()),
+  cloud: cloudReceivers(live()).length > 0, // хоть что-то уходит в сеть: там есть и ключ, и его предел
 }));
 
 // Вложения: вставленный скриншот (байты) или перетащенный файл (путь) → в рабочую папку.
@@ -1316,6 +1344,8 @@ ipcMain.handle('session:new', async (_e, opts) => {
 // Чат открывается в своей папке и у своего агента: они становятся текущими.
 // Агента удалили — чат продолжает главный.
 ipcMain.handle('session:load', async (_e, id) => {
+  // Щелчок по открытому чату посреди ответа: загрузка прервала бы его, а показывать нечего нового.
+  if (id === session.id && (agent?.busy || sending)) return { id, same: true };
   const loaded = Session.load(id);
   const dir = loaded.meta.workdir;
   const missing = dir && !switchWorkdir(dir) && !folders.sameDir(dir, config.workdir) ? dir : null;
@@ -1361,6 +1391,14 @@ ipcMain.handle('folder:menu', async (_e, { dir, empty }) => {
 // В окно — все сообщения журнала: резюме кота заменяет начало только в том,
 // что уходит модели, а чат показывает разговор целиком.
 ipcMain.handle('agent:history', () => journalHistory().history);
+
+// Страница началась заново (Ctrl+R, смена модели): чат, идёт ли ход и на что ждут ответа.
+let pageNo = 0; // итог /compact, начатого прежней страницей, новая узнает из события
+ipcMain.handle('agent:now', () => ({
+  history: journalHistory().history,
+  busy: !!(agent?.busy || sending),
+  permissions: [...pendingPermissions.values()].map((p) => p.req),
+}));
 
 // Кот-суммаризатор: что агент помнит о сессии и правка резюме из панели.
 ipcMain.handle('memory:get', () => (agent ? agent.memoryInfo() : null));
@@ -1441,19 +1479,41 @@ ipcMain.handle('learn:skill', (_e, name) => {
 });
 ipcMain.handle('learn:deleteSkill', (_e, name) => learnChange(() => shell.trashItem(path.dirname(skills.skillFile(name, skills.DIR)))));
 
+// Сообщение, которое ещё не дошло до агента: он пересобирается или проверяется сервер.
+let sending = null;
+
+/**
+ * Дождаться готового агента. Во время пересборки прежний ещё на месте, но сообщение ему
+ * терять нельзя: новый о нём не узнает. false — пока ждали, нажали «Стоп» или сменили чат.
+ */
+async function agentReady(what) {
+  const own = (sending = { what, session });
+  try {
+    await followServer();
+    while (building || !agent) await buildAgent();
+    return sending === own && own.session === session;
+  } finally {
+    if (sending === own) sending = null;
+  }
+}
+
 ipcMain.handle('agent:send', async (_e, text) => {
-  // Если стартовая сборка ещё идёт, buildAgent() дождётся её, а не начнёт новую.
-  if (!agent) await buildAgent();
-  await followServer();
-  agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) }));
+  const from = session;
+  if (!(await agentReady('send'))) {
+    if (from !== session) emit({ type: 'idle', outcome: 'stopped' });
+    return { ok: false, moved: from !== session };
+  }
+  turn = agent.send(text).catch((e) => emit({ type: 'error', message: String(e.message || e) })).finally(dropPermissions);
   return { ok: true };
 });
 
 // Команда /compact. Итог показывает страница: { outcome, message }.
 ipcMain.handle('agent:compact', async () => {
-  if (!agent) await buildAgent();
-  await followServer();
-  return agent.compact();
+  const page = pageNo;
+  if (!(await agentReady('compact'))) return { outcome: 'stopped', message: tr('Остановлено пользователем') };
+  const result = agent.compact();
+  turn = result.then((r) => page !== pageNo && emit({ type: 'idle', outcome: r.outcome }), () => {});
+  return result;
 });
 
 // Ход окончен и очередь пуста: уведомить, если на окно не смотрят.
@@ -1464,9 +1524,14 @@ ipcMain.handle('turn:done', (_e, outcome) => {
 
 ipcMain.handle('agent:abort', () => {
   agent?.abort();
+  // Ход ещё не начался — и не начнётся. Об остановке /compact скажет его собственный ответ.
+  if (sending?.what === 'send') {
+    emit({ type: 'info', message: tr('Остановлено пользователем') });
+    emit({ type: 'idle', outcome: 'stopped' });
+  }
+  sending = null;
   // Агент больше не ждёт этих ответов (см. untilAborted в agent.js): закрываем их отказом.
-  for (const resolve of pendingPermissions.values()) resolve(false);
-  pendingPermissions.clear();
+  dropPermissions();
   return { ok: true };
 });
 
@@ -1585,9 +1650,9 @@ ipcMain.handle('voice:say', async (_e, { name, text }) => {
 ipcMain.handle('mcp:plugins', () => describePlugins(config.mcpServers, mcpReport));
 
 ipcMain.on('permission:reply', (_e, { id, approved, always }) => {
-  const resolve = pendingPermissions.get(id);
-  if (resolve) {
+  const asked = pendingPermissions.get(id);
+  if (asked) {
     pendingPermissions.delete(id);
-    resolve(always ? 'always' : !!approved);
+    asked.resolve(always ? 'always' : !!approved);
   }
 });

@@ -45,6 +45,18 @@ withWindow({ title: 'настройки', config: { profiles: [PROFILE, { ...PRO
     await close();
   });
 
+  await check('«Использование»: совет про кабинет провайдера — только когда модель в сети', async () => {
+    const note = async (baseUrl) => {
+      await evaluate(`window.d3.setConfig({ baseUrl: '${baseUrl}' }).then(showUsage)`);
+      const shown = await evaluate(`document.querySelector('#info-body .info-note').textContent`);
+      await evaluate(`document.getElementById('info-dialog').close()`);
+      return shown;
+    };
+    assert.strictEqual(await note('http://127.0.0.1:9/v1'), 'Это оценка размера текущего разговора.');
+    assert.match(await note('https://api.example.com/v1'), /разговора\. Сколько запросов осталось .*NVIDIA/);
+    await evaluate(`window.d3.setConfig({ baseUrl: 'http://127.0.0.1:9' }).then(refreshConfig)`);
+  });
+
   await check('«Проверить обновление»: из меню агента и из настроек, итог — в окошке, вопрос — без него', async () => {
     const answer = (res) => inMain(`electron.ipcMain.removeHandler('update:check'); electron.ipcMain.handle('update:check', () => (${JSON.stringify(res)}));`);
     const shown = `document.getElementById('info-dialog').open && document.getElementById('info-body').textContent`;

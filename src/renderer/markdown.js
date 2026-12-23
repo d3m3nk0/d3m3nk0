@@ -9,8 +9,8 @@
  * ответа модели показываются как обычный текст.
  *
  * Поддержано: абзацы, заголовки #–######, списки (-, *, +, 1.), цитаты >,
- * линия ---, таблицы |a|b|, блоки ```кода``` (в том числе незакрытые — во
- * время стриминга), а в строке: `код`, **жирный**, *курсив*, _курсив_, ссылки.
+ * линия ---, таблицы |a|b|, блоки ```кода``` (и внутри пунктов списка, и незакрытые —
+ * во время стриминга), а в строке: `код`, **жирный**, *курсив*, _курсив_, ссылки.
  */
 
 const SAFE_URL = /^(https?:|mailto:)/i;
@@ -154,7 +154,9 @@ function parseInline(text) {
 
 /* --------------------------------- разбор блоков -------------------------------- */
 
-const RE_FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/;
+// После ``` может идти не только язык: ```js title="a.js", ```{.python}. Обратных кавычек там
+// нет — иначе это код в строке.
+const RE_FENCE = /^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})[ \t]*(.*)$/;
 const RE_MATH_OPEN = /^\s{0,3}(\$\$|\\\[)/;
 const RE_HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const RE_HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
@@ -181,6 +183,22 @@ function isBlockStart(line, next) {
     RE_QUOTE.test(line) ||
     (line.includes('|') && next !== undefined && RE_TABLE_SEP.test(next))
   );
+}
+
+/** Язык из строки после ```: первое слово, без «{.…}» и параметров вида title=…. */
+const fenceLang = (info) => info.match(/^\{?\.?([^\s{}=,]+)(?![^\s{},])/)?.[1] || '';
+
+/**
+ * Блок кода, чья открывающая ``` стоит в строке lines[at] с отступом indent: столько же
+ * убирается у кода. Закрывающей ещё нет (ответ печатается) — код идёт до конца текста.
+ */
+function readFence(lines, at, indent, [, fence, info]) {
+  const close = new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`);
+  const lead = new RegExp(`^[ \\t]{0,${indent}}`);
+  const body = [];
+  let i = at + 1;
+  while (i < lines.length && !close.test(lines[i])) body.push(lines[i++].replace(lead, ''));
+  return { block: { type: 'code', lang: fenceLang(info), text: body.join('\n') }, next: i + 1 };
 }
 
 function parseBlocks(text) {
@@ -222,16 +240,9 @@ function parseBlocks(text) {
     }
 
     if ((m = line.match(RE_FENCE))) {
-      const fence = m[1];
-      const lang = m[2] || '';
-      const body = [];
-      i += 1;
-      while (i < lines.length && !(lines[i].trim().startsWith(fence[0].repeat(fence.length)) && lines[i].trim().replace(/[`~]/g, '') === '')) {
-        body.push(lines[i]);
-        i += 1;
-      }
-      i += 1; // закрывающая ``` (если её ещё нет — блок идёт до конца текста)
-      blocks.push({ type: 'code', lang, text: body.join('\n') });
+      const { block, next } = readFence(lines, i, line.search(/\S/), m);
+      blocks.push(block);
+      i = next;
       continue;
     }
 
@@ -269,14 +280,25 @@ function parseBlocks(text) {
         const l = lines[i];
         const um = l.match(RE_UL);
         const om = l.match(RE_OL);
+        const last = items.at(-1);
+        // Код внутри пункта: с отступом под ним или сразу после «- ».
+        const text = um ? um[2] : om ? om[3] : last && /^\s{2,}/.test(l) ? l.trim() : '';
+        const fence = text.match(RE_FENCE);
+        const code = fence && readFence(lines, i, l.length - text.length, fence);
         if (um || om) {
           const indent = (um ? um[1] : om[1]).replace(/\t/g, '  ').length;
           while (levels.length > 1 && indent < levels.at(-1)) levels.pop();
           if (!levels.length || indent >= levels.at(-1) + 2) levels.push(indent);
-          items.push({ depth: levels.length - 1, ordered: !um, num: um ? 1 : Number(om[2]), inline: um ? um[2] : om[3] });
-          i += 1;
-        } else if (l.trim() && /^\s{2,}/.test(l) && items.length) {
-          items[items.length - 1].inline += '\n' + l.trim(); // продолжение пункта
+          items.push({ depth: levels.length - 1, ordered: !um, num: um ? 1 : Number(om[2]), inline: code ? '' : text, blocks: code ? [code.block] : [] });
+          i = code ? code.next : i + 1;
+        } else if (code) {
+          last.blocks.push(code.block);
+          i = code.next;
+        } else if (text) { // продолжение пункта
+          const after = last.blocks.at(-1); // текст после кода — отдельным абзацем
+          if (after?.type === 'code') last.blocks.push({ type: 'para', inline: text });
+          else if (after) after.inline += `\n${text}`;
+          else last.inline += `\n${text}`;
           i += 1;
         } else {
           break;
@@ -287,7 +309,11 @@ function parseBlocks(text) {
         ordered,
         start,
         shift: Math.min(Math.floor(base / 2), 4), // список после пустой строки: отступ без внешнего пункта
-        items: items.map((it) => ({ ...it, inline: parseInline(it.inline) })),
+        items: items.map((it) => ({
+          ...it,
+          inline: parseInline(it.inline),
+          blocks: it.blocks.map((b) => (b.type === 'para' ? { ...b, inline: parseInline(b.inline) } : b)),
+        })),
       });
       continue;
     }
@@ -396,6 +422,7 @@ function buildBlocks(blocks, parent, hooks) {
         }
         level.li = document.createElement('li');
         buildInline(it.inline, level.li, hooks);
+        buildBlocks(it.blocks, level.li, hooks);
         level.list.append(level.li);
       }
     } else if (b.type === 'table') {

@@ -899,16 +899,16 @@ function renderHistory(messages) {
   transcript.replaceChildren();
   toolCards.clear();
   pendingTools.clear();
+  currentAssistant = null; // пузырь ушёл вместе с прежней лентой
   endReasoning();
   if (!messages.length) {
     showEmptyState();
     return;
   }
-  const resultsById = new Map();
-  for (const m of messages) {
-    for (const b of m.blocks || []) if (b.type === 'tool_result') resultsById.set(b.id, b);
-  }
-  for (const m of messages) {
+  // Результат — в сообщении сразу после вызова. По всему чату искать нельзя: сервер без
+  // своих id даёт «call_0» каждому ходу (providers.js).
+  const resultOf = (at, id) => messages[at + 1]?.blocks?.find((b) => b.type === 'tool_result' && b.id === id);
+  for (const [at, m] of messages.entries()) {
     for (const b of m.blocks || []) {
       if (b.type === 'text' && b.text.trim()) {
         if (m.role === 'user') {
@@ -917,7 +917,7 @@ function renderHistory(messages) {
         } else addAssistant(b.text, m.usage);
       } else if (b.type === 'tool_use') {
         addToolCard(b.id, b.name, b.input);
-        const res = resultsById.get(b.id);
+        const res = resultOf(at, b.id);
         if (res) updateToolCard(b.id, !res.is_error, res.content, res.image, { live: false });
       }
     }
@@ -1032,9 +1032,21 @@ document.addEventListener('keydown', (e) => {
 
 let mcpToolsKnown = false;
 
+/** Рабочая папка сменилась: приложенное, но не отправленное агент открыл бы только в прежней. */
+async function carryAttachments() {
+  for (const a of [...pending, ...queue.flatMap((m) => m.items)]) {
+    if (!a.abs) continue; // из старого сообщения: известен только путь внутри той папки
+    const res = await window.d3.attachFile(a.abs);
+    if (res.ok) Object.assign(a, res);
+  }
+  renderAttachments();
+}
+
 async function refreshConfig() {
   const cfg = await window.d3.getConfig();
+  const before = currentConfig?.live?.workdir;
   currentConfig = cfg;
+  if (before && dirKey(before) !== dirKey(cfg.live?.workdir)) await carryAttachments();
   // Язык — первым: ниже тексты уже на нём.
   const langChanged = applyLanguage(cfg.language);
   // Шапка — по действующим настройкам: активный профиль поверх «Модель и ключ».
@@ -1256,6 +1268,7 @@ async function openSession(id) {
   stopTalk();
   const res = await window.d3.loadSession(id);
   showPage('chats');
+  if (res.same) return; // этот чат и открыт, в нём идёт ответ
   await afterFolderSwitch(res);
   renderHistory(res.messages);
   if (res.missing) addError(tr('Папка этого чата не найдена: {dir}. Чат открыт в текущей рабочей папке.', { dir: res.missing }));
@@ -1402,6 +1415,8 @@ window.d3.onEvent((ev) => {
     case 'tool_start':
       lastAnswer = null; // вслух — только итог, а не слова между вызовами
       removePendingTool(ev.id, ev.name); // строку ожидания сменяет обычная карточка
+      // После перезагрузки страницы карточка этого вызова уже построена по журналу.
+      if (toolCards.get(ev.id)?.card.classList.contains('running')) toolCards.get(ev.id).card.remove();
       addToolCard(ev.id, ev.name, ev.input);
       setPhase(tr('выполняется {name}…', { name: ev.name }));
       break;
@@ -1700,7 +1715,11 @@ async function submit(text) {
   setBusy(true);
   setPhase(tr('ждём ответ сервера…'));
   try {
-    await window.d3.send(text);
+    const res = await window.d3.send(text);
+    if (res.moved) { // чат сменили раньше, чем агент начал: сообщение писали не для этого
+      const { text: typed, items } = window.AttachView.parseAttachments(text);
+      reuseMessage(typed, items);
+    }
   } catch (e) {
     addError(String(e.message || e));
     setBusy(false);
@@ -1888,7 +1907,10 @@ function stopTalk(reason = '') {
 }
 
 window.d3.onModelChanged(() => refreshConfig());
-window.d3.onHidden(() => stopTalk()); // окно ушло в трей: микрофон не слушает
+window.d3.onHidden(() => { // окно ушло в трей: микрофон не слушает
+  stopTalk();
+  recording?.cancel();
+});
 
 function showTalk() {
   $('talk-bar').hidden = !talking;
@@ -2746,7 +2768,11 @@ async function showUsage() {
       [tr('Сообщений в истории'), fmt(u.messages)],
       [tr('Контекст следующего запроса'), ctx],
     ],
-    tr('Это оценка размера текущего разговора. Сколько запросов осталось на бесплатном ключе, смотрите в кабинете провайдера (для NVIDIA — build.nvidia.com).'),
+    [
+      tr('Это оценка размера текущего разговора.'),
+      // У локальной модели ни ключа, ни кабинета нет.
+      u.cloud && tr('Сколько запросов осталось на бесплатном ключе, смотрите в кабинете провайдера (для NVIDIA — build.nvidia.com).'),
+    ].filter(Boolean).join(' '),
   );
 }
 
@@ -3067,7 +3093,15 @@ $('new-folder').replaceChildren(window.StartScreen.icon('folder-plus'));
   await refreshConfig();
   await refreshProfile();
   await refreshSessions();
-  showEmptyState();
+  // Страницу могли перезагрузить посреди чата: он и идущий ход остались в главном процессе.
+  const now = await window.d3.agentNow();
+  if (now.busy) setBusy(true);
+  const said = [...transcript.querySelectorAll('.msg.info, .msg.error')]; // заставка уже могла рассказать о сервере
+  if (now.history.length) renderHistory(now.history);
+  else showEmptyState();
+  transcript.append(...said);
+  permissionArea.replaceChildren(); // вопрос мог прийти и событием, пока окно грузилось
+  now.permissions.forEach(showPermission);
   input.focus();
   const updated = await window.d3.updateResult(); // программу только что обновили?
   if (updated) (updated.ok ? addInfo : addError)(updated.message || updated.error);

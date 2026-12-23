@@ -1440,6 +1440,31 @@ async function testMarkdown() {
     assert.strictEqual(draw('1. a\n\n   - b').children[1].style.marginLeft, '18px');
   });
 
+  await check('markdown: после ``` не только язык; код внутри пункта списка — блок, а не строка', () => {
+    const code = (b) => [b.type, b.lang, b.text];
+    for (const [info, lang] of [['js title="a.js"', 'js'], ['{.python}', 'python'], ['{r, echo=FALSE}', 'r'], ['код', 'код'], ['title="a"', ''], ['', '']]) {
+      const b = parseBlocks(`\`\`\`${info}\nlet a\n\`\`\`\nпосле`);
+      assert.deepStrictEqual(code(b[0]), ['code', lang, 'let a'], info);
+      assert.strictEqual(b[1].type, 'para', 'текст после блока ушёл в код');
+    }
+    assert.strictEqual(parseBlocks('```npm i```\nпосле')[0].inline[0].t, 'code');
+
+    // Пустая строка в коде раньше рвала пункт, и весь остаток ответа становился кодом.
+    const b = parseBlocks('1. Поставьте:\n   ```bash\n   npm i\n\n     npm t\n   ```\n   и проверьте\n   сами\n2. ```\n   x\n   ```\n3. Готово\n\nКонец');
+    assert.deepStrictEqual(b.map((x) => x.type), ['list', 'para']);
+    const [one, two, three] = b[0].items;
+    assert.deepStrictEqual(one.inline, [{ t: 'text', v: 'Поставьте:' }]);
+    assert.deepStrictEqual(code(one.blocks[0]), ['code', 'bash', 'npm i\n\n  npm t']);
+    assert.deepStrictEqual(one.blocks[1].inline, [{ t: 'text', v: 'и проверьте\nсами' }]);
+    assert.deepStrictEqual(code(two.blocks[0]), ['code', '', 'x']);
+    assert.deepStrictEqual(three.blocks, []);
+
+    const { Markdown, Node, find } = loadMarkdownInWindow();
+    const box = new Node('DIV');
+    Markdown.renderMarkdownInto(box, '- шаг\n  ```js\n  a\n  ```\n  - ниже');
+    assert.deepStrictEqual(find(box, 'LI')[0].children.map((n) => n.tagName), ['#text', 'DIV', 'UL']);
+  });
+
   await check('markdown: таблица с экранированной \\| и ссылки — только http(s)/mailto', () => {
     const [t] = parseBlocks('| a | b \\| c |\n|---|:--:|\n| 1 | [x](https://e.x) |');
     assert.strictEqual(t.type, 'table');
