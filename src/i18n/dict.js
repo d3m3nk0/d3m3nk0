@@ -667,6 +667,16 @@
     ['limit — сколько строк вернуть, целое число от 1 (получено: {limit}). Без limit — до {max} строк.', 'limit is the number of lines to return, an integer from 1 (got: {limit}). Without limit: up to {max} lines.', 'limit est le nombre de lignes à renvoyer, un entier à partir de 1 (reçu : {limit}). Sans limit : jusqu’à {max} lignes.'],
     ['[...строки {from}-{to} из {total}]', '[...lines {from}-{to} of {total}]', '[...lignes {from}-{to} sur {total}]'],
     ['Записан {file} ({bytes} байт)', 'Wrote {file} ({bytes} bytes)', '{file} écrit ({bytes} octets)'],
+    [
+      '[Файл не в UTF-8: часть букв не прочиталась (�). Не переписывай его целиком — буквы пропадут]',
+      '[The file is not UTF-8: some letters could not be read (�). Do not rewrite it whole: they would be lost]',
+      '[Le fichier n’est pas en UTF-8 : certaines lettres sont illisibles (�). Ne le réécris pas en entier : elles seraient perdues]',
+    ],
+    [
+      'Файл не в UTF-8: правка испортила бы остальной текст, он не изменён. Правь командой с нужной кодировкой',
+      'The file is not UTF-8: editing would damage the rest of the text, so it was not changed. Edit it with a command that sets the encoding',
+      'Le fichier n’est pas en UTF-8 : la modification abîmerait le reste du texte, il n’a pas été changé. Modifie-le avec une commande qui précise l’encodage',
+    ],
     ['old_string пуст — нечего заменять', 'old_string is empty: nothing to replace', 'old_string est vide : rien à remplacer'],
     ['old_string не найден в файле', 'old_string was not found in the file', 'old_string introuvable dans le fichier'],
     ['old_string встречается {count} раз; уточни фрагмент или включи replace_all', 'old_string occurs {count} times; make the fragment more specific or enable replace_all', 'old_string apparaît {count} fois ; précise le fragment ou active replace_all'],

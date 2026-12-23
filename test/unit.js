@@ -1098,6 +1098,26 @@ async function testTools() {
     assert.strictEqual(await runTool('grep_search', { pattern: 'class Main' }, { workdir: wd }), `${rel}:1: class Main {}`);
   });
 
+  await check('файл не в UTF-8: правка не портит его, UTF-16 читается и ищется', async () => {
+    const wd = tmpDir('encoding');
+    const c = { workdir: wd };
+    const ansi = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2, 0x20, 0x41, 0x0a]); // «Привет A» в windows-1251
+    fs.writeFileSync(path.join(wd, 'ansi.txt'), ansi);
+    await assert.rejects(runTool('edit_file', { path: 'ansi.txt', old_string: 'A', new_string: 'B' }, c), /не в UTF-8/);
+    assert.deepStrictEqual(fs.readFileSync(path.join(wd, 'ansi.txt')), ansi, 'файл изменён');
+    assert.match(await runTool('read_file', { path: 'ansi.txt' }, c), /не в UTF-8/);
+    const wide = Buffer.from('\ufeffПривет\nмир\n', 'utf16le');
+    fs.writeFileSync(path.join(wd, 'wide.txt'), wide);
+    assert.match(await runTool('read_file', { path: 'wide.txt' }, c), /^ {4}1: Привет\n {4}2: мир/);
+    assert.strictEqual(await runTool('grep_search', { pattern: 'мир' }, c), 'wide.txt:2: мир');
+    await assert.rejects(runTool('edit_file', { path: 'wide.txt', old_string: 'мир', new_string: 'мы' }, c), /не в UTF-8/);
+    assert.deepStrictEqual(fs.readFileSync(path.join(wd, 'wide.txt')), wide);
+    fs.writeFileSync(path.join(wd, 'ok.txt'), '\ufeffпривет\n');
+    await runTool('edit_file', { path: 'ok.txt', old_string: 'привет', new_string: 'пока' }, c);
+    assert.strictEqual(fs.readFileSync(path.join(wd, 'ok.txt'), 'utf8'), '\ufeffпока\n', 'метка UTF-8 остаётся');
+    assert.doesNotMatch(await runTool('read_file', { path: 'ok.txt' }, c), /UTF-8/);
+  });
+
   const { decodeOutput, OEM_TABLES } = require('../src/core/console-encoding');
 
   await check('кодировка вывода: UTF-8 как есть, иначе OEM (850, 437, 866)', () => {

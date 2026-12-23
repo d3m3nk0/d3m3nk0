@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { isUtf8 } = require('node:buffer');
 const { Worker } = require('node:worker_threads');
 const { childEnv } = require('./child-env');
 const { decodeOutput } = require('./console-encoding');
@@ -334,6 +335,13 @@ function toGlobRegex(pattern) {
   return new RegExp(out + '$', 'i');
 }
 
+/** Текст файла: UTF-8 или UTF-16 с меткой (так пишет «>» в PowerShell). utf8: false — часть букв не прочиталась. */
+function decodeFile(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return { text: new TextDecoder('utf-16le').decode(buf), utf8: false, utf16: true };
+  if (buf[0] === 0xfe && buf[1] === 0xff) return { text: new TextDecoder('utf-16be').decode(buf), utf8: false, utf16: true };
+  return { text: buf.toString('utf8'), utf8: isUtf8(buf), utf16: false };
+}
+
 // Команды, которые ещё идут, не гаснут вместе с d3m3nk0: на POSIX они в своей
 // группе процессов, а на Windows у окна Electron нет консоли, и дерево
 // (cmd.exe и его потомки) переживает выход. При выходе гасим их сами.
@@ -477,13 +485,14 @@ const tools = [
       // 0 и отрицательные slice() понимает по-своему: отдал бы весь файл или без хвоста.
       const limit = Math.floor(Number(input.limit ?? READ_MAX_LINES));
       if (!(limit >= 1)) throw new Error(tr('limit — сколько строк вернуть, целое число от 1 (получено: {limit}). Без limit — до {max} строк.', { limit: input.limit, max: READ_MAX_LINES }));
-      const text = await fsp.readFile(file, 'utf8');
+      const { text, utf8, utf16 } = decodeFile(await fsp.readFile(file));
       const lines = text.split('\n');
       const offset = Math.max(1, input.offset || 1);
       const slice = lines.slice(offset - 1, offset - 1 + limit);
       const numbered = slice.map((l, i) => `${String(offset + i).padStart(5)}: ${l}`).join('\n');
       const note = slice.length < lines.length - (offset - 1) ? `\n${tr('[...строки {from}-{to} из {total}]', { from: offset, to: offset + slice.length - 1, total: lines.length })}` : '';
-      return truncate(numbered + note);
+      const broken = utf8 || utf16 ? '' : `\n${tr('[Файл не в UTF-8: часть букв не прочиталась (�). Не переписывай его целиком — буквы пропадут]')}`;
+      return truncate(numbered + note) + broken;
     },
   },
   {
@@ -524,7 +533,9 @@ const tools = [
       // Пустой old_string «находится» везде: с replace_all он разрезал бы файл
       // по каждой букве, поэтому такой вызов отвергаем сразу.
       if (!String(input.old_string ?? '')) throw new Error(tr('old_string пуст — нечего заменять'));
-      const text = await fsp.readFile(file, 'utf8');
+      const { text, utf8 } = decodeFile(await fsp.readFile(file));
+      // Записанный обратно как UTF-8, такой файл потерял бы все буквы, а не только в месте правки.
+      if (!utf8) throw new Error(tr('Файл не в UTF-8: правка испортила бы остальной текст, он не изменён. Правь командой с нужной кодировкой'));
       const count = text.split(input.old_string).length - 1;
       if (count === 0) throw new Error(tr('old_string не найден в файле'));
       if (count > 1 && !input.replace_all) {
@@ -625,7 +636,7 @@ const tools = [
           try {
             const st = await fsp.stat(item.path);
             if (st.size > 2_000_000) continue; // не читаем гигантов
-            text = await fsp.readFile(item.path, 'utf8');
+            text = decodeFile(await fsp.readFile(item.path)).text;
           } catch {
             continue;
           }
