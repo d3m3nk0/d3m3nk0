@@ -577,6 +577,7 @@
     ['Контекст сокращён: убрано {n} сообщений', 'Context shortened: {n} messages removed', 'Contexte raccourci : {n} messages retirés'],
     ['Агент уже работает над предыдущим запросом', 'The agent is still working on the previous request', 'L’agent travaille encore sur la requête précédente'],
     ['Ответила запасная модель: {model}', 'A fallback model replied: {model}', 'Un modèle de secours a répondu : {model}'],
+    ['Аргументы вызова — не объект JSON, инструмент не выполнен. Повтори вызов целиком: кавычки, переносы строк и обратные косые черты внутри строк экранируй.', 'The call arguments are not a JSON object, so the tool was not run. Repeat the whole call: escape quotes, line breaks and backslashes inside strings.', 'Les arguments de l’appel ne sont pas un objet JSON, l’outil n’a pas été exécuté. Répète l’appel en entier : échappe les guillemets, les sauts de ligne et les barres obliques inverses dans les chaînes.'],
     ['Пользователь отклонил вызов инструмента.', 'The user denied the tool call.', 'L’utilisateur a refusé l’appel d’outil.'],
     ['отклонено пользователем', 'denied by the user', 'refusé par l’utilisateur'],
     ['Ошибка инструмента: {error}', 'Tool error: {error}', 'Erreur de l’outil : {error}'],

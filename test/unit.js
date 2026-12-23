@@ -879,7 +879,7 @@ async function testProviders() {
       assert.deepStrictEqual(r.blocks, [
         { type: 'text', text: 'Привет' },
         { type: 'tool_use', id: 'tu1', name: 'read_file', input: { path: 'a.txt' } },
-        { type: 'tool_use', id: 'tu2', name: 'list_dir', input: {} },
+        { type: 'tool_use', id: 'tu2', name: 'list_dir', input: {}, badInput: true },
       ]);
       assert.strictEqual(r.stopReason, 'tool_use');
       assert.deepStrictEqual(r.usage, { input: 11, output: 9, cacheRead: 4, cacheWrite: 0 });
@@ -944,7 +944,7 @@ async function testProviders() {
       assert.deepStrictEqual(r.blocks, [
         { type: 'text', text: 'Смотрю' },
         { type: 'tool_use', id: started[0], name: 'read_file', input: { path: 'x' } },
-        { type: 'tool_use', id: 'c2', name: 'list_dir', input: {} },
+        { type: 'tool_use', id: 'c2', name: 'list_dir', input: {}, badInput: true },
       ]);
       assert.strictEqual(r.stopReason, 'tool_calls');
       assert.deepStrictEqual(r.usage, { input: 5, output: 2, cacheRead: 0, cacheWrite: 0 });

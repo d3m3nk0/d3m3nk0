@@ -701,6 +701,14 @@ class Agent {
             this.skipAborted(call, results);
             continue;
           }
+          // Аргументы — не JSON (частый сбой маленьких моделей): вызов с пустыми
+          // параметрами сделал бы не то, поэтому говорим модели, в чём дело.
+          if (call.badInput) {
+            const text = tr('Аргументы вызова — не объект JSON, инструмент не выполнен. Повтори вызов целиком: кавычки, переносы строк и обратные косые черты внутри строк экранируй.');
+            results.push({ type: 'tool_result', id: call.id, content: text, is_error: true });
+            this.emit({ type: 'tool_end', id: call.id, name: call.name, ok: false, output: text });
+            continue;
+          }
           // Единая точка проверки: жёсткие запреты, правила проекта, опасный
           // список, режим. Снимок правил живёт до конца этого вызова.
           const snap = rulesMod.loadRules(this.config.workdir);

@@ -223,7 +223,7 @@ async function runAnthropic({ config, system, messages, tools, onText, onToolSta
       } else if (ev.type === 'content_block_stop') {
         if (current) {
           if (current.type === 'tool_use') {
-            current.input = safeJson(current.json);
+            Object.assign(current, callInput(current.json));
             delete current.json;
           }
           if (current.type === 'text' && !current.text) {
@@ -336,6 +336,14 @@ const noStreaming = (text) => NO_STREAM.test(String(text));
 
 /** Сервер не дал вызову id: свой, не повторяющийся в чате — по id окно находит результат вызова. */
 const ownCallId = (i) => `call_${Math.random().toString(36).slice(2, 10)}_${i}`;
+
+/** Аргументы вызова: { input } или, если это не объект JSON, ещё и badInput — такой вызов агент не выполняет. */
+function callInput(args) {
+  if (args && typeof args === 'object' && !Array.isArray(args)) return { input: args }; // некоторые серверы шлют объект
+  const input = String(args ?? '').trim() ? safeJson(args, false) : {};
+  if (input === null) return { input: {} }; // «null» — вызов без параметров
+  return typeof input === 'object' && !Array.isArray(input) ? { input } : { input: {}, badInput: true };
+}
 
 /** Аргументы вызова дописаны до конца: пусто или целый JSON. */
 function argsComplete(args) {
@@ -480,7 +488,7 @@ async function runOpenAI({ config, system, messages, tools, onText, onToolStart,
   if (text) blocks.push({ type: 'text', text });
   for (const c of calls.sort((a, b) => a.idx - b.idx)) {
     if (!c.name) continue;
-    blocks.push({ type: 'tool_use', id: c.id, name: c.name, input: safeJson(c.args) });
+    blocks.push({ type: 'tool_use', id: c.id, name: c.name, ...callInput(c.args) });
   }
   return { blocks, usage, stopReason };
 }
@@ -502,7 +510,7 @@ function openAIWhole(raw, onText, onToolStart, onReasoning) {
     if (!tc.function?.name) continue;
     const id = tc.id || ownCallId(i);
     onToolStart?.({ id, name: tc.function.name });
-    blocks.push({ type: 'tool_use', id, name: tc.function.name, input: safeJson(tc.function.arguments) });
+    blocks.push({ type: 'tool_use', id, name: tc.function.name, ...callInput(tc.function.arguments) });
   }
   return { blocks, usage: data.usage || null, stopReason: choice.finish_reason || null };
 }

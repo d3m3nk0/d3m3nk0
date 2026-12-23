@@ -1813,6 +1813,36 @@ async function main() {
     }
   });
 
+  await check('битые аргументы вызова: инструмент не выполняется, модель узнаёт причину', async () => {
+    let args;
+    let n = 0;
+    const srv = require('node:http').createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      const call = { role: 'assistant', content: '', tool_calls: [{ id: `b${n}`, type: 'function', function: { name: 'list_dir', arguments: args } }] };
+      const first = n++ === 0;
+      res.end(JSON.stringify({ choices: [{ message: first ? call : { role: 'assistant', content: 'готово' }, finish_reason: first ? 'tool_calls' : 'stop' }] }));
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    try {
+      const wd = fs.mkdtempSync(path.join(TMP_ROOT, 'badargs-'));
+      const config = { ...loadConfig(), provider: 'openai', baseUrl: `http://127.0.0.1:${srv.address().port}/v1`, apiKey: 'test', workdir: wd, permissionMode: 'ask', mcpServers: {} };
+      for (const [value, runs] of [['{"path": "a"b"}', false], ['["."]', false], ['', true], ['null', true], ['{"path":"."}', true], [{ path: '.' }, true]]) {
+        args = value;
+        n = 0;
+        const ev = [];
+        await new Agent({ config, session: null, mcp: null, emit: (e) => ev.push(e) }).send('покажи');
+        const label = JSON.stringify(value);
+        assert.strictEqual(ev.some((e) => e.type === 'tool_start'), runs, label);
+        if (!runs) assert.match(ev.find((e) => e.type === 'tool_end').output, /не объект JSON/, label);
+        assert.strictEqual(n, 2, `${label}: модель не получила ответ на вызов`);
+      }
+    } finally {
+      srv.closeAllConnections();
+      srv.close();
+    }
+  });
+
   await check('«Стоп» прерывает зависший вызов MCP', async () => {
     const ev = [];
     const mcp = {
