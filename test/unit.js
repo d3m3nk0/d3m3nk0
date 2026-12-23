@@ -1263,6 +1263,43 @@ async function testMcp() {
   } finally {
     await m.closeAll();
   }
+  // Сервер на голом JSON-RPC: можно не выходить по закрытию stdin и отдавать список частями.
+  const rawDir = tmpDir('mcp-raw');
+  const raw = path.join(rawDir, 'raw.js');
+  fs.writeFileSync(raw, `
+    const fs = require('fs');
+    setInterval(() => {}, 1000);
+    fs.writeFileSync(__dirname + '/pid', String(process.pid));
+    const tool = (name) => ({ name, inputSchema: { type: 'object' } });
+    require('readline').createInterface({ input: process.stdin }).on('line', (line) => {
+      const m = JSON.parse(line);
+      const send = (result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n');
+      if (m.method === 'initialize') send({ protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'raw', version: '1' } });
+      if (m.method === 'tools/list') send(m.params && m.params.cursor ? { tools: [tool('two')] } : { tools: [tool('one')], nextCursor: 'p2' });
+      if (m.method === 'tools/call') send({ content: [{ type: 'text', text: 'файл:' }, { type: 'resource', resource: { uri: 'file:///a', text: 'содержимое' } }, { type: 'resource', resource: { uri: 'file:///b', blob: 'AA==' } }] });
+    });`);
+  if (process.platform === 'win32') {
+    await check('mcp: сервер за .cmd (как npx), который не выходит сам, гаснет вместе с оболочкой', async () => {
+      const bat = path.join(rawDir, 'raw.cmd');
+      fs.writeFileSync(bat, `@"${process.execPath}" "%~dp0raw.js"\r\n`);
+      const own = new McpManager();
+      await own.connect('r', { command: bat, cwd: rawDir });
+      const pid = Number(fs.readFileSync(path.join(rawDir, 'pid'), 'utf8'));
+      await own.closeAll();
+      let alive = true;
+      for (let i = 0; i < 40 && alive; i++) {
+        try {
+          process.kill(pid, 0);
+          await new Promise((r) => setTimeout(r, 50));
+        } catch {
+          alive = false;
+        }
+      }
+      if (alive) process.kill(pid);
+      assert.ok(!alive, 'процесс сервера остался жить');
+    });
+  }
+
   await check('mcp: closeAll очищает список серверов', () => assert.deepStrictEqual(m.status, []));
 }
 
