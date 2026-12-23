@@ -183,6 +183,36 @@ async function cliScenarios() {
   }
 
   {
+    const home = makeHome('ctrl-d', llm.url('stream'));
+    const r = await runCli(home, [{ after: PROMPT, delay: 200, send: '\u0004' }], 8000);
+    await check('Ctrl+D в покое: CLI выходит с кодом 0, а не висит из-за MCP', () => {
+      assert.ok(!r.timedOut, 'CLI завис');
+      assert.strictEqual(r.exit, 0);
+    });
+  }
+
+  {
+    // Задания из трубы; «y» пришло раньше вопроса «Разрешить?» — это не ответ на него.
+    const home = makeHome('pipe', llm.url('stream'), { permissionMode: 'ask' });
+    const r = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [path.join(ROOT, 'cli.js')], { env: { ...process.env, D3M3NK0_HOME: home } });
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      const timer = setTimeout(() => child.kill(), CLI_TIMEOUT_MS);
+      child.on('close', (code) => (clearTimeout(timer), resolve({ code, out })));
+      child.stdin.end('запиши файл\ny\nпривет\n');
+    });
+    await check('CLI из трубы: выполнены все строки, конец ввода на вопросе — отказ, выход с кодом 0', () => {
+      const messages = journal(home);
+      const asked = messages.filter((m) => m.role === 'user').flatMap((m) => m.blocks).filter((b) => b.type === 'text').map((b) => b.text);
+      assert.deepStrictEqual(asked, ['запиши файл', 'y', 'привет'], r.out);
+      assert.ok(!fs.existsSync(path.join(home, 'work', 'denied.txt')), 'файл создан без согласия');
+      assert.strictEqual(assistantTexts(messages).at(-1), STREAM_CHUNKS.join(''));
+      assert.strictEqual(r.code, 0);
+    });
+  }
+
+  {
     const home = makeHome('cut', llm.url('stream'));
     const r = await runCli(home, [
       { after: PROMPT, delay: 100, send: 'оборви\r' },
