@@ -13,6 +13,7 @@
  *   1в. git-команды, которые теряют незакоммиченную работу (reset --hard,
  *       checkout -- файл, restore, stash drop), см. gitDiscards();
  *   1г. диски: разметка, форматирование, mkfs, dd на устройство, см. diskChange();
+ *   1д. запись в /etc, /usr, /boot…, ~/.ssh и файлы автозапуска, см. writesSystem();
  *   2. скачивание и запуск одной командой (curl … | iex и т.п.);
  *   3. запись вне рабочей папки в C:\Windows, Program Files и корень C:\;
  *   4. команда, которая упоминает папку настроек .d3m3nk0 (там ключи API).
@@ -26,6 +27,7 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const PROTECTED_DIRS = ['c:\\windows', 'c:\\program files', 'c:\\program files (x86)'];
@@ -526,6 +528,67 @@ function diskChange(words) {
   return false;
 }
 
+// 1д. Запись в системные папки Linux и macOS, на устройства и в файлы, которые дают вход или
+// запускаются сами (~/.ssh, ~/.bashrc, автозапуск). Путь вне рабочей папки в команде спрашивает и
+// так (outside-paths.js); здесь — то, чего та проверка не видит: рабочая папка — домашняя или «/».
+const SYSTEM_PATH = /^\/(?:etc|usr|bin|sbin|lib(?:x?32|64)?|boot|sys|proc|opt|Library|System|Applications|private\/etc|var\/(?:lib|spool|log|db)|dev(?!\/(?:null|zero|full|random|urandom|tty|stdin|stdout|stderr|fd|shm|pts)(?:\/|$)))(?:\/|$)/;
+const HOME_PATH = /^(?:\.ssh|\.gnupg|\.(?:bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zshenv|zprofile|zlogin)|\.config\/(?:autostart|systemd|fish)|Library\/LaunchAgents)(?:\/|$)/i;
+const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|\/home\/[^/]+|\/Users\/[^/]+|\/root)(?=\/|$)/i;
+const slashed = (p) => String(p).replace(/\\/g, '/');
+
+/** Системный ли это путь. base — текущая папка: от неё отсчитывается относительный. */
+function isSystemPath(raw, base) {
+  let p = slashed(raw).replace(/^["']|["']$/g, '');
+  if (!p) return false;
+  const root = slashed(base || '');
+  if (!/^(?:\/|[a-z]:|~|\$|%)/i.test(p)) p = `${root.replace(/\/$/, '')}/${p}`;
+  const home = slashed(os.homedir());
+  if (p.toLowerCase().startsWith(`${home.toLowerCase()}/`)) p = `~${p.slice(home.length)}`;
+  const prefix = p.match(HOME_PREFIX);
+  if (prefix) return HOME_PATH.test(path.posix.normalize(p.slice(prefix[0].length + 1) || '.'));
+  if (p[0] !== '/') return false;
+  p = path.posix.normalize(p);
+  if (p === '/') return true;
+  // Рабочая папка сама внутри системной (/opt/проект): работа в ней — обычная.
+  const inside = root !== '/' && SYSTEM_PATH.test(root) && (p === root || p.startsWith(`${root}/`));
+  return SYSTEM_PATH.test(p) && !inside;
+}
+
+// Пишут во все названные пути; в последний путь (или -t папка); в значение параметра.
+const WRITE_ALL = new Set(['tee', 'tee-object', 'touch', 'truncate', 'mkdir', 'mv', 'chmod', 'chown', 'chgrp', 'chattr', 'setfacl', 'set-content', 'add-content', 'out-file', 'new-item']);
+const WRITE_LAST = new Set(['cp', 'install', 'ln', 'rsync', 'scp', 'copy-item', 'move-item']);
+const WRITE_FLAG = { curl: /^(?:-[a-zA-Z]*o|--output|--output-dir)$/, wget: /^(?:-[a-zA-Z]*[OP]|--output-document|--directory-prefix)$/, unzip: /^-d$/, dd: /^$/ };
+
+/** Куда пишет часть команды: перенаправления и пути пишущих программ. */
+function writeTargets(words, raw) {
+  const out = [];
+  raw.forEach((w, i) => {
+    const m = /\s/.test(w.replace(/>.*$/s, '')) ? null : w.match(/^[^>=]*>{1,2}(.*)$/s);
+    if (m) out.push(m[1] || raw[i + 1] || '');
+  });
+  const prog = baseProgram(words[0]);
+  const stop = words.findIndex((w) => /^\d?[<>]/.test(w));
+  const args = words.slice(1, stop < 0 ? undefined : stop);
+  const plain = args.filter((w) => !w.startsWith('-'));
+  const value = (re) => args.flatMap((w, i) => {
+    const eq = w.startsWith('--') ? w.indexOf('=') : -1;
+    return re.test(eq < 0 ? w : w.slice(0, eq)) ? [eq < 0 ? args[i + 1] || '' : w.slice(eq + 1)] : [];
+  });
+  if (WRITE_ALL.has(prog)) out.push(...plain);
+  else if (WRITE_LAST.has(prog)) {
+    const to = value(/^(?:-t|--target-directory|-destination)$/i);
+    out.push(...(to.length ? to : plain.length > 1 || prog === 'install' ? plain.slice(-1) : []));
+  } else if ((prog === 'sed' || prog === 'perl') && args.some((w) => /^(?:-[a-zA-Z]*i|--in-place)/.test(w))) out.push(...plain);
+  else if (prog === 'tar' && (/^-?[a-z]*x/i.test(args[0] || '') || args.some((w) => /^(?:--extract|-x)/.test(w)))) out.push(...value(/^(?:-C|--directory)$/));
+  else if (Object.hasOwn(WRITE_FLAG, prog)) out.push(...value(WRITE_FLAG[prog]), ...(prog === 'dd' ? args.filter((w) => w.startsWith('of=')).map((w) => w.slice(3)) : []));
+  return out;
+}
+
+function writesSystem(command, base) {
+  const text = String(command || '').replace(/\$\{HOME\}/g, '$HOME'); // скобки режут слово
+  return anySegment(text, (words, raw) => writeTargets(words, raw).some((p) => isSystemPath(p, base)));
+}
+
 /** Узнаёт ли test(слова) хоть одну часть команды, в том числе внутри обёрток и с экранированием. */
 function anySegment(command, test, depth = 0) {
   const bare = depth ? null : unescaped(command);
@@ -598,12 +661,12 @@ function isDangerous(toolName, input, workdir) {
     const hidden = hiddenLaunches(command);
     if (hidden.encoded.length || hidden.starts.length) return true;
     if (seen(DOWNLOAD_EXEC) || seen([SECRET_HINT])) return true;
-    return writesProtected(command, workdir);
+    return writesSystem(command, commandCwd(input, workdir)) || writesProtected(command, workdir);
   }
   if (toolName === 'write_file' || toolName === 'edit_file') {
     if (!input?.path) return false;
     const target = path.win32.resolve(String(workdir || '.'), String(input.path));
-    return isProtectedTarget(target, workdir);
+    return isProtectedTarget(target, workdir) || isSystemPath(input.path, path.resolve(String(workdir || '.')));
   }
   return false;
 }
