@@ -900,6 +900,39 @@
       </div>
     </dialog>
 
+    <!-- Палитра команд, Ctrl+K (commands.js). -->
+    <dialog id="commands" aria-label="Палитра команд">
+      <div class="cmd-box">
+        <div class="cmd-head">
+          <span id="commands-icon"></span>
+          <input id="commands-input" type="text" role="combobox" aria-expanded="true" aria-controls="commands-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+                 placeholder="Чат, раздел, настройка, действие или фраза" aria-label="Найти команду" />
+        </div>
+        <div id="commands-list" class="cmd-list" role="listbox" aria-label="Команды"></div>
+        <p id="commands-empty" class="cmd-empty" hidden>Ничего не найдено</p>
+        <div id="commands-status" class="sr-only" role="status"></div>
+        <div class="cmd-foot" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> <span>выбрать</span></span><span><kbd>Enter</kbd> <span>открыть</span></span><span><kbd>Esc</kbd> <span>закрыть</span></span></div>
+      </div>
+    </dialog>
+
+    <dialog id="phrases-dialog" aria-labelledby="phrases-title">
+      <form id="phrases-form" class="settings-form" novalidate>
+        <h2 id="phrases-title">Готовые фразы</h2>
+        <p class="pane-note">Ctrl+K, название фразы — и её текст встаёт в поле ввода. Отправляете вы сами.</p>
+        <p id="phrases-note" class="pane-note warn-note" role="status" hidden></p>
+        <div id="phrases-list" class="phr-list"></div>
+        <h3 id="phrases-mode" class="phr-mode"></h3>
+        <label><span>Название, можно без него</span><input id="phrase-name" maxlength="60" /></label>
+        <label><span>Текст</span><textarea id="phrase-text" rows="4" maxlength="4000"></textarea></label>
+        <div id="phrases-error" class="field-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+          <button type="submit" id="phrase-save"></button>
+          <button type="button" id="phrase-cancel" class="ghost" hidden>Отмена</button>
+          <button type="button" id="phrases-close" class="ghost">Закрыть</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="info-dialog">
       <form method="dialog" class="settings-form">
         <h2 id="info-title"></h2>
@@ -929,5 +962,7 @@
     <script src="tasks.js"></script>
     <script src="pages.js"></script>
     <script src="dock.js"></script>
+    <script src="command-search.js"></script>
+    <script src="commands.js"></script>
   </body>
 </html>

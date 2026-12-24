@@ -1,6 +1,6 @@
 {
   "name": "d3m3nk0",
-  "version": "0.6.1.9",
+  "version": "0.6.1.10",
   "private": true,
   "description": "d3m3nk0 — desktop coding agent",
   "main": "src/main/main.js",
@@ -8,14 +8,14 @@
     "start": "node scripts/launch.js app",
     "cli": "node scripts/launch.js cli",
     "shortcut": "node scripts/linux-shortcut.js",
-    "test": "node test/smoke.js && node test/security.js && node test/review-fixes.js && node test/unit.js && node test/review-rest.js && node test/error-handling.js && node test/env-allowlist.js && node test/summarizer.js && node test/rules.js && node test/memory.js && node test/tasks.js && node test/creator-guard.js && node test/defender.js && node test/cautious.js && node test/security-scan.js && node test/scan-compare.js && node test/file-check.js && node test/network-check.js && node test/reverse.js && node test/updater.js && node test/server-switch.js && node test/side-panel.js && node test/edit-history.js && node test/pets.js && node test/web-search.js",
+    "test": "node test/smoke.js && node test/security.js && node test/review-fixes.js && node test/unit.js && node test/review-rest.js && node test/error-handling.js && node test/env-allowlist.js && node test/summarizer.js && node test/rules.js && node test/memory.js && node test/tasks.js && node test/creator-guard.js && node test/defender.js && node test/cautious.js && node test/security-scan.js && node test/scan-compare.js && node test/file-check.js && node test/network-check.js && node test/reverse.js && node test/updater.js && node test/server-switch.js && node test/side-panel.js && node test/edit-history.js && node test/pets.js && node test/web-search.js && node test/commands.js",
     "test:summarizer": "node test/summarizer.js",
     "test:rules": "node test/rules.js",
     "test:unit": "node test/unit.js",
     "test:mcp": "node test/mcp-smoke.js",
     "test:regression": "node test/regression.js",
-    "test:window": "node test/window-attachments.js && node test/window-comfort.js && node test/window-settings.js && node test/window-splash.js && node test/window-choice.js && node test/window-server.js && node test/window-dock.js && node test/window-winter.js && node test/window-cat.js && node test/window-composer.js && node test/window-pets.js && node test/window-tasks.js && node test/window-web.js",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/summarizer.js test/rules.js test/memory.js test/tasks.js test/creator-guard.js test/defender.js test/cautious.js test/security-scan.js test/scan-compare.js test/file-check.js test/network-check.js test/reverse.js test/updater.js test/server-switch.js test/side-panel.js test/edit-history.js test/pets.js test/web-search.js test/regression.js"
+    "test:window": "node test/window-attachments.js && node test/window-comfort.js && node test/window-settings.js && node test/window-splash.js && node test/window-choice.js && node test/window-server.js && node test/window-dock.js && node test/window-winter.js && node test/window-cat.js && node test/window-composer.js && node test/window-pets.js && node test/window-tasks.js && node test/window-web.js && node test/window-commands.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/summarizer.js test/rules.js test/memory.js test/tasks.js test/creator-guard.js test/defender.js test/cautious.js test/security-scan.js test/scan-compare.js test/file-check.js test/network-check.js test/reverse.js test/updater.js test/server-switch.js test/side-panel.js test/edit-history.js test/pets.js test/web-search.js test/commands.js test/regression.js"
   },
   "license": "MIT",
   "dependencies": {

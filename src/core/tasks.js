@@ -585,5 +585,5 @@ const brokenNote = () => (brokenCopy ? tr('Файл дел был поврежд
 
 module.exports = {
   FILE, addTask, editTask, doneTask, snoozeTask, snoozeUntil, deleteTasks, listTasks, tasksForToday, claimDue, nextDue,
-  formatWhen, occurrence, idsOf, deleteQuestion, isHarmless, brokenNote, tool,
+  formatWhen, occurrence, idsOf, deleteQuestion, isHarmless, brokenNote, retry, tool,
 };

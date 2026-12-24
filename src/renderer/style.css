@@ -1842,3 +1842,45 @@ body.dock-over #dock { grid-column: 1 / -1; justify-self: end; width: var(--dock
 .term-line textarea { flex: 1; min-width: 0; max-height: 160px; padding: 0; border: 0; outline: none; resize: none; background: transparent; color: var(--code-fg); font: inherit; }
 .term-line:focus-within { box-shadow: inset 0 1px 0 var(--accent); }
 #dock-monitor { border-top: 1px solid var(--line); }
+
+/* ------------------------- палитра команд и готовые фразы (commands.js) ------------------------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+dialog#commands { width: 660px; margin-top: max(9vh, calc(env(titlebar-area-height, 0px) + 12px)); border-color: var(--pop-line); border-radius: 14px; box-shadow: 0 18px 50px var(--shadow); overflow: hidden; }
+/* Список читают поверх чужого текста: на прозрачном окне палитра плотнее прочих диалогов. */
+:root[data-glass] #commands { background: color-mix(in srgb, var(--panel) 92%, transparent); }
+.cmd-box { display: flex; flex-direction: column; max-height: min(560px, 74vh); }
+.cmd-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.cmd-head span { display: grid; }
+#commands-input { flex: 1; min-width: 0; height: 50px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; outline: none; }
+#commands-input::placeholder { color: var(--muted); }
+.cmd-list { flex: 1; min-height: 0; padding: 6px; overflow-y: auto; }
+.cmd-title { padding: 8px 10px 4px; color: var(--muted); font-size: 11.5px; }
+.cmd-item { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 5px 10px; border-radius: 9px; cursor: pointer; }
+.cmd-item > svg.ico { flex: none; color: var(--muted); }
+.cmd-item[aria-selected="true"] { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.cmd-item[aria-selected="true"] > svg.ico { color: var(--accent); }
+.cmd-item[aria-disabled="true"] { cursor: default; }
+.cmd-item[aria-disabled="true"] :is(.cmd-label, svg) { opacity: 0.55; }
+.cmd-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.cmd-label, .cmd-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-label { color: var(--text); font-size: 13.5px; }
+.cmd-hint { color: var(--muted); font-size: 12px; }
+.cmd-group, .cmd-on { flex: none; color: var(--muted); font-size: 12px; }
+.cmd-on { color: var(--ok); }
+#commands kbd { flex: none; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); font: 11px/1.5 var(--font-code); white-space: nowrap; }
+.cmd-empty { margin: 0; padding: 26px 16px 30px; color: var(--muted); text-align: center; }
+#commands-list:empty { display: none; }
+.cmd-foot { flex: none; display: flex; gap: 18px; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.row-hit { animation: row-hit 1.6s ease-out; }
+@keyframes row-hit { from { background: color-mix(in srgb, var(--accent) 24%, transparent); } }
+
+dialog#phrases-dialog { width: 620px; }
+.phr-list { max-height: 34vh; border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; }
+.phr-list > .pane-note { margin: 0; padding: 12px; }
+.phr-row { display: flex; align-items: center; gap: 4px; padding: 7px 6px 7px 12px; }
+.phr-row + .phr-row { border-top: 1px solid var(--line); }
+.phr-row .sure { width: auto; padding: 3px 9px; background: var(--danger-bg); border-color: var(--danger-border); color: var(--err-text); font-size: 12px; }
+.phr-mode { margin: 6px 0 0; font-size: 13.5px; }
+#phrases-form textarea { font: inherit; resize: vertical; }
+@media (prefers-reduced-motion: reduce) { .row-hit { animation: none; background: color-mix(in srgb, var(--accent) 14%, transparent); } }
+.cmd-empty[hidden] { display: none; }

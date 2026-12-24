@@ -51,6 +51,9 @@ contextBridge.exposeInMainWorld('d3', {
   // Дела и напоминания (src/core/tasks.js).
   tasks: () => ipcRenderer.invoke('tasks:get'),
   taskChange: (op, id, input) => ipcRenderer.invoke('tasks:change', { op, id, input }),
+  // Готовые фразы (src/core/phrases.js).
+  phrases: () => ipcRenderer.invoke('phrases:get'),
+  phraseChange: (op, id, input) => ipcRenderer.invoke('phrases:change', { op, id, input }),
   onTasksChanged: (cb) => ipcRenderer.on('tasks:changed', () => cb()),
   onTasksOpen: (cb) => ipcRenderer.on('tasks:open', (_e, ids) => cb(ids)),
   useAgent: (id) => ipcRenderer.invoke('agents:use', id),

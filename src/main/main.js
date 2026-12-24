@@ -47,6 +47,7 @@ const { titleBarOptions, paintTitleBar } = require('./titlebar');
 const { createNotifier } = require('./notify');
 const { createReminders } = require('./reminders');
 const tasks = require('../core/tasks');
+const phrases = require('../core/phrases');
 const { createSidePanel } = require('./side-panel');
 const { createPets } = require('./pets');
 const { cleanSettings } = require('../core/settings');
@@ -1516,6 +1517,16 @@ async function learnChange(fn) {
     return { ok: false, error: e.message };
   }
 }
+
+// Готовые фразы (src/core/phrases.js).
+ipcMain.handle('phrases:get', () => phrases.listPhrases());
+ipcMain.handle('phrases:change', (_e, { op, id, input } = {}) => {
+  try {
+    return { ok: true, view: phrases.changePhrase(op, id, input) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
 
 ipcMain.handle('learn:get', learnView);
 ipcMain.handle('learn:save', (_e, next) => learnChange(() => memory.saveMemory({ user: String(next?.user ?? ''), notes: String(next?.notes ?? '') }, memoryDir())));

@@ -1065,6 +1065,12 @@ function renderMode(mode) {
   modeBtn.title = `${tr('Режим доступа')}\n${tr(MODE_TEXT[mode] || MODE_TEXT.ask)}`;
 }
 
+async function chooseMode(mode) {
+  const res = await window.d3.setMode(mode);
+  if (!res.ok) return addError(res.error);
+  await refreshConfig();
+}
+
 function setModeMenu(open) {
   if (open && currentConfig?.live?.defender) return addInfo(tr('В режиме «Защитник» доступ всегда ask. Выключите режим, чтобы выбрать другой.'));
   modeMenu.hidden = !open;
@@ -1079,12 +1085,9 @@ function setModeMenu(open) {
     const text = el('span');
     text.append(el('b', null, mode), el('span', 'pane-note', tr(MODE_TEXT[mode])));
     item.append(text, el('span', null, on ? '✓' : ''));
-    item.onclick = async () => {
+    item.onclick = () => {
       setModeMenu(false);
-      if (on) return;
-      const res = await window.d3.setMode(mode);
-      if (!res.ok) return addError(res.error);
-      await refreshConfig();
+      if (!on) chooseMode(mode);
     };
     return item;
   }));
@@ -1882,6 +1885,16 @@ function micError(e) {
   return tr('Микрофон не включился: {error}', { error: e.message });
 }
 
+/** Текст — в поле ввода на место курсора (выделенного), с пробелом от соседних слов. */
+function insertText(text, from = input.selectionStart, to = input.selectionEnd) {
+  const before = input.value.slice(0, from);
+  const after = input.value.slice(to);
+  const add = `${before && !/\s$/.test(before) ? ' ' : ''}${text}${after && !/^\s/.test(after) ? ' ' : ''}`;
+  input.setRangeText(add, from, to, 'end');
+  input.focus();
+  if (!after) input.scrollTop = input.scrollHeight;
+}
+
 async function dictate() {
   if (voiceState === 'recording') return recording.stop();
   if (talking) return window.Voice.stopSpeaking(); // дослушал — снова очередь пользователя
@@ -1920,13 +1933,7 @@ async function dictate() {
     setVoiceState('idle');
   }
   if (!text) return input.focus();
-  // Текст — в место курсора, с пробелом от соседних слов.
-  const { selectionStart: from, selectionEnd: to, value } = input;
-  const before = value.slice(0, from);
-  const after = value.slice(to);
-  const add = `${before && !/\s$/.test(before) ? ' ' : ''}${text}${after && !/^\s/.test(after) ? ' ' : ''}`;
-  input.setRangeText(add, from, to, 'end');
-  input.focus();
+  insertText(text);
   if ((sendAfter || voiceCfg().autoSend) && epoch === chatEpoch) send();
 }
 
@@ -2383,6 +2390,7 @@ function setProvStatus(text, kind = '') {
 
 function renderProviderProfiles({ profiles, active }) {
   provActive = active || null;
+  if (currentConfig) Object.assign(currentConfig, { profiles, activeProfile: provActive }); // палитра команд берёт список отсюда
   const sel = $('prov-active');
   sel.replaceChildren(new Option(tr('— Без профиля: настройки «Модель и ключ» —'), ''));
   for (const p of profiles) sel.append(new Option(`${p.name} — ${p.model}`, p.id));
@@ -2456,38 +2464,41 @@ function cautiousSelect(p) {
   return sel;
 }
 
-$('prov-active').onchange = async () => {
+$('prov-active').onchange = () => switchProfile($('prov-active').value || null);
+
+/** Сменить профиль; id null — без профиля. say — куда писать ход дела: настройки или чат (commands.js). */
+async function switchProfile(id, say = setProvStatus) {
   const sel = $('prov-active');
-  const id = sel.value || null;
   sel.disabled = true;
-  setProvStatus(id ? tr('Проверяю сервер профиля…') : tr('Переключаю…'));
+  say(id ? tr('Проверяю сервер профиля…') : tr('Переключаю…'));
   let res = await window.d3.activateProfile(id);
   if (res.needReplace) {
-    const name = [...sel.options].find((o) => o.value === id)?.textContent || '';
+    const p = currentConfig?.profiles?.find((x) => x.id === id);
+    const name = p ? `${p.name} — ${p.model}` : '';
     if (confirm(tr('Сейчас работает «{running}». Остановить её и запустить «{name}»? Загрузка займёт минуту-две. Если этой моделью пользуется другая программа, её ответ оборвётся.', { running: res.running, name }))) {
-      setProvStatus(tr('Меняю модель…'));
+      say(tr('Меняю модель…'));
       res = await window.d3.activateProfile(id, true);
     } else {
       sel.disabled = false;
       renderProviderProfiles(res);
-      return setProvStatus('');
+      return say('');
     }
   }
   sel.disabled = false;
   renderProviderProfiles(res);
   if (!res.ok) {
-    setProvStatus(tr('Профиль не включён: {error}', { error: res.error }), 'err');
+    say(tr('Профиль не включён: {error}', { error: res.error }), 'err');
     return;
   }
   const what = res.live?.profile
     ? tr('профиль «{name}» ({model})', { name: res.live.profile, model: res.live.model })
     : tr('настройки «Модель и ключ» ({model})', { model: res.live?.model });
-  setProvStatus(`${tr('Активно: {what}.', { what })}${res.warning ? ` ${res.warning}.` : ''} ${tr('Применится к следующему запросу.')}`, res.warning ? 'warn' : 'ok');
+  say(`${tr('Активно: {what}.', { what })}${res.warning ? ` ${res.warning}.` : ''} ${tr('Применится к следующему запросу.')}`, res.warning ? 'warn' : 'ok');
   await refreshConfig();
   await refreshProfile();
   addInfo(tr('Подключение: {what}', { what }));
   if (currentConfig?.live?.cautious?.active) addInfo(tr('Осторожный режим включён: у этой модели убраны отказы. Команды спрашивают каждый раз, ваши файлы — один раз за чат.'));
-};
+}
 
 $('s-separate').onchange = async () => {
   const box = $('s-separate');
