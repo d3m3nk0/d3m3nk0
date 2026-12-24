@@ -24,6 +24,7 @@ const FILES = [
   'cli.js',
   'src/main/main.js',
   'src/main/notify.js',
+  'src/main/reminders.js',
   'src/main/pets.js',
   'src/main/tray.js',
   'src/main/server-tray.js',
@@ -43,6 +44,7 @@ const FILES = [
   'src/renderer/settings.js',
   'src/renderer/snow.js',
   'src/renderer/splash.js',
+  'src/renderer/tasks.js',
   'src/renderer/voice.js',
   'src/renderer/work-fold.js',
   'src/core/voice.js',
@@ -57,6 +59,7 @@ const FILES = [
   'src/core/mcp.js',
   'src/core/session.js',
   'src/core/memory.js',
+  'src/core/tasks.js',
   'src/core/skills.js',
   'src/core/tools.js',
   'src/core/autostart.js',
@@ -89,6 +92,10 @@ const IGNORE = {
   // Буквы для поиска без учёта «ё».
   'src/renderer/search.js': [/^[её]$/],
   'src/core/memory.js': ['description'],
+  // Слова для дат, которые понимает инструмент, — на всех языках сразу.
+  'src/core/tasks.js': ['description', /^(?:сегодня|завтра|послезавтра|[а-я]{2}|понедельник|вторник|сред[ау]|четверг|пятниц[ау]|суббот[ау]|воскресенье)$/],
+  // Журнал программы, не интерфейс.
+  'src/main/reminders.js': [/Напоминания: /],
   'src/core/skills.js': ['description'],
   'src/core/security-scan.js': ['description'],
   'src/core/scan-compare.js': ['description'],

@@ -45,6 +45,7 @@ const SETTING_FIELDS = [
   { id: 's-sound-ready', key: 'soundReady' },
   { id: 's-sound-ask', key: 'soundAsk' },
   { id: 's-sound-update', key: 'soundUpdate' },
+  { id: 's-sound-remind', key: 'soundRemind' },
   { id: 's-creator', key: 'creatorMode', ...YES },
   { id: 's-creator-repo', key: 'creatorRepo' },
   { id: 's-defender', key: 'defenderMode', ...YES },

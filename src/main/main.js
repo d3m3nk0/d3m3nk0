@@ -45,6 +45,8 @@ const { guardWindow } = require('./window-guard');
 const { applyGlass, clearWindowOptions, clearWindowGlass } = require('./glass');
 const { titleBarOptions, paintTitleBar } = require('./titlebar');
 const { createNotifier } = require('./notify');
+const { createReminders } = require('./reminders');
+const tasks = require('../core/tasks');
 const { createSidePanel } = require('./side-panel');
 const { createPets } = require('./pets');
 const { cleanSettings } = require('../core/settings');
@@ -118,14 +120,21 @@ function setStartup(next) {
   if (win && !win.isDestroyed()) win.webContents.send('startup', startup);
 }
 
-const SOUND_KEYS = { ready: 'soundReady', ask: 'soundAsk', update: 'soundUpdate' };
+const SOUND_KEYS = { ready: 'soundReady', ask: 'soundAsk', update: 'soundUpdate', remind: 'soundRemind' };
 const notifier = createNotifier({
   Notification,
   getWindow: () => win,
   tr,
   onOpen: (id) => win.webContents.send('chat:open', { id, current: id === session.id }),
   onUpdate: () => win.webContents.send('update:open'),
-  onSound: (kind) => config.notifySound !== false && win.webContents.send('sound', { kind, style: config[SOUND_KEYS[kind]] }),
+  onTasks: (ids) => win.webContents.send('tasks:open', ids),
+  onSound: (kind, text) => config.notifySound !== false && win.webContents.send('sound', { kind, style: config[SOUND_KEYS[kind]], text }),
+});
+// Напоминания приходят и при выключенных уведомлениях: о каждом человек попросил сам.
+const reminders = createReminders({
+  canShow: () => notifier.canShow() && !win.webContents.isLoading(),
+  show: notifier.reminder,
+  onChange: () => win && !win.isDestroyed() && win.webContents.send('tasks:changed'),
 });
 const chatName = () => Session.list().find((s) => s.id === session.id)?.name;
 
@@ -319,7 +328,10 @@ function onRendererReady(fn) {
 const COPY_ID = copyId(HOME);
 const SERVER_LOG = path.join(HOME, 'server.log');
 let quitting = false;
-app.on('before-quit', () => (quitting = true));
+app.on('before-quit', () => {
+  quitting = true;
+  reminders.stop();
+});
 
 // Сервер, запущенный этой копией без окна: { pid, name, bad }. pid — null, пока процесс не найден.
 let trayModel = null;
@@ -596,7 +608,11 @@ app.whenReady().then(async () => {
   }
   startPets(); // до окна: страница сразу спрашивает о питомцах
   createWindow();
-  if (startup.stage !== 'off') pets.sync();
+  if (startup.stage !== 'off') {
+    pets.sync();
+    onRendererReady(() => reminders.start());
+    powerMonitor.on('resume', reminders.wake);
+  }
 
   // Обработчики регистрируются до buildAgent(): подключение MCP занимает
   // секунды, и окно успевает загрузиться раньше, теряя событие.
@@ -1424,6 +1440,28 @@ ipcMain.handle('memory:get', () => (agent ? agent.memoryInfo() : null));
 ipcMain.handle('memory:save', (_e, text) => {
   try {
     return { ok: true, info: agent.editSummary(String(text ?? '')) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+/* ----------------------------- дела и напоминания ---------------------------- */
+
+const tasksView = () => ({ ...tasks.listTasks(), note: tasks.brokenNote() });
+const TASK_OPS = {
+  add: (_id, input) => tasks.addTask(input),
+  edit: (id, input) => tasks.editTask(id, input),
+  done: (id, input) => tasks.doneTask(id, input !== false),
+  snooze: (id, input) => tasks.snoozeTask(id, input),
+  delete: (id) => tasks.deleteTasks([id])[0],
+};
+ipcMain.handle('tasks:get', tasksView);
+ipcMain.handle('tasks:change', (_e, { op, id, input } = {}) => {
+  try {
+    if (!Object.hasOwn(TASK_OPS, op)) throw new Error(`tasks: ${op}`);
+    const task = TASK_OPS[op](id, input ?? {});
+    reminders.wake(); // срок мог стать ближайшим
+    return { ok: true, task, view: tasksView() };
   } catch (e) {
     return { ok: false, error: e.message };
   }

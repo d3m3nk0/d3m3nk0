@@ -8,7 +8,7 @@
  *   node cli.js "задача"        один запрос и выход
  *   node cli.js --help          справка: модель и её сервер не запускаются
  *
- * Команды: /undo — вернуть файлы как до ответа, /compact — сжать разговор в резюме, /new — начать новый чат, /exit — выход.
+ * Команды: /undo — вернуть файлы как до ответа, /todo — дела и напоминания, /compact — сжать разговор в резюме, /new — начать новый чат, /exit — выход.
  */
 
 const readline = require('node:readline/promises');
@@ -27,6 +27,7 @@ const { Session } = require('./src/core/session');
 const { pruneHistory } = require('./src/core/edit-history');
 const { McpManager } = require('./src/core/mcp');
 const { Agent } = require('./src/core/agent');
+const tasks = require('./src/core/tasks');
 
 const HELP = [
   'node cli.js — разговор в терминале',
@@ -35,6 +36,7 @@ const HELP = [
   '',
   'Команды в разговоре:',
   '/undo — вернуть файлы как до последнего ответа',
+  '/todo — дела и напоминания',
   '/compact — сжать разговор в резюме',
   '/new — начать новый чат',
   '/exit — выход',
@@ -105,6 +107,7 @@ async function main() {
       printing = false;
     } else if (ev.type === 'tool_start') {
       console.log(`→ ${ev.name} ${JSON.stringify(ev.input)}`);
+      if (ev.name === 'todo' && ev.input?.action === 'add' && (ev.input.in_minutes || ev.input.time)) console.log(`  · ${tr('Напоминания приходят, пока открыто окно d3m3nk0')}`);
     } else if (ev.type === 'tool_end') {
       console.log(`${ev.ok ? '✓' : '✗'} ${ev.name}: ${ev.output.split('\n')[0].slice(0, 120)}`);
     } else if (ev.type === 'turn_end') {
@@ -235,6 +238,14 @@ async function main() {
       for (const f of res.done) console.log(tr('Возвращено как было: {files}', { files: `${f.file}${f.removed ? ` (${tr('файла больше нет')})` : ''}` }));
       for (const f of res.failed) console.log(tr('Не удалось вернуть: {error}', { error: `${f.file} — ${f.error}` }));
       console.log('');
+      continue;
+    }
+    if (text === '/todo') {
+      try {
+        console.log(`${await tasks.tool.run({ action: 'list' })}\n`);
+      } catch (e) {
+        console.log(`${tr('Ошибка: {message}', { message: e.message })}\n`);
+      }
       continue;
     }
     if (text === '/compact') {

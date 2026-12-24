@@ -112,6 +112,7 @@
       <button class="nav-item" data-page="chats" data-icon="chat" title="Чаты (Ctrl+1)"><span class="nav-label">Чаты</span><span id="nav-state" class="nav-state" role="img"></span></button>
       <button class="nav-item" data-page="library" data-icon="library" title="Библиотека (Ctrl+2)"><span class="nav-label">Библиотека</span></button>
       <button class="nav-item" data-page="memory" data-icon="book" title="Память и скиллы (Ctrl+3)"><span class="nav-label">Память и скиллы</span></button>
+      <button class="nav-item" data-page="tasks" data-icon="tasks" title="Дела (Ctrl+4)"><span class="nav-label">Дела</span><span id="nav-overdue" class="nav-overdue" hidden></span></button>
       <div class="nav-sep"></div>
       <button class="nav-item" data-open="plugins" data-icon="plug" title="Плагины"><span class="nav-label">Плагины</span></button>
       <button class="nav-item" data-open="profiles" data-icon="chip" title="Модели"><span class="nav-label">Модели</span></button>
@@ -551,7 +552,7 @@
                   </select>
                 </div>
                 <div class="look-row">
-                  <div><label class="lr-title" for="s-notify">Уведомления</label><div class="pane-note">Ответ готов или нужно ваше решение, а вы смотрите в другое окно; вышла новая версия — её программа сама ищет на GitHub.</div></div>
+                  <div><label class="lr-title" for="s-notify">Уведомления</label><div class="pane-note">Ответ готов или нужно ваше решение, а вы смотрите в другое окно; вышла новая версия — её программа сама ищет на GitHub. Напоминания из раздела «Дела» приходят и при выключенных уведомлениях.</div></div>
                   <input id="s-notify" type="checkbox" class="switch" role="switch" />
                 </div>
                 <div class="look-row">
@@ -579,6 +580,15 @@
                 <div class="look-row">
                   <label class="lr-title" for="s-sound-update">Звук: новая версия</label>
                   <select id="s-sound-update" class="as-seg" data-sound="update">
+                    <option value="cat">Кот</option>
+                    <option value="drop">Капля</option>
+                    <option value="wood">Дерево</option>
+                    <option value="demon">Демон</option>
+                  </select>
+                </div>
+                <div class="look-row">
+                  <label class="lr-title" for="s-sound-remind">Звук: напоминание</label>
+                  <select id="s-sound-remind" class="as-seg" data-sound="remind">
                     <option value="cat">Кот</option>
                     <option value="drop">Капля</option>
                     <option value="wood">Дерево</option>
@@ -898,6 +908,7 @@
     <script src="search.js"></script>
     <script src="learn.js"></script>
     <script src="pets.js"></script>
+    <script src="tasks.js"></script>
     <script src="pages.js"></script>
     <script src="dock.js"></script>
   </body>

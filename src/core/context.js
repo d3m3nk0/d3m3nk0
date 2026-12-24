@@ -59,7 +59,7 @@ function lastUserTurnIndex(messages) {
  * самые новые (последняя — всегда), вместо остальных — пометка.
  */
 function prepareForRequest(messages, limit, { maxImageTokens = Infinity } = {}) {
-  messages = closeOrphanToolUses(messages);
+  messages = closeOrphanToolUses(messages).map(withTime);
   const boundary = lastUserTurnIndex(messages);
   const crowded = crowdedImages(messages, boundary, maxImageTokens);
   return messages.map((m, i) => {
@@ -92,6 +92,17 @@ function prepareForRequest(messages, limit, { maxImageTokens = Infinity } = {}) 
     });
     return changed ? { ...m, blocks } : m;
   });
+}
+
+/**
+ * Время отправки — в начало сообщения пользователя. Так модель знает текущие дату и час и в
+ * долгом чате, а уже отправленная часть запроса не меняется: кэш сервера модели остаётся в силе
+ * (дата в системном промпте сбрасывала бы его целиком).
+ */
+function withTime(m) {
+  const i = m?.role === 'user' && typeof m.time === 'string' ? (m.blocks || []).findIndex((b) => b.type === 'text' && !b.note) : -1;
+  if (i < 0) return m;
+  return { ...m, blocks: m.blocks.map((b, n) => (n === i ? { ...b, text: `[${m.time}]\n${b.text}` } : b)) };
 }
 
 const ORPHAN_RESULT = '[результата нет: вызов прерван — приложение закрылось или ход был остановлен до ответа инструмента]';

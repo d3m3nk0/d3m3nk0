@@ -301,7 +301,7 @@ async function main() {
 
   /* ---------------------------- замена истории ---------------------------- */
   await check('замена: резюме первым сообщением с меткой, хвост начинается с хода пользователя', async () => {
-    const { agent, events } = longAgent();
+    const { agent, events } = longAgent({ turns: 16, extra: { contextBudget: 12000 } }); // промпт и схемы сами занимают больше 4000
     const before = agent.messages.length;
     agent.summaryRunner = okRunner();
     await agent.maybeSummarize();
@@ -313,7 +313,7 @@ async function main() {
     assert.strictEqual(second.role, 'user');
     assert.ok(second.blocks.some((b) => b.type === 'text') && !second.blocks.some((b) => b.type === 'tool_result'), 'хвост начался с результата инструмента');
     assert.ok(events.some((e) => e.type === 'memory_status' && e.state === 'done'));
-    assert.ok(agent.requestTokens() < 8000 * 0.7, 'после сжатия запрос всё ещё выше порога');
+    assert.ok(agent.requestTokens() < 12000 * 0.7, 'после сжатия запрос всё ещё выше порога');
   });
 
   await check('замена: повторное сжатие включает прошлое резюме и оставляет одно', async () => {

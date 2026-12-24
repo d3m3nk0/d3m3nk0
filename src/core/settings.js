@@ -25,7 +25,7 @@ function number(patch, field, { min, max, whole = true, zero = false }, message)
 }
 
 const SOUNDS = ['cat', 'drop', 'wood', 'demon'];
-const CHOICES = { provider: ['anthropic', 'openai'], permissionMode: ['ask', 'allow-edits', 'yolo'], language: ['ru', 'en', 'fr'], soundReady: SOUNDS, soundAsk: SOUNDS, soundUpdate: SOUNDS };
+const CHOICES = { provider: ['anthropic', 'openai'], permissionMode: ['ask', 'allow-edits', 'yolo'], language: ['ru', 'en', 'fr'], soundReady: SOUNDS, soundAsk: SOUNDS, soundUpdate: SOUNDS, soundRemind: SOUNDS };
 
 /** Копия правки с проверенными значениями; неверное значение — ошибка с field. */
 function cleanSettings(raw, config = {}) {

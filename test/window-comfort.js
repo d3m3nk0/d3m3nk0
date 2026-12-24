@@ -993,7 +993,7 @@ async function main() {
       const [first, second, ...rest] = await evaluate(users);
       assert.match(first, /^ответь про схему\n\nВложения:\n- .*схема\.png \(картинка/);
       assert.deepStrictEqual([second, rest], [first, []]);
-      assert.deepStrictEqual(fake.requests.slice(sent).map((r) => [r.text, r.roles.join()]), [[first, 'system,user,assistant,user']], 'история усечена или ушло не то');
+      assert.deepStrictEqual(fake.requests.slice(sent).map((r) => [r.text.replace(/^\[[^\]\n]+, \d\d:\d\d\]\n/, ''), r.roles.join()]), [[first, 'system,user,assistant,user']], 'история усечена или ушло не то');
       assert.deepStrictEqual(await evaluate(tiles), [1, 1]);
       assert.strictEqual(await evaluate(`document.getElementById('input').value`), 'черновик');
 

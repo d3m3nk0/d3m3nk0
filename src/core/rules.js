@@ -26,6 +26,8 @@
  *      список «это моё» (security_known) меняется только через вопрос;
  *   4а. «Осторожный режим» (cautious.js): команды и MCP спрашивают каждый раз, чужой
  *      файл — один раз за чат, файл инструкций — всегда; п. 5 и 6 не действуют;
+ *   4б. дела (todo): создать, показать и отметить — без вопроса; удалить больше одного за ход —
+ *      вопрос всегда; изменить и удалить одно — по режиму;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
  *      write_file поверх чужого непустого файла спрашивает.
@@ -49,6 +51,7 @@ const { creatorBlock } = require('./creator');
 const { knownQuestion } = require('./scan-compare');
 const { pathProblem } = require('./file-check');
 const { routerQuestion } = require('./network-check');
+const { deleteQuestion, isHarmless } = require('./tasks');
 
 const RULES_FILE = 'agent.permissions.json';
 const RULES_KEY = RULES_FILE; // ключ пути файла правил после нормализации
@@ -567,6 +570,7 @@ function ruleReason(hit) {
 /** Режим без правил проекта: как needsApproval() в agent.js, без опасного списка. */
 function modeAsks(mode, toolName, input, alwaysAllow) {
   if (mode === 'yolo') return false;
+  if (toolName === 'todo' && isHarmless(input)) return false;
   if (isAlwaysAllowed(toolName, input, alwaysAllow)) return false;
   if (mode === 'allow-edits') return toolName === 'run_command' || toolName.startsWith('mcp__') || LASTING_TOOLS.has(toolName);
   return !READ_ONLY_TOOLS.has(toolName) && toolName !== 'skill_read';
@@ -578,6 +582,7 @@ function modeAsks(mode, toolName, input, alwaysAllow) {
  *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, defenderActive, cautious, trusted, outside(raw) → abs|null,
  *         cloud — кому, кроме этого компьютера, уйдёт история (defender.js),
  *         reverse — разбор программ в этом чате (reverse.js),
+ *         tasksDeleted — сколько дел уже удалено за этот ход (tasks.js),
  *         overwrites(raw) → abs|null — чужой файл, который заменит write_file,
  *         foreign(raw) → abs|null — файл, который агент в этом чате не создавал и о котором не спрашивал }
  * → { verdict: 'allow'|'ask'|'deny', reason, source, outside?, offerAlways }
@@ -629,6 +634,12 @@ function checkAction(action, ctx) {
     if (ctx.cloud?.length) reasons.push(tr('Итог проверки уйдёт в облако: {where}. В нём имена сетей Wi-Fi и адреса устройств и роутера; пароли и MAC-адреса не отправляются.', { where: ctx.cloud.join(', ') }));
     if (reasons.length) return ask(reasons.join('\n'), ctx.cloud?.length ? 'cloud' : 'mode');
     return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
+  }
+
+  // Дела: несколько удалений за один ход — вопрос в любом режиме, вернуть их нельзя.
+  if (tool === 'todo') {
+    const question = deleteQuestion(input, ctx.tasksDeleted);
+    if (question) return ask(question, 'danger');
   }
 
   const checksFile = tool === 'file_check';

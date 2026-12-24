@@ -134,4 +134,4 @@ const tool = {
   run: async (input, ctx) => editMemory(input || {}, ctx?.memoryDir),
 };
 
-module.exports = { DIR, FILES, LIMITS, readMemory, writeMemory, saveMemory, editMemory, hermesMemory, mergeMemory, tool };
+module.exports = { DIR, FILES, LIMITS, SECRET, readMemory, writeMemory, saveMemory, editMemory, hermesMemory, mergeMemory, tool };

@@ -65,6 +65,7 @@ const DEFAULTS = {
   soundReady: 'cat', // стиль каждого: cat | drop | wood | demon
   soundAsk: 'cat',
   soundUpdate: 'cat',
+  soundRemind: 'cat',
   // Режим создателя (creator.js): агент правит копию d3m3nk0 по пути creatorRepo.
   creatorMode: false,
   creatorRepo: '',

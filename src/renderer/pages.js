@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Разделы окна: полоса навигации слева и страницы «Библиотека» и «Память и
- * скиллы». Страница ложится поверх чата; чат под ней не пересобирается, агент
+ * Разделы окна: полоса навигации слева и страницы «Библиотека», «Память и
+ * скиллы» и «Дела» (tasks.js). Страница ложится поверх чата; чат под ней не пересобирается, агент
  * продолжает работать. Настройки, плагины и модели — прежние диалоги.
  * $, el, tr, fmt, showInfo, openSettings, openSession — из app.js.
  */
@@ -31,6 +31,7 @@ navBtn.onclick = () => {
 const PAGES = {
   library: { title: 'Библиотека', sub: 'Картинки, файлы и ссылки из всех чатов — в одном месте.', load: loadLibrary },
   memory: { title: 'Память и скиллы', sub: 'Что агент помнит о вас и о работе и какие инструкции себе написал.', load: loadMemoryPage },
+  tasks: { title: 'Дела', sub: 'Напоминания приходят, пока d3m3nk0 запущен. Пропущенные он покажет при следующем запуске.', load: loadTasksPage },
 };
 const pageBox = $('page');
 const pageBody = $('page-body');
@@ -64,8 +65,9 @@ function showPage(name) {
   $('page-tabs').replaceChildren();
   pageBody.scrollTop = 0;
   window.StartScreen.slideIn(pageBox, 1);
-  refreshPage();
+  const ready = refreshPage();
   $('page-title').focus(); // экранный диктор читает, куда попали; Tab идёт дальше по странице
+  return ready;
 }
 
 /** Перечитать открытую страницу: сменился язык, агент закончил ход, закрыли настройки. */
@@ -111,7 +113,7 @@ document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   // code, а не key: сочетания не зависят от раскладки.
   if (e.ctrlKey && !e.altKey) {
-    const page = !e.shiftKey && { Digit1: 'chats', Digit2: 'library', Digit3: 'memory' }[e.code];
+    const page = !e.shiftKey && { Digit1: 'chats', Digit2: 'library', Digit3: 'memory', Digit4: 'tasks' }[e.code];
     if (page) {
       e.preventDefault();
       showPage(page);
@@ -336,3 +338,4 @@ async function loadMemoryPage() {
 const savedNav = localStorage.getItem(NAV_KEY);
 setNav(savedNav == null ? window.innerWidth < NAV_ROOMY : savedNav === '1');
 syncNav();
+refreshTasks(); // число просроченных у «Дел»

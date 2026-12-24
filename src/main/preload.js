@@ -48,6 +48,11 @@ contextBridge.exposeInMainWorld('d3', {
   history: () => ipcRenderer.invoke('agent:history'),
   memory: () => ipcRenderer.invoke('memory:get'),
   saveMemory: (text) => ipcRenderer.invoke('memory:save', text),
+  // Дела и напоминания (src/core/tasks.js).
+  tasks: () => ipcRenderer.invoke('tasks:get'),
+  taskChange: (op, id, input) => ipcRenderer.invoke('tasks:change', { op, id, input }),
+  onTasksChanged: (cb) => ipcRenderer.on('tasks:changed', () => cb()),
+  onTasksOpen: (cb) => ipcRenderer.on('tasks:open', (_e, ids) => cb(ids)),
   useAgent: (id) => ipcRenderer.invoke('agents:use', id),
   addAgent: (name) => ipcRenderer.invoke('agents:add', name),
   renameAgent: (id, name) => ipcRenderer.invoke('agents:rename', id, name),

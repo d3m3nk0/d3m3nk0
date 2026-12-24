@@ -406,6 +406,9 @@ function explainAction(tool, input = {}, { cwd = '', exists = false } = {}) {
       : ['Создаст новый файл', 'Существующие файлы не меняются.', 'да, файл можно удалить'])];
   } else if (tool === 'edit_file') items = [entry(['Изменит часть файла', 'Прежний текст в этом месте пропадёт.', UNDO])];
   else if (tool === 'memory' || tool === 'skill_save') items = [entry(['Изменит то, что агент помнит', 'Запись будет действовать во всех будущих чатах.', 'да, в «Настройки → Память и скиллы»'])];
+  else if (tool === 'todo') items = [entry(input?.action === 'delete'
+    ? ['Удалит дела из списка', 'Напоминания о них не придут.', 'нет']
+    : ['Изменит дело в списке', 'Прежний текст или срок пропадёт.', 'да, в разделе «Дела»'])];
   else if (tool.startsWith('mcp__')) items = [entry(['Вызовет инструмент плагина: {name}', UNKNOWN_RISK, DEPENDS], { name: tool.slice(5).replace('__', ' → ') })];
   if (!items) return null;
   return { items: items.slice(0, SHOWN), more: Math.max(0, items.length - SHOWN) };

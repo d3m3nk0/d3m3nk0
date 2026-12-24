@@ -29,6 +29,7 @@ const { prepareForRequest, toolSchemaTokens } = require('./context');
 const summarizer = require('./summarizer');
 const { EditHistory, targetOf, newId } = require('./edit-history');
 const memory = require('./memory');
+const tasks = require('./tasks');
 const skills = require('./skills');
 const I18N = require('../i18n/i18n');
 
@@ -139,6 +140,7 @@ function buildSystemPrompt(config) {
     t('- ОС: {os}', { os: `${process.platform} ${process.arch}` }),
     t('- Рабочая папка: {dir}', { dir: config.workdir }),
     t('- Провайдер модели: {provider}, модель: {model}', { provider: config.provider, model: config.model }),
+    t('- Дата и время стоят в начале каждого сообщения пользователя; текущие — в последнем.'),
   ];
   if (rules) {
     // Файлы правил приходят из папки проекта — в чужом репозитории их пишет
@@ -442,6 +444,7 @@ class Agent {
       defenderActive: !!this.config.defenderActive,
       cloud: this.config.defenderActive ? cloudReceivers(this.config) : [],
       reverse: this.reverse,
+      tasksDeleted: this.tasksDeleted || 0,
       trusted: rulesMod.isTrusted(snap, this.config.rulesTrust),
       outside: (raw) => outsidePath(raw, workdir),
       overwrites: (raw) => {
@@ -672,11 +675,13 @@ class Agent {
     }
 
     const undone = this.undoNote();
-    const userMessage = { role: 'user', blocks: [...(undone ? [{ type: 'text', text: undone, note: true }] : []), { type: 'text', text }] };
+    // time — когда отправлено: в начало сообщения его ставит prepareForRequest().
+    const userMessage = { role: 'user', time: tasks.formatWhen(Date.now(), null), blocks: [...(undone ? [{ type: 'text', text: undone, note: true }] : []), { type: 'text', text }] };
     this.messages.push(userMessage);
     this.record(userMessage);
     if (undone) this.edits.markTold();
     this.emit({ type: 'user_message', message: userMessage });
+    this.tasksDeleted = 0;
 
     // Текст текущего шага, уже показанный пользователю, и вызовы, ждущие
     // результата. Живут вне try и в this.live, чтобы при отмене, обрыве или
@@ -841,6 +846,7 @@ class Agent {
             output = call.name.startsWith('mcp__')
               ? await (this.reverse.decide(call.name) ? this.reverse.call(call.name, call.input, { signal: sig }) : this.mcp.call(call.name, call.input, { signal: sig }))
               : await runTool(call.name, call.input || {}, ctx);
+            if (call.name === 'todo' && call.input?.action === 'delete') this.tasksDeleted += tasks.idsOf(call.input).length;
             if (SCAN_TOOLS.has(call.name)) {
               this.scanned = true;
               // О своих облачных адресах вызов уже спросил сам (checkAction).
