@@ -76,6 +76,14 @@ const scrollDown = () => {
   transcript.scrollTop = transcript.scrollHeight;
 };
 
+// Поле ввода растёт вместе с текстом и отнимает место у чата: если был виден конец
+// разговора, он остаётся виден. Само изменение высоты события scroll не даёт.
+let atEnd = true;
+transcript.addEventListener('scroll', () => {
+  atEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 40;
+});
+new ResizeObserver(() => atEnd && scrollDown()).observe(document.querySelector('.composer'));
+
 function addUser(text) {
   leaveStart();
   // Служебный список вложений видит только модель: в чате — миниатюры и карточки.

@@ -485,7 +485,7 @@ flowchart LR
 | `npm test` | `test/smoke.js`, `security.js`, `unit.js`, `rules.js`, `env-allowlist.js`, `summarizer.js`, `error-handling.js`, `review-fixes.js`, `review-rest.js`, `creator-guard.js`, `defender.js`, `cautious.js`, `security-scan.js`, `scan-compare.js`, `file-check.js`, `network-check.js`, `server-switch.js`, `side-panel.js`, `edit-history.js` | инструменты, границы папки, адаптеры провайдеров, опасные команды и правила доступа, окружение дочерних процессов, кот-суммаризатор, исправления из ревью, запреты режима создателя, режим «Защитник», осторожный режим и последствия команд, осмотр компьютера, сравнение с прошлым, проверка файла и сети, смена локальной модели (на подставных данных) |
 | `npm run test:regression` | `test/regression.js` | цикл агента, стрим, отмена, контекст, сессии, профили, i18n; заодно — что каждый модуль `src/core/` описан в этом документе |
 | `npm run test:mcp` | `test/mcp-smoke.js` | клиент MCP |
-| `npm run test:window` | `test/window-attachments.js`, `window-comfort.js`, `window-settings.js`, `window-splash.js`, `window-choice.js`, `window-server.js`, `window-dock.js`, `window-winter.js`, `window-cat.js` | настоящее окно Electron (нужен Electron и дисплей) |
+| `npm run test:window` | `test/window-attachments.js`, `window-comfort.js`, `window-settings.js`, `window-splash.js`, `window-choice.js`, `window-server.js`, `window-dock.js`, `window-winter.js`, `window-cat.js`, `window-composer.js` | настоящее окно Electron (нужен Electron и дисплей) |
 
 ## 10. Что сознательно упрощено
 
