@@ -284,6 +284,7 @@ function selectTab(tab) {
   $('settings-search').value = '';
   searchSettings('');
   settingsDlg.querySelector('.sv2-pane').scrollTop = 0;
+  if (tab === 'pets') window.Pets.open(); // только здесь программа спрашивает каталог питомцев
 }
 
 /** Назад к группам: фокус — на карточке раздела, из которого вышли. */

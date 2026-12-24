@@ -7,7 +7,7 @@
  * Это принципиально: у рендерера нет доступа к файловой системе и процессам.
  */
 
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeImage, Notification, Tray } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeTheme, nativeImage, Notification, Tray, screen, powerMonitor } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -46,6 +46,7 @@ const { applyGlass, clearWindowOptions, clearWindowGlass } = require('./glass');
 const { titleBarOptions, paintTitleBar } = require('./titlebar');
 const { createNotifier } = require('./notify');
 const { createSidePanel } = require('./side-panel');
+const { createPets } = require('./pets');
 const { cleanSettings } = require('../core/settings');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'index.html');
@@ -303,6 +304,7 @@ function createWindow() {
   win.on('closed', () => {
     notifier.clear();
     win = null;
+    pets?.close(); // иначе окно питомца не дало бы программе закрыться
   });
 }
 
@@ -528,6 +530,18 @@ const sidePanel = createSidePanel({
     return { ok: true };
   },
 });
+// Питомец на рабочем столе; screen работает только после app.whenReady().
+let pets = null;
+const startPets = () => {
+  pets = createPets({
+    electron: { ipcMain, app, BrowserWindow, Menu, screen, powerMonitor }, tr,
+    getConfig: () => config,
+    save: (patch) => (config = saveConfig(patch)),
+    getWindow: () => win,
+    openMain: showWindow,
+  });
+};
+
 let startRun = 0; // номер запуска: ответ прежнего после нового выбора не нужен
 
 /**
@@ -580,7 +594,9 @@ app.whenReady().then(async () => {
       return true;
     });
   }
+  startPets(); // до окна: страница сразу спрашивает о питомцах
   createWindow();
+  if (startup.stage !== 'off') pets.sync();
 
   // Обработчики регистрируются до buildAgent(): подключение MCP занимает
   // секунды, и окно успевает загрузиться раньше, теряя событие.
@@ -732,6 +748,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   delete clean.agents; // агенты — через agents:*
   delete clean.activeAgent;
   delete clean.voice; // голос — через voice:save
+  delete clean.pet; // питомец — через pets:*
   if ('backgroundProfile' in clean && clean.backgroundProfile != null && !profiles.findProfile(config, clean.backgroundProfile)) {
     return { ok: false, error: tr('Профиль для фоновых задач не найден') };
   }

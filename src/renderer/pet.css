@@ -1,0 +1,30 @@
+/* Окно питомца (pet.html). Общее со всем котом — в style.css. */
+
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent !important; }
+body { display: block; position: relative; user-select: none; }
+body::after { content: none !important; } /* красная дымка «плохого кота» — только для большого окна */
+#sprite { display: block; width: 100%; height: 100%; }
+#sprite[hidden], #cat[hidden] { display: none; }
+#zzz { display: none; position: absolute; right: 14px; top: 8px; font: 700 15px var(--font-ui); color: #fff; -webkit-text-stroke: 3px #14161c; paint-order: stroke; pointer-events: none; }
+:root[data-mood='sleep'] #sprite:not([hidden]) ~ #zzz { display: block; }
+
+/* Обои бывают любые: кот тёмный, со светлой каймой и своими глазами. */
+#cat { position: absolute; left: 11px; bottom: 2px; width: 110px; color: #181b23; }
+#cat svg { width: 110px; height: 110px; overflow: visible; }
+#cat :is(.lc-body path, .lc-face) { stroke: #f2f4f8; stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
+#cat .cat-eyes { display: inline; fill: #ffe9a8; }
+#cat .hat-fit { stroke: #181b23; }
+#cat .lc-mark { stroke: #14161c; stroke-width: 1.4; paint-order: stroke; }
+#cat :is(.lc-ask, .lc-oops, .lc-zzz) { stroke: currentColor; stroke-width: 2.6; filter: drop-shadow(0 0 0.8px #14161c) drop-shadow(0 0 0.8px #14161c); }
+#cat :is(.lc-ask, .lc-oops) circle { stroke: none; }
+:root[data-mood='sleep'] #cat .lc-zzz { color: #dfe5f2; }
+
+/* В покое кот шевелится время от времени (pet.js), во сне не шевелится: экран не перерисовывается. */
+:root:not([data-live]) .cat-live, :root:not([data-live]) .cat-live * { animation-play-state: paused !important; }
+:root[data-mood='sleep'] #cat .lc-zzz path { animation: none; }
+:root[data-walk] #cat .lc-all { animation: pet-waddle 0.42s ease-in-out infinite alternate; }
+@keyframes pet-waddle {
+  from { transform: translateY(0) rotate(-3.5deg); }
+  50% { transform: translateY(-1.8px); }
+  to { transform: translateY(0) rotate(3.5deg); }
+}

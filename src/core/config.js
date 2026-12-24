@@ -72,6 +72,8 @@ const DEFAULTS = {
   defenderMode: false,
   // Значок сервера модели — отдельной программой (src/main/server-tray.js): живёт и без d3m3nk0.
   separateServer: false,
+  // Питомец на рабочем столе (src/main/pets.js): { on, id, x, y }; {} — выключен, свой кот.
+  pet: {},
 };
 
 function ensureHome() {

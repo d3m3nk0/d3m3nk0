@@ -339,6 +339,7 @@
               <div class="nav-card">
                 <button type="button" data-tab="profile" data-icon="user"><span class="nav-text"><span class="nav-title">Профиль</span><span class="pane-note">Имя и фото внизу слева</span></span></button>
                 <button type="button" data-tab="appearance" data-icon="palette"><span class="nav-text"><span class="nav-title">Внешний вид</span><span class="pane-note">Тема, палитра, прозрачность, шрифты и код</span></span></button>
+                <button type="button" data-tab="pets" data-icon="paw"><span class="nav-text"><span class="nav-title">Питомцы</span><span class="pane-note">Кот или другой питомец на рабочем столе</span></span></button>
                 <button type="button" data-tab="voice" data-icon="mic"><span class="nav-text"><span class="nav-title">Голос</span><span class="pane-note">Голосовой ввод, разговор без рук и озвучка ответов</span></span></button>
               </div>
               <div class="sv2-group"><h3>Модель</h3><p class="pane-note">Кто отвечает и сколько помнит за один запрос.</p></div>
@@ -672,6 +673,28 @@
               </div>
             </section>
 
+            <section data-pane="pets" hidden>
+              <div class="sv2-title"><h3>Питомцы</h3><span class="apply now">Применяется сразу</span></div>
+              <div class="look-rows">
+                <div class="look-row">
+                  <div><label class="lr-title" for="pets-on">Питомец на рабочем столе</label><div class="pane-note">Гуляет поверх окон и показывает, что делает агент: работает, ждёт решения, закончил, ошибся. Его можно перетащить мышью; правый щелчок — меню.</div><div id="pets-why" class="pane-note err" role="status"></div></div>
+                  <input id="pets-on" type="checkbox" class="switch" role="switch" />
+                </div>
+              </div>
+              <h3 class="look-sub">Установленные</h3>
+              <div id="pets-own" class="pet-grid"></div>
+              <p id="pets-state" class="pane-note" role="status"></p>
+              <h3 class="look-sub">Каталог Petdex</h3>
+              <p class="pane-note">Питомцев рисуют люди со всего мира, права на рисунки — у авторов. Щёлкните карточку: питомец скачается и сразу выйдет на рабочий стол. <button type="button" id="pets-site" class="link-btn">Открыть petdex.dev</button></p>
+              <input id="pets-search" type="search" placeholder="Найти питомца или автора" aria-label="Найти питомца или автора" />
+              <div id="pets-catalog" class="pet-grid"></div>
+              <div class="pets-foot">
+                <span id="pets-status" class="pane-note" role="status"></span>
+                <button type="button" id="pets-retry" class="ghost" hidden>Попробовать снова</button>
+                <button type="button" id="pets-more" class="ghost" hidden>Показать ещё</button>
+              </div>
+            </section>
+
             <section data-pane="voice" hidden>
               <div class="sv2-title"><h3>Голосовой ввод</h3><span class="apply now">Применяется сразу</span></div>
               <p class="pane-note">Кнопка с микрофоном у поля ввода или Ctrl+M: начать и закончить запись, Esc — отменить. Запись уходит на серверы Groq, где её распознаёт Whisper; на диск она не пишется.</p>
@@ -874,6 +897,7 @@
     <script src="app.js"></script>
     <script src="search.js"></script>
     <script src="learn.js"></script>
+    <script src="pets.js"></script>
     <script src="pages.js"></script>
     <script src="dock.js"></script>
   </body>

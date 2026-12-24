@@ -110,7 +110,9 @@ function killApp(child) {
 const AWAKE = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion'];
 
 /**
- * Поднять окно и выполнить run({ evaluate, inMain, until, check, tmp, home, work }).
+ * Поднять окно и выполнить run({ evaluate, inMain, until, check, attach, child, tmp, home, work }).
+ * attach(часть адреса) — отладчик другого окна программы: { evaluate, send }.
+ * detach() — отключить отладчики: пока они есть, Node не даёт программе выйти.
  * prepare({ home, work }) — файлы до запуска, config — правки config.json.
  * keepSplash — не ждать, пока уйдёт заставка запуска.
  * @returns {Promise<boolean>} все проверки прошли
@@ -142,16 +144,21 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000, keep
 
   let page = null;
   let main = null;
+  const others = [];
   const results = [];
   try {
-    let target = null;
-    for (let i = 0; i < 100 && !target; i++) {
-      await sleep(200);
-      const port = log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1];
-      if (!port) continue;
-      const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
-      target = list.find((t) => t.type === 'page' && /index\.html/.test(t.url));
-    }
+    const findPage = async (name) => {
+      for (let i = 0; i < 100; i++) {
+        await sleep(200);
+        const port = log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1];
+        if (!port) continue;
+        const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
+        const found = list.find((t) => t.type === 'page' && t.url.includes(name));
+        if (found) return found;
+      }
+      return null;
+    };
+    const target = await findPage('/index.html');
     if (!target) throw new Error(`окно не поднялось за 20 с:\n${log.slice(-1200)}`);
     page = await connect(target.webSocketDebuggerUrl);
     await page.send('Runtime.enable');
@@ -168,6 +175,13 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000, keep
       value('главный процесс', await main.send('Runtime.evaluate', {
         expression: `(() => { const electron = process.mainModule.require('electron'); ${body} })()`, returnByValue: true,
       }));
+    const attach = async (name) => {
+      const other = await connect((await findPage(name)).webSocketDebuggerUrl);
+      others.push(other);
+      await other.send('Runtime.enable');
+      return { ...other, evaluate: async (expression) => value(name, await other.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })) };
+    };
+    const detach = () => [main, page, ...others].forEach((c) => c.close());
     /** Ждать, пока выражение в окне не станет истинным; вернуть его значение. */
     const until = async (expression, ms = 8000) => {
       for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) {
@@ -195,7 +209,7 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000, keep
     if (!keepSplash) await until(`!document.getElementById('splash')`);
     // Настоящие уведомления не показываем: тест складывает их в globalThis.notified.
     await inMain(`globalThis.notified = []; electron.Notification.prototype.show = function () { globalThis.notified.push(this); };`);
-    await run({ evaluate, inMain, until, check, shot, tmp, home, work, page });
+    await run({ evaluate, inMain, until, check, shot, attach, detach, child, tmp, home, work, page });
     await check('в консоли окна нет ошибок', async () => {
       const errors = page.events
         .filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'))
@@ -213,6 +227,7 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000, keep
     clearTimeout(watchdog);
     page?.close();
     main?.close();
+    for (const o of others) o.close();
     killApp(child);
     await sleep(400);
     try {
