@@ -183,6 +183,8 @@ function taskRow(x) {
 function drawTasks(view) {
   taskView = view;
   drawOverdue(view);
+  // Обещать напоминания, пока они выключены, нельзя.
+  $('page-sub').textContent = tr(view.on ? PAGES.tasks.sub : 'Напоминания выключены: уведомления не приходят, агент с делами не работает. Список можно вести руками.');
   let host = pageBody.querySelector('.task-host');
   if (host && host.dataset.lang !== window.I18N.getLang()) host = null;
   if (!host) {
@@ -198,6 +200,11 @@ function drawTasks(view) {
   const back = focused && { id: focused.closest('.task')?.dataset.id, act: focused.dataset.act };
 
   const parts = [];
+  if (!view.on) {
+    const turnOn = el('div', 'page-col task-off');
+    turnOn.append(taskButton('ghost', 'enable', tr('Включить напоминания…'), () => openSettings('work')));
+    parts.push(turnOn);
+  }
   if (view.note) parts.push(el('p', 'page-col pane-note warn-note', view.note));
   for (const [key, label] of TASK_GROUPS) {
     const list = key === 'done' ? view.done.slice(0, doneShown) : view[key];
@@ -219,7 +226,7 @@ function drawTasks(view) {
     }
     parts.push(part);
   }
-  if (!TASK_GROUPS.some(([key]) => view[key].length)) parts.push(el('p', 'page-col page-empty', tr('Дел пока нет. Добавьте здесь или скажите агенту: «напомни завтра в 9 про отчёт».')));
+  if (!TASK_GROUPS.some(([key]) => view[key].length)) parts.push(el('p', 'page-col page-empty', tr(view.on ? 'Дел пока нет. Добавьте здесь или скажите агенту: «напомни завтра в 9 про отчёт».' : 'Дел пока нет.')));
   host.replaceChildren(...parts);
   if (back) (host.querySelector(`.task[data-id="${back.id}"] [data-act="${back.act}"]`) || host.querySelector('.task-check') || pageBody.querySelector('.task-form input'))?.focus();
 }

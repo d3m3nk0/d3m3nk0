@@ -28,6 +28,9 @@ const { buildSystemPrompt } = require('../src/core/agent');
 const { toolSchemas } = require('../src/core/tools');
 const { prepareForRequest, toolSchemaTokens } = require('../src/core/context');
 
+/** Встроенные инструменты, как их отправит агент: todo — только при включённых напоминаниях. */
+const schemasOf = (config) => toolSchemas().filter((x) => x.name !== 'todo' || config.reminders === true);
+
 // Надбавки за блоки инструментов — как в estimateMessagesTokens (providers.js).
 const TOOL_USE_OVERHEAD = 20;
 const TOOL_RESULT_OVERHEAD = 10;
@@ -159,7 +162,7 @@ function report(label, messages, config) {
   const r = measure(messages);
   const system = buildSystemPrompt(config);
   const systemTokens = estimateTokens(system);
-  const schemas = JSON.stringify(toolSchemas());
+  const schemas = JSON.stringify(schemasOf(config));
   const schemaTokens = estimateTokens(schemas);
   const budget = config.contextBudget || 120000;
 
@@ -178,7 +181,7 @@ function report(label, messages, config) {
   console.log(`
 Накладные расходы каждого запроса:
   системный промпт                   ${fmt(systemTokens).padStart(8)}
-  схемы встроенных инструментов (${toolSchemas().length})  ${fmt(schemaTokens).padStart(8)}
+  схемы встроенных инструментов (${schemasOf(config).length})  ${fmt(schemaTokens).padStart(8)}
   схемы MCP-инструментов             не учтены: скрипт не подключается к MCP
                                      (вес печатает npm run cli: «MCP rea: N из M (~Xk токенов)»)
 
@@ -203,7 +206,7 @@ function reportTruncation(label, messages, config) {
   const before = measure(messages);
   const after = measure(sent);
   const system = buildSystemPrompt(config);
-  const overhead = estimateTokens(system) + toolSchemaTokens(toolSchemas());
+  const overhead = estimateTokens(system) + toolSchemaTokens(schemasOf(config));
 
   console.log(`\nСессия: ${label}   сообщений: ${messages.length}`);
   console.log(`Усечение: результаты прошлых ходов длиннее ${fmt(limit || 0)} токенов → начало + конец (config.toolResultTruncateTokens)\n`);

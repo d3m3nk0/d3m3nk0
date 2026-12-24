@@ -572,7 +572,8 @@ const tool = {
     },
     required: ['action'],
   },
-  run: async (input) => {
+  run: async (input, ctx) => {
+    if (ctx?.reminders === false) throw new Error(tr('Напоминания выключены. Скажи пользователю: включить — Настройки → Работа и доступ → «Напоминания»'));
     const before = brokenCopy;
     const out = runTool(input || {}, { now: Date.now(), file: FILE });
     return brokenCopy !== before ? `${out}\n${brokenNote()}` : out;

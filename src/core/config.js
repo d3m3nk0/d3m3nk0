@@ -66,6 +66,8 @@ const DEFAULTS = {
   soundAsk: 'cat',
   soundUpdate: 'cat',
   soundRemind: 'cat',
+  // Напоминания (tasks.js): уведомления в срок и инструмент todo. Включает человек.
+  reminders: false,
   // Режим создателя (creator.js): агент правит копию d3m3nk0 по пути creatorRepo.
   creatorMode: false,
   creatorRepo: '',

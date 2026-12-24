@@ -43,6 +43,24 @@ async function main() {
     const notified = () => inMain(`return globalThis.notified.map((n) => [n.title, n.body])`);
     const nav = `document.querySelector('#nav [data-page=tasks]')`;
 
+    await check('по умолчанию выключено: раздел говорит об этом, срок прошёл — уведомления нет; включается в настройках', async () => {
+      await evaluate(`showPage('tasks')`);
+      await until(`document.querySelector('.task-off button')`);
+      assert.match(await evaluate(`document.getElementById('page-sub').textContent`), /выключены/);
+      await snap('off');
+      const { task } = await evaluate(`window.d3.taskChange('add', null, { text: 'молча', in_minutes: 0.01 })`);
+      await sleep(1500);
+      assert.deepStrictEqual(await notified(), []);
+      await evaluate(`document.querySelector('.task-off button').click()`);
+      await until(`document.getElementById('settings').open && document.getElementById('s-reminders').checkVisibility()`);
+      assert.strictEqual(await evaluate(`document.getElementById('s-reminders').checked`), false);
+      await evaluate(`document.getElementById('s-reminders').click(); document.getElementById('save-settings').click()`);
+      await until(`!document.getElementById('settings').open && !document.querySelector('.task-off')`);
+      assert.deepStrictEqual((await notified()).map((n) => n[1]), ['молча']);
+      await evaluate(`window.d3.taskChange('delete', ${task.id}).then(() => showPage('chats'))`);
+      fs.rmSync(file);
+    });
+
     await check('раздел: пустой, честно говорит, когда приходят напоминания; Ctrl+4', async () => {
       await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit4', key: '4', ctrlKey: true, bubbles: true }))`);
       await until(`currentPage === 'tasks' && document.querySelector('.page-empty')`);

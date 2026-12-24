@@ -253,6 +253,7 @@ body[data-agent="wait"] .page-wait { display: inline-flex; }
 .nav-overdue[hidden] { display: none; }
 body.nav-icons .nav-overdue { position: absolute; top: 1px; right: 1px; }
 .task-add { margin-bottom: 20px; }
+.task-off { margin-bottom: 16px; }
 .task-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
 .task-field { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; outline: none; }
 .task-field:focus { border-color: var(--accent); }

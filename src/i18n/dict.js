@@ -1632,7 +1632,7 @@
     ['Дел пока нет. Добавьте здесь или скажите агенту: «напомни завтра в 9 про отчёт».', 'No to-dos yet. Add one here or tell the agent: “remind me about the report tomorrow at 9”.', 'Pas encore de tâches. Ajoutez-en ici ou dites à l’agent : « rappelle-moi le rapport demain à 9 h ».'],
     ['Звук: напоминание', 'Sound: reminder', 'Son : rappel'],
     ['Напоминание', 'Reminder', 'Rappel'],
-    ['Ответ готов или нужно ваше решение, а вы смотрите в другое окно; вышла новая версия — её программа сама ищет на GitHub. Напоминания из раздела «Дела» приходят и при выключенных уведомлениях.', 'The answer is ready or your decision is needed while you are in another window; a new version is out — the app checks GitHub itself. Reminders from “To-dos” arrive even when notifications are off.', 'La réponse est prête ou votre décision est attendue alors que vous êtes dans une autre fenêtre ; une nouvelle version est sortie — l’application vérifie GitHub elle-même. Les rappels de « Tâches » arrivent même si les notifications sont désactivées.'],
+    ['Ответ готов или нужно ваше решение, а вы смотрите в другое окно; вышла новая версия — её программа сама ищет на GitHub.', 'The answer is ready or your decision is needed while you are in another window; a new version is out — the app checks GitHub itself.', 'La réponse est prête ou votre décision est attendue alors que vous êtes dans une autre fenêtre ; une nouvelle version est sortie — l’application vérifie GitHub elle-même.'],
     ['d3m3nk0: напоминание', 'd3m3nk0: reminder', 'd3m3nk0 : rappel'],
     ['d3m3nk0: пропущенное напоминание', 'd3m3nk0: missed reminder', 'd3m3nk0 : rappel manqué'],
     ['d3m3nk0: напоминания, {n}', 'd3m3nk0: {n} reminders', 'd3m3nk0 : {n} rappels'],
@@ -1678,5 +1678,11 @@
     ['Прежний текст или срок пропадёт.', 'The previous text or time will be lost.', 'L’ancien texte ou l’ancienne échéance sera perdu.'],
     ['да, в разделе «Дела»', 'yes, in the “To-dos” section', 'oui, dans la section « Tâches »'],
     ['- Дата и время стоят в начале каждого сообщения пользователя; текущие — в последнем.', '- The date and time are at the start of every user message; the current ones are in the last message.', '- La date et l’heure figurent au début de chaque message de l’utilisateur ; les actuelles sont dans le dernier.'],
+    ['Напоминания выключены: уведомления не приходят, агент с делами не работает. Список можно вести руками.', 'Reminders are off: no notifications, and the agent does not work with to-dos. You can still keep the list by hand.', 'Les rappels sont désactivés : pas de notifications, et l’agent ne gère pas les tâches. Vous pouvez tenir la liste à la main.'],
+    ['Напоминания выключены. Скажи пользователю: включить — Настройки → Работа и доступ → «Напоминания»', 'Reminders are off. Tell the user: turn them on in Settings → Work and access → “Reminders”', 'Les rappels sont désactivés. Dis à l’utilisateur : Paramètres → Travail et accès → « Rappels »'],
+    ['Уведомления о сроках из раздела «Дела» и работа агента с делами. Приходят, пока d3m3nk0 запущен, и при выключенных уведомлениях.', 'Notifications for times set in “To-dos”, and the agent working with to-dos. They arrive while d3m3nk0 is running, even when notifications are off.', 'Notifications aux échéances de « Tâches » et gestion des tâches par l’agent. Elles arrivent tant que d3m3nk0 est lancé, même si les notifications sont désactivées.'],
+    ['Напоминания', 'Reminders', 'Rappels'],
+    ['Включить напоминания…', 'Turn on reminders…', 'Activer les rappels…'],
+    ['Дел пока нет.', 'No to-dos yet.', 'Pas encore de tâches.'],
   ];
 });

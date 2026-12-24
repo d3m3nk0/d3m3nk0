@@ -132,7 +132,7 @@ const notifier = createNotifier({
 });
 // Напоминания приходят и при выключенных уведомлениях: о каждом человек попросил сам.
 const reminders = createReminders({
-  canShow: () => notifier.canShow() && !win.webContents.isLoading(),
+  canShow: () => config.reminders === true && notifier.canShow() && !win.webContents.isLoading(),
   show: notifier.reminder,
   onChange: () => win && !win.isDestroyed() && win.webContents.send('tasks:changed'),
 });
@@ -781,6 +781,7 @@ ipcMain.handle('config:set', async (_e, patch) => {
   config = saveConfig(clean);
   // Имя и уведомление агента не касаются: пересборка прервала бы ответ.
   if (Object.keys(clean).every((k) => ['displayName', 'notify', 'notifySound', ...Object.values(SOUND_KEYS)].includes(k))) return { ok: true };
+  if (clean.reminders) reminders.wake(); // просроченное за время, пока были выключены, — одним уведомлением
   I18N.setLang(config.language);
   await buildAgent(journalHistory); // читается после прерванного ответа: он тоже нужен модели
   const cur = live();
@@ -1447,7 +1448,7 @@ ipcMain.handle('memory:save', (_e, text) => {
 
 /* ----------------------------- дела и напоминания ---------------------------- */
 
-const tasksView = () => ({ ...tasks.listTasks(), note: tasks.brokenNote() });
+const tasksView = () => ({ ...tasks.listTasks(), note: tasks.brokenNote(), on: config.reminders === true });
 const TASK_OPS = {
   add: (_id, input) => tasks.addTask(input),
   edit: (id, input) => tasks.editTask(id, input),

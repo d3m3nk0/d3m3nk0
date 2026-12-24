@@ -548,7 +548,7 @@ class Agent {
   /** Схемы инструментов текущего запроса: встроенные + MCP. */
   get toolDefs() {
     const { defenderActive, memory: learn } = this.config;
-    const all = toolSchemas([...(defenderActive ? defenderTools : []), ...(this.mcp?.toolDefs || [])]);
+    const all = toolSchemas([...(defenderActive ? defenderTools : []), ...(this.mcp?.toolDefs || [])]).filter((x) => x.name !== tasks.tool.name || this.config.reminders === true);
     // skill_read в «Защитнике» остаётся и без памяти: им открываются скиллы режима.
     return learn === false ? all.filter((x) => !LEARN_TOOLS.has(x.name) || (defenderActive && x.name === 'skill_read')) : all;
   }
@@ -835,6 +835,7 @@ class Agent {
               envPassthrough: this.config.envPassthrough,
               defenderActive: !!this.config.defenderActive,
               cloud: !!this.config.defenderActive && cloudReceivers(this.config).length > 0,
+              reminders: this.config.reminders === true,
               ownSkills: this.config.memory !== false,
               memoryDir: this.config.memoryDir,
               reverse: this.reverse,

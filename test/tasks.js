@@ -273,7 +273,7 @@ async function main() {
     const fake = await startFakeLlm();
     const asked = [];
     const agent = new Agent({
-      config: { provider: 'openai', model: 'm', baseUrl: fake.url('stream'), workdir: TMP, permissionMode: 'yolo' },
+      config: { provider: 'openai', model: 'm', baseUrl: fake.url('stream'), workdir: TMP, permissionMode: 'yolo', reminders: true },
       session: null, mcp: null, emit: () => {}, askPermission: async (q) => { asked.push(q); return false; },
     });
     try {
@@ -288,6 +288,14 @@ async function main() {
       await fake.close?.();
     }
     assert.ok(T.listTasks().none.some((x) => x.id === b));
+  });
+
+  await check('выключено (так по умолчанию): инструмента у модели нет, вызов — понятный отказ', async () => {
+    const { DEFAULTS } = require('../src/core/config');
+    assert.strictEqual(DEFAULTS.reminders, false);
+    const has = (config) => new Agent({ config: { provider: 'openai', model: 'm', baseUrl: 'http://127.0.0.1:9', workdir: TMP, ...config }, session: null, mcp: null }).toolDefs.some((x) => x.name === 'todo');
+    assert.deepStrictEqual([has({}), has({ reminders: false }), has({ reminders: true })], [false, false, true]);
+    await assert.rejects(runTool('todo', { action: 'add', text: 'x' }, { reminders: false }), /Напоминания выключены/);
   });
 
   /* ------------------------------- уведомления ------------------------------ */
