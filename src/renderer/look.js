@@ -135,6 +135,12 @@
       { value: 'start', label: 'Только на стартовом экране' },
       { value: 'off', label: 'Выключен' },
     ],
+    // Зимняя тема: снег вместо звёзд (snow.js) и шапка у кота. Когда праздники — isHolidays.
+    winter: [
+      { value: 'auto', label: 'Сама в праздники' },
+      { value: 'always', label: 'Всегда' },
+      { value: 'off', label: 'Выключена' },
+    ],
   };
 
   const DEFAULTS = {
@@ -148,6 +154,7 @@
     fontSize: '14',
     col: '820',
     bg: 'chats',
+    winter: 'auto',
     splash: 'always',
     glass: 'off',
   };
@@ -201,6 +208,21 @@
     return pick('accent', value)[theme];
   }
 
+  /** Праздники: с 15 декабря по 14 января включительно (названы и в пояснении к настройке). */
+  function isHolidays(date) {
+    const month = date.getMonth();
+    return (month === 11 && date.getDate() >= 15) || (month === 0 && date.getDate() <= 14);
+  }
+
+  /** Включить или выключить зиму: на data-winter смотрят style.css и start.js. */
+  function applyWinter(look) {
+    const root = document.documentElement;
+    const on = look.winter === 'always' || (look.winter === 'auto' && isHolidays(new Date()));
+    if (on === 'winter' in root.dataset) return;
+    if (on) root.dataset.winter = '';
+    else delete root.dataset.winter;
+  }
+
   let glassAsk = 0;
 
   /** Фон страницы становится полупрозрачным, только когда главный процесс включил стекло. */
@@ -236,6 +258,7 @@
     root.style.setProperty('--font-code', pick('fontCode', look.fontCode).css);
     root.style.setProperty('--font-size', `${Number(look.fontSize) || 14}px`);
     root.dataset.bg = look.bg || DEFAULTS.bg;
+    applyWinter(look);
     root.dataset.splash = look.splash;
     root.style.setProperty('--col', look.col === '100%' ? '100%' : `${Number(look.col) || 820}px`);
     // Меню Windows и кнопки окна — в тон теме и палитре (через главный процесс).
@@ -265,6 +288,9 @@
     if (load().theme === 'system') apply();
   });
 
-  window.Look = { OPTIONS, DEFAULTS, load, apply, set, reset, effectiveTheme, paletteColors, accentColor };
+  // Окно может быть открыто неделями: праздники начинаются и кончаются без перезапуска.
+  window.setInterval?.(() => applyWinter(load()), 10 * 60 * 1000);
+
+  window.Look = { OPTIONS, DEFAULTS, isHolidays, load, apply, set, reset, effectiveTheme, paletteColors, accentColor };
   apply();
 })();

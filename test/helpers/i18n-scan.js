@@ -36,6 +36,7 @@ const FILES = [
   'src/renderer/pages.js',
   'src/renderer/search.js',
   'src/renderer/settings.js',
+  'src/renderer/snow.js',
   'src/renderer/splash.js',
   'src/renderer/voice.js',
   'src/renderer/work-fold.js',

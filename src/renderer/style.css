@@ -1115,6 +1115,24 @@ body.starting #start-bg { opacity: 1; }
 :root[data-bg='chats'] body:not(.starting) #start-bg { opacity: 0.55; }
 :root[data-bg='off'] #start-bg { opacity: 0; }
 
+/* Сугроб на поле ввода (snow.js). Нулевая строка перед .composer; -1 — ниже поля и кота,
+   но над фоном: текст и кнопки снег не закрывает. */
+.snow-cap { position: relative; z-index: -1; height: 0; margin-bottom: -8px; /* съедает gap у footer */ pointer-events: none; }
+.snow-cap[hidden] { display: none; }
+.snow-cap canvas { position: absolute; left: 0; top: -12px; /* CAP_MAX + 2 */ }
+
+/* Новогодняя шапка — часть рисунка кота. Обводка цветом фона отделяет белую опушку от белого кота.
+   У «плохого кота» шапка сдвинута на ухо: рожки — предупреждение, их закрывать нельзя. */
+.cat-hat { display: none; }
+:root[data-winter] .cat-hat { display: inline; }
+:root[data-winter] svg.cat { overflow: visible; }
+.brand-cat .cat-hat { display: none !important; } /* в логотипе 28 px шапка — пятно */
+.hat-fit { transform: translate(32px, 9.4px) rotate(-4deg); stroke: var(--bg); stroke-width: 0.9; stroke-linejoin: round; paint-order: stroke; }
+:root[data-cat='bad'] .hat-fit { transform: translate(43px, 8.6px) rotate(38deg) scale(0.62); }
+.hat-cap { fill: #d8343f; }
+.hat-fur { fill: #f4f7fc; }
+:root[data-theme='light'] .hat-fur { stroke: #a9b6c8; stroke-width: 0.7; }
+
 /* Живой кот: хвост покачивается от основания, глаза иногда моргают. */
 .cat-tail {
   transform-box: view-box;

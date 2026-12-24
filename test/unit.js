@@ -1594,6 +1594,37 @@ function contrast(a, b) {
 }
 
 async function testLook() {
+  await check('зимняя тема: праздники с 15 декабря по 14 января, «Всегда» и «Выключена» от даты не зависят', () => {
+    const { Look, root } = loadLook(null);
+    assert.strictEqual(Look.load().winter, 'auto');
+    const on = (y, m, d) => Look.isHolidays(new Date(y, m - 1, d, 12));
+    assert.deepStrictEqual([on(2026, 12, 14), on(2026, 12, 15), on(2026, 12, 31), on(2027, 1, 1), on(2027, 1, 14), on(2027, 1, 15), on(2027, 7, 1)], [false, true, true, true, true, false, false]);
+    assert.strictEqual('winter' in root.dataset, Look.isHolidays(new Date()));
+    Look.set('winter', 'always');
+    assert.ok('winter' in root.dataset);
+    Look.set('winter', 'off');
+    assert.ok(!('winter' in root.dataset));
+  });
+  await check('снег: крупные снежинки быстрее и ярче, ветер меняет сторону', () => {
+    const Snow = require('../src/renderer/snow');
+    const flakes = Array.from({ length: 300 }, () => Snow.makeFlake(800, 600)).sort((a, b) => a.r - b.r);
+    for (let i = 1; i < flakes.length; i++) assert.ok(flakes[i].v >= flakes[i - 1].v && flakes[i].alpha >= flakes[i - 1].alpha);
+    const wind = Array.from({ length: 120 }, (_, i) => Snow.windAt(i * 1000));
+    assert.ok(Math.min(...wind) < -5 && Math.max(...wind) > 5);
+  });
+  await check('сугроб: растёт понемногу, не выше предела, у краёв поля снега нет', () => {
+    const Snow = require('../src/renderer/snow');
+    const cap = Snow.makeCap(800);
+    cap.add(400, 3);
+    assert.ok(cap.at(400) > 0 && cap.at(400) < 1, 'одна снежинка — не сугроб');
+    assert.strictEqual(cap.at(200), 0);
+    for (let i = 0; i < 100000; i++) cap.add((i * 37) % 801, 4);
+    assert.ok(cap.share() > 0.95);
+    assert.ok(Math.max(...cap.heights) <= Snow.CAP_MAX);
+    assert.strictEqual(cap.at(0), 0);
+    assert.strictEqual(cap.at(800), 0);
+    assert.ok(Snow.makeCap(3).share() === 0, 'совсем узкое поле не ломает расчёт');
+  });
   await check('палитры: старые настройки не меняются — классика и прежний акцент', () => {
     const { Look, props } = loadLook({ theme: 'dark', accent: 'green' });
     assert.strictEqual(Look.load().palette, 'classic');

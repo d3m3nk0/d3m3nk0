@@ -7,7 +7,7 @@
  * едва заметными линиями, изредка пролетает падающая звезда. Цвет — негатив
  * темы: белый на тёмной, тёмный на светлой. Рисуется, только пока виден
  * стартовый экран и окно не свёрнуто; при «уменьшении движения» в Windows —
- * один неподвижный кадр.
+ * один неподвижный кадр. Зимой (data-winter, look.js) вместо звёзд идёт снег: snow.js.
  */
 (function () {
   /** Копия логотипа из <template id="cat-logo"> (цвет — currentColor). */
@@ -22,8 +22,11 @@
   const DOTS_PER_PX = 1 / 14000; // плотность: ~70 точек на окно 1000×1000
   const LINK = 120; // до какого расстояния точки соединяются линией, px
 
-  function startBackground(canvas) {
+  function startBackground(canvas, capBox, field) {
     const ctx = canvas.getContext('2d');
+    const root = document.documentElement;
+    const snow = window.Snow.create(canvas, capBox, field);
+    const winter = () => 'winter' in root.dataset;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let dots = [];
     let raf = 0;
@@ -43,6 +46,7 @@
         dots.push({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - 0.5) * 0.18, vy: (Math.random() - 0.5) * 0.18, r: 0.8 + Math.random() * 1.4, tw: 700 + Math.random() * 1600, ph: Math.random() * 6.3 });
       }
       dots.length = want;
+      snow.resize(w, h);
     }
 
     // Падающие звёзды: редкие, по диагонали сверху, со светящимся хвостом.
@@ -67,6 +71,23 @@
     }
 
     function frame(now = performance.now()) {
+      const moving = !still.matches;
+      const next = () => {
+        if (running && moving && !document.hidden) raf = requestAnimationFrame(frame);
+        else {
+          raf = 0;
+          last = 0;
+        }
+      };
+      if (winter()) {
+        // На мониторе 144 Гц снегу хватает и половины кадров.
+        if (moving && last && now - last < 12) return next();
+        const dt = last ? Math.min(now - last, 50) : 16;
+        last = now;
+        ctx.clearRect(0, 0, w, h);
+        snow.draw(ctx, w, h, dt, now, moving);
+        return next();
+      }
       // Негатив темы: белое на тёмной, тёмное на светлой (--strong).
       const ink = getComputedStyle(document.documentElement).getPropertyValue('--strong').trim() || '#ffffff';
       ctx.fillStyle = ink;
@@ -75,7 +96,6 @@
       const clear = `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, 0)`;
       const dt = last ? Math.min(now - last, 50) : 16;
       last = now;
-      const moving = !still.matches;
       ctx.clearRect(0, 0, w, h);
       for (const d of dots) {
         if (moving) {
@@ -140,11 +160,7 @@
         });
       }
       ctx.globalAlpha = 1;
-      if (running && moving && !document.hidden) raf = requestAnimationFrame(frame);
-      else {
-        raf = 0;
-        last = 0;
-      }
+      return next();
     }
 
     const kick = () => {
@@ -157,19 +173,28 @@
     });
     document.addEventListener('visibilitychange', kick);
     still.addEventListener?.('change', kick);
+    // Сугроб виден, только пока идёт снег. Неподвижный кадр сам не обновится — перерисовать.
+    const sync = () => {
+      capBox.hidden = !running || !winter();
+      kick();
+    };
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-winter', 'data-theme'] });
 
     return {
       start() {
         if (running) return;
         running = true;
         resize();
-        kick();
+        sync();
       },
       stop() {
         running = false;
         cancelAnimationFrame(raf);
         raf = 0;
+        last = 0;
+        capBox.hidden = true;
       },
+      snow,
     };
   }
 

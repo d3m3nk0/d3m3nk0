@@ -697,7 +697,7 @@ function showPermission(req) {
 
 // Пока в сессии нет сообщений, по центру — кот, чипы папки и режима и поле
 // ввода, за ними — анимированный фон. Первое сообщение возвращает обычный вид.
-const startBg = window.StartScreen.startBackground($('start-bg'));
+const startBg = window.StartScreen.startBackground($('start-bg'), $('snow-cap'), document.querySelector('.composer'));
 const MODE_TEXT = {
   ask: 'Правки файлов и команды спрашивают подтверждение (режим ask).',
   'allow-edits': 'Правки файлов без спроса; замена файла целиком, команды и MCP — с подтверждением (режим allow-edits).',
@@ -2712,7 +2712,7 @@ function renderLook(look = window.Look.load()) {
     b.onclick = () => renderLook(window.Look.set('accent', o.value));
     sw.append(b);
   }
-  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'splash', 'glass', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
+  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'winter', 'splash', 'glass', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
   syncSegments();
   window.Markdown.renderMarkdownInto($('look-preview'), preview());
 }
