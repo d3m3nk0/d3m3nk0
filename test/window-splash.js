@@ -139,7 +139,7 @@ async function main() {
         later(() => { performance.now = now; done(); }, 150);
       })`);
       await until(GONE);
-      await page.send('Emulation.setEmulatedMedia', { features: [] });
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     });
 
     await check('раздел настроек открывается и закрывается с переходом, содержимое на месте', async () => {

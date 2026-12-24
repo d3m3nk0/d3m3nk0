@@ -164,6 +164,9 @@ async function withWindow({ title, config = {}, prepare, timeoutMs = 90000, keep
     await page.send('Runtime.enable');
     await page.send('Log.enable');
     await page.send('Page.enable');
+    // На сервере GitHub анимации Windows выключены, и снег с котом там стоят, как и задумано.
+    // Тест не зависит от настройки компьютера: движение включено, пока он сам его не выключит.
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     main = await connect(log.match(/Debugger listening on (ws:\/\/\S+)/)[1]);
 
     const value = (who, res) => {

@@ -838,7 +838,7 @@ async function main() {
         assert.strictEqual(await evaluate(moving), 'none');
       } finally {
         // Иначе следующие проверки шли бы в папке копии.
-        await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+        await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
         await evaluate(`window.d3.setConfig({ creatorMode: false }).then(refreshConfig)`);
       }
       assert.deepStrictEqual(await evaluate(auras), [false, false], 'аура осталась после выключения');

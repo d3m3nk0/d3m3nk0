@@ -105,7 +105,7 @@ async function main() {
       await evaluate(`document.documentElement.dataset.cat = 'bad'`);
       await snap('bad');
       await evaluate(`delete document.documentElement.dataset.cat`);
-      await page.send('Emulation.setEmulatedMedia', { features: [] });
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     });
 
     await check('монитор: своя страница без моста d3, наружу не уходит, под диалогом прячется', async () => {

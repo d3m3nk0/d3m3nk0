@@ -21,7 +21,7 @@ async function main() {
   const fake = await startFakeLlm({ chunkDelayMs: 40, slowDelayMs: 60 });
   return withWindow({ title: 'кот', config: { baseUrl: fake.url('stream') }, timeoutMs: 150000 }, async ({ evaluate, inMain, until, check, page }) => {
     const set = (key, value) => evaluate(`window.Look.set('${key}', '${value}') && undefined`);
-    const media = (value) => page.send('Emulation.setEmulatedMedia', { features: value ? [{ name: 'prefers-reduced-motion', value }] : [] });
+    const media = (value) => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: value || 'no-preference' }] });
     const mouse = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     const say = (text) => evaluate(`(() => { document.getElementById('input').value = ${JSON.stringify(text)}; document.getElementById('send').click(); })()`);
     const state = `document.documentElement.dataset.mood`;

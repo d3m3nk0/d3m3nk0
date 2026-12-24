@@ -123,7 +123,7 @@ async function main() {
       assert.ok((await evaluate(`startBg.snow.share()`)) >= 0.69);
       await set('theme', 'light');
       await until(`${pixels} !== ${JSON.stringify(a)}`);
-      await page.send('Emulation.setEmulatedMedia', { features: [] });
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     });
 
     if (process.env.D3M3NK0_TEST_CPU) {
