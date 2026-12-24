@@ -1625,6 +1625,111 @@ async function testLook() {
     assert.strictEqual(cap.at(800), 0);
     assert.ok(Snow.makeCap(3).share() === 0, 'совсем узкое поле не ломает расчёт');
   });
+  /** Кот на поддельных часах: tick(ms) двигает время и запускает таймеры. */
+  function fakeCat(opts) {
+    const CatState = require('../src/renderer/cat-state');
+    let time = 0;
+    let timers = [];
+    const cat = CatState.create({
+      ...opts,
+      now: () => time,
+      setTimer: (fn, ms) => {
+        const t = { fn, at: time + ms };
+        timers.push(t);
+        return t;
+      },
+      clearTimer: (t) => (timers = timers.filter((x) => x !== t)),
+    });
+    const seen = [];
+    cat.on((s) => seen.push(s));
+    const tick = (ms) => {
+      const end = time + ms;
+      for (;;) {
+        const next = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!next) break;
+        time = next.at;
+        timers = timers.filter((t) => t !== next);
+        next.fn();
+      }
+      time = end;
+    };
+    return { cat, seen, tick, timers: () => timers.length };
+  }
+  await check('кот: вопрос важнее работы, итог хода виден недолго, «Стоп» — без эмоций', () => {
+    const { cat, seen, tick } = fakeCat();
+    cat.update({ busy: true });
+    cat.update({ waiting: true });
+    cat.update({ waiting: false });
+    cat.finish('done');
+    cat.update({ busy: false });
+    tick(3000);
+    assert.deepStrictEqual(seen.splice(0), ['idle', 'work', 'wait', 'work', 'happy', 'idle']);
+    for (const [outcome, mood] of [['error', 'error'], ['guard', 'wait'], ['stopped', null], ['toString', null]]) {
+      cat.finish(outcome);
+      assert.strictEqual(cat.state, mood || 'idle', outcome);
+      tick(10000);
+      assert.strictEqual(cat.state, 'idle');
+    }
+    cat.finish('error');
+    cat.update({ busy: true }); // новый ход: прошлая ошибка забыта
+    cat.update({ busy: false });
+    assert.strictEqual(cat.state, 'idle');
+  });
+  await check('кот: засыпает после нескольких минут без действий, за работой не спит', () => {
+    const min = 60000;
+    const { cat, tick, timers } = fakeCat();
+    tick(3 * min);
+    for (let i = 0; i < 1000; i++) cat.activity();
+    assert.strictEqual(timers(), 1, 'движение мыши плодит таймеры');
+    tick(3 * min);
+    assert.strictEqual(cat.state, 'idle');
+    tick(1 * min);
+    assert.strictEqual(cat.state, 'sleep');
+    assert.strictEqual(timers(), 0, 'во сне таймеры не нужны');
+    cat.activity();
+    assert.strictEqual(cat.state, 'idle');
+    cat.update({ busy: true });
+    tick(60 * min);
+    assert.strictEqual(cat.state, 'work');
+    cat.update({ busy: false });
+    cat.finish('done');
+    tick(1 * min);
+    assert.strictEqual(cat.state, 'idle', 'уснул сразу после долгой работы');
+    tick(4 * min);
+    assert.strictEqual(cat.state, 'sleep');
+    cat.update({ busy: true });
+    assert.strictEqual(cat.state, 'work');
+  });
+  await check('кот: отписка работает, выбор кота сохраняется', () => {
+    const { cat } = fakeCat();
+    let n = 0;
+    const off = cat.on(() => n++);
+    off();
+    cat.update({ busy: true });
+    assert.strictEqual(n, 1);
+    const { Look, root } = loadLook(null);
+    assert.strictEqual(root.dataset.catLook, 'live');
+    Look.set('cat', 'classic');
+    assert.strictEqual(root.dataset.catLook, 'classic');
+    assert.strictEqual(Look.load().cat, 'classic');
+  });
+  await check('кот: cat-original.svg — те же контуры, что у классического кота, без шапки', () => {
+    const dir = path.join(__dirname, '..', 'src', 'renderer');
+    const svg = fs.readFileSync(path.join(dir, 'cat-original.svg'), 'utf8');
+    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const tpl = html.slice(html.indexOf('<template id="cat-logo">'), html.indexOf('</template>', html.indexOf('<template id="cat-logo">')));
+    const shapes = (s) => [...s.matchAll(/<(?:path|ellipse|circle|rect)[^>]*>/g)].map((m) => m[0].replace(' display="none"', ''));
+    assert.ok(!/hat-/.test(svg));
+    assert.deepStrictEqual(shapes(svg), shapes(tpl).filter((s) => !/class="hat-/.test(s)));
+  });
+  await check('живой кот: у всех выражений одинаковый набор команд — иначе лицо не перетекает, а прыгает', () => {
+    const dir = path.join(__dirname, '..', 'src', 'renderer');
+    const css = fs.readFileSync(path.join(dir, 'style.css'), 'utf8');
+    const base = fs.readFileSync(path.join(dir, 'index.html'), 'utf8').match(/class="lc-face"[^>]* d="([^"]+)"/)[1];
+    const faces = [...css.matchAll(/\.lc-face \{ d: path\('([^']+)'\)/g)].map((m) => m[1]);
+    assert.strictEqual(faces.length, 4);
+    for (const f of faces) assert.strictEqual(f.replace(/[^A-Z]/g, ''), base.replace(/[^A-Z]/g, ''));
+  });
   await check('палитры: старые настройки не меняются — классика и прежний акцент', () => {
     const { Look, props } = loadLook({ theme: 'dark', accent: 'green' });
     assert.strictEqual(Look.load().palette, 'classic');

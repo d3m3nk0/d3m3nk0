@@ -1,6 +1,6 @@
 {
   "name": "d3m3nk0",
-  "version": "0.6.1.3",
+  "version": "0.6.1.4",
   "private": true,
   "description": "d3m3nk0 — desktop coding agent",
   "main": "src/main/main.js",
@@ -14,7 +14,7 @@
     "test:unit": "node test/unit.js",
     "test:mcp": "node test/mcp-smoke.js",
     "test:regression": "node test/regression.js",
-    "test:window": "node test/window-attachments.js && node test/window-comfort.js && node test/window-settings.js && node test/window-splash.js && node test/window-choice.js && node test/window-server.js && node test/window-dock.js && node test/window-winter.js",
+    "test:window": "node test/window-attachments.js && node test/window-comfort.js && node test/window-settings.js && node test/window-splash.js && node test/window-choice.js && node test/window-server.js && node test/window-dock.js && node test/window-winter.js && node test/window-cat.js",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-include=cli.js test/smoke.js test/security.js test/review-fixes.js test/unit.js test/review-rest.js test/error-handling.js test/env-allowlist.js test/summarizer.js test/rules.js test/memory.js test/creator-guard.js test/defender.js test/cautious.js test/security-scan.js test/scan-compare.js test/file-check.js test/network-check.js test/reverse.js test/updater.js test/server-switch.js test/side-panel.js test/edit-history.js test/regression.js"
   },
   "license": "MIT",

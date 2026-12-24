@@ -135,6 +135,11 @@
       { value: 'start', label: 'Только на стартовом экране' },
       { value: 'off', label: 'Выключен' },
     ],
+    // Кот на стартовом экране и у поля ввода (live-cat.js).
+    cat: [
+      { value: 'live', label: 'Живой' },
+      { value: 'classic', label: 'Классический' },
+    ],
     // Зимняя тема: снег вместо звёзд (snow.js) и шапка у кота. Когда праздники — isHolidays.
     winter: [
       { value: 'auto', label: 'Сама в праздники' },
@@ -154,6 +159,7 @@
     fontSize: '14',
     col: '820',
     bg: 'chats',
+    cat: 'live',
     winter: 'auto',
     splash: 'always',
     glass: 'off',
@@ -258,6 +264,7 @@
     root.style.setProperty('--font-code', pick('fontCode', look.fontCode).css);
     root.style.setProperty('--font-size', `${Number(look.fontSize) || 14}px`);
     root.dataset.bg = look.bg || DEFAULTS.bg;
+    root.dataset.catLook = look.cat;
     applyWinter(look);
     root.dataset.splash = look.splash;
     root.style.setProperty('--col', look.col === '100%' ? '100%' : `${Number(look.col) || 820}px`);

@@ -758,7 +758,7 @@ function showEmptyState() {
   // стартовый экран дорисовался бы под ним.
   if (transcript.querySelector('.msg.user, .msg.assistant')) return;
   const box = el('div', 'empty start');
-  box.append(window.StartScreen.catLogo('start-cat'));
+  box.append(window.LiveCat.create('start-cat'));
   box.append(el('h3'), el('p', 'start-sub')); // текст зависит от модели: updateStartChips
   box.append(el('div', 'start-chips'));
   transcript.append(box);
@@ -767,13 +767,17 @@ function showEmptyState() {
   syncBackground();
 }
 
+// Что кот чувствует (cat-state.js). Работу и вопросы сообщает syncAgentCard, итог хода — событие idle.
+const catState = window.CatState.create();
+window.LiveCat.watch(catState);
+
 // Кот-спутник: в чатах сидит на краю поля ввода и всегда на виду; хвостом
 // машет быстрее, пока агент работает (body.busy). На стартовом экране спрятан —
 // там большой кот, и при первом сообщении он «перепрыгивает» на своё место.
 const companion = el('div', 'companion clickable');
 companion.setAttribute('role', 'button');
 companion.tabIndex = 0;
-companion.append(window.StartScreen.catLogo('companion-cat'));
+companion.append(window.LiveCat.create('companion-cat'));
 document.querySelector('main > footer').prepend(companion);
 
 /* ---------------- кот помнит сессию: панель резюме (кот-суммаризатор) ---------------- */
@@ -1527,6 +1531,9 @@ window.d3.onEvent((ev) => {
       endReasoning();
       clearPendingTools();
       setPhase(null);
+      // Кот узнаёт итог до setBusy: из работы — сразу в радость или огорчение, без мига покоя.
+      // «Стоп» мог опоздать к самому концу ответа; если дальше очередь, ход ещё не последний.
+      if (!(queue.length && !queuePaused && ev.outcome === 'done')) catState.finish(stopped ? 'stopped' : ev.outcome);
       setBusy(false);
       finishTurn();
       refreshSessions();
@@ -1790,6 +1797,7 @@ async function submit(text) {
     }
   } catch (e) {
     addError(String(e.message || e));
+    catState.finish('error');
     setBusy(false);
   }
 }
@@ -1813,6 +1821,7 @@ async function compactChat() {
   stopped = false; // «Стоп» относился к сжатию, а не к следующему ответу
   setPhase(null);
   if (epoch === chatEpoch) (res.outcome === 'error' ? addError : addInfo)(res.message);
+  if (res.outcome === 'error' && epoch === chatEpoch) catState.finish('error'); // удачное сжатие — не ответ, радоваться нечему
   setBusy(false);
   refreshContext();
   continueQueue(res.outcome);
@@ -2712,7 +2721,7 @@ function renderLook(look = window.Look.load()) {
     b.onclick = () => renderLook(window.Look.set('accent', o.value));
     sw.append(b);
   }
-  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'winter', 'splash', 'glass', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
+  for (const k of ['fontUi', 'fontAnswer', 'fontSize', 'col', 'bg', 'cat', 'winter', 'splash', 'glass', 'fontCode', 'code']) fillSelect(`look-${k}`, k, look);
   syncSegments();
   window.Markdown.renderMarkdownInto($('look-preview'), preview());
 }
@@ -2887,6 +2896,7 @@ function syncAgentCard() {
   const name = agentName();
   const state = permissionArea.childElementCount ? 'wait' : busy ? 'busy' : 'ready';
   const text = { wait: tr('Ждёт разрешения'), busy: tr('Работает…'), ready: tr('Готов') }[state];
+  catState.update({ busy, waiting: state === 'wait' });
   agentCard.dataset.state = state;
   document.body.dataset.agent = state; // точка у «Чатов» и плашка на страницах разделов
   $('nav-state').setAttribute('aria-label', text);

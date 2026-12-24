@@ -10,9 +10,9 @@
  * один неподвижный кадр. Зимой (data-winter, look.js) вместо звёзд идёт снег: snow.js.
  */
 (function () {
-  /** Копия логотипа из <template id="cat-logo"> (цвет — currentColor). */
-  function catLogo(className) {
-    const svg = document.getElementById('cat-logo').content.firstElementChild.cloneNode(true);
+  /** Копия кота из шаблона: cat-logo — классический, cat-live — живой (цвет — currentColor). */
+  function catLogo(className, template = 'cat-logo') {
+    const svg = document.getElementById(template).content.firstElementChild.cloneNode(true);
     if (className) svg.classList.add(className);
     // Отступы разметки внутри <svg> — лишний текст рядом с «d3m3nk0» в названии.
     for (const n of [...svg.childNodes]) if (n.nodeType === Node.TEXT_NODE) n.remove();
