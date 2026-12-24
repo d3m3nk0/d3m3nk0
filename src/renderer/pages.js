@@ -57,6 +57,7 @@ function showPage(name) {
     pageBody.replaceChildren();
     window.StartScreen.slideIn(transcript, -1);
     input.focus();
+    syncBrief(); // brief.js: дела могли измениться
     return;
   }
   for (const open of [setProfileMenu, setAgentMenu, setModeMenu, setContextMenu]) open(false);

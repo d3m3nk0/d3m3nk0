@@ -232,6 +232,7 @@ function drawTasks(view) {
 }
 
 function refreshTasks() {
+  refreshBrief(); // brief.js
   if (currentPage === 'tasks') return refreshPage();
   return window.d3.tasks().then(drawOverdue).catch(() => {}); // файл не читается: скажет сам раздел
 }
@@ -242,7 +243,9 @@ window.d3.onEvent((ev) => {
 });
 
 /** Клик по напоминанию: раздел «Дела», нужное дело подсвечено. Открытое окно настроек сначала закроет человек. */
-window.d3.onTasksOpen(async (ids) => {
+window.d3.onTasksOpen(openTasksAt);
+
+async function openTasksAt(ids) {
   const dialog = document.querySelector('dialog[open]');
   if (dialog) await new Promise((done) => dialog.addEventListener('close', done, { once: true }));
   taskHot = ids;
@@ -251,4 +254,4 @@ window.d3.onTasksOpen(async (ids) => {
   const first = pageBody.querySelector('.task-hot');
   first?.scrollIntoView({ block: 'center' });
   first?.querySelector('.task-check')?.focus({ preventScroll: true });
-});
+}

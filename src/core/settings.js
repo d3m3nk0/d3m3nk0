@@ -64,7 +64,7 @@ function cleanSettings(raw, config = {}) {
   // «Создатель» и «Защитник» вместе не работают: включили один — второй выключается.
   if (patch.creatorMode) patch.defenderMode = false;
   else if (patch.defenderMode) patch.creatorMode = false;
-  for (const field of ['notify', 'notifySound']) if (field in patch) patch[field] = patch[field] !== false;
+  for (const field of ['notify', 'notifySound', 'brief']) if (field in patch) patch[field] = patch[field] !== false;
   if ('reminders' in patch) patch.reminders = patch.reminders === true;
   if ('webSearch' in patch) patch.webSearch = patch.webSearch === true;
   if ('searchServices' in patch) {

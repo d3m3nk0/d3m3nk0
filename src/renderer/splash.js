@@ -708,11 +708,15 @@
     for (const n of others()) n.inert = false;
     if (state.stage === 'choose') window.d3.chooseModel(null); // не выбрали — прежняя
     report();
-    if (!cat) return box.remove();
+    if (!cat) {
+      box.remove();
+      return window.dispatchEvent(new Event('splash-closed'));
+    }
     box.classList.add('leaving');
     cat.leave();
     if (box.contains(document.activeElement)) document.activeElement.blur();
     document.getElementById('input')?.focus();
+    window.dispatchEvent(new Event('splash-closed')); // стартовый экран виден: brief.js
     setTimeout(() => {
       cat.stop();
       box.remove();

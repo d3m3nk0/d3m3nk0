@@ -42,6 +42,7 @@ const SETTING_FIELDS = [
   { id: 's-language', key: 'language' },
   { id: 's-notify', key: 'notify', ...YES },
   { id: 's-reminders', key: 'reminders', ...YES },
+  { id: 's-brief', key: 'brief', ...YES },
   { id: 's-web', key: 'webSearch', ...YES },
   { id: 's-web-services', key: 'searchServices', show: (v) => (v || []).join(','), read: (v) => v.split(',').filter(Boolean) },
   { id: 's-notify-sound', key: 'notifySound', ...YES },

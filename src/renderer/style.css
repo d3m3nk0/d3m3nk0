@@ -1388,6 +1388,35 @@ body.starting footer { margin-bottom: auto; padding-bottom: 12vh; }
 .start-chip:hover { color: var(--text); border-color: var(--line-strong); }
 .start-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Сводка дня (brief.js). Места мало — сжимается и прокручивается список, поле ввода остаётся на месте. */
+.brief-hello { margin: 0; color: var(--accent); font-size: 15px; font-weight: 600; }
+body.starting:has(.with-brief) #transcript { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding-top: 12px; padding-bottom: 14px; }
+body.starting:has(.with-brief) footer { flex: none; padding-bottom: min(12vh, 6vh + 20px); }
+#transcript > .start.with-brief { width: 100%; min-height: 0; flex: 0 1 auto; }
+.start.with-brief > * { flex: none; }
+.start.with-brief .start-cat { width: 72px; height: 72px; margin-bottom: 2px; }
+.start.with-brief .start-sub { display: none; }
+.start.with-brief > .brief { position: relative; flex: 0 1 auto; min-height: 96px; display: flex; flex-direction: column; width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 88%, transparent); text-align: left; outline: none; }
+.brief-close { position: absolute; z-index: 1; top: 6px; right: 8px; }
+.brief-list { flex: 0 1 auto; min-height: 0; padding: 10px 8px 6px; overflow-y: auto; }
+.brief-list .pane-note { margin: 4px 8px; }
+.brief-part + .brief-part { margin-top: 8px; }
+.brief-part h4 { display: flex; align-items: center; gap: 7px; margin: 0; padding: 0 30px 3px 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.brief-part[data-group="overdue"] h4 { color: var(--err); }
+.brief-row { display: flex; align-items: center; gap: 2px; padding-left: 8px; }
+.brief-row .task-check { width: 18px; height: 18px; }
+.brief-open { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.brief-open:hover { background: var(--hover); }
+.brief-chat { width: 100%; }
+.brief-chat svg.ico { flex: none; align-self: center; width: 16px; height: 16px; margin-right: -4px; color: var(--muted); }
+.brief-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brief-note { flex: 0 1 auto; max-width: 60%; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.brief-more { padding: 3px 8px; border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.brief-more:hover { color: var(--text); background: transparent; }
+.brief-foot { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 10px; border-top: 1px solid var(--line); }
+.brief-foot button { padding: 4px 12px; font-size: 12.5px; }
+@media (max-height: 700px) { .start.with-brief .start-cat { width: 52px; height: 52px; margin-bottom: 0; } .start.with-brief h3 { font-size: 18px; } .start.with-brief { gap: 3px; } .start.with-brief .start-chips { margin-top: 6px; } body.starting:has(.with-brief) footer { padding-bottom: 14px; } }
+
 /* Кот-спутник: сидит на верхнем краю поля ввода, в чатах всегда на виду. */
 footer { position: relative; }
 .companion {

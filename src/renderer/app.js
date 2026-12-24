@@ -780,6 +780,7 @@ function showEmptyState() {
   updateStartChips();
   document.body.classList.add('starting');
   syncBackground();
+  syncBrief(); // brief.js
 }
 
 // Что кот чувствует (cat-state.js). Работу и вопросы сообщает syncAgentCard, итог хода — событие idle.
@@ -859,6 +860,7 @@ function leaveStart() {
   const big = transcript.querySelector('.start-cat');
   const from = big?.getBoundingClientRect();
   transcript.querySelector('.empty')?.remove();
+  dropBrief(); // brief.js
   document.body.classList.remove('starting');
   syncBackground();
   if (!from?.width || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1175,7 +1177,9 @@ async function rerenderForLanguage() {
   syncAgentCard();
   await refreshSessions();
   await refreshProfile();
+  const brief = keepBrief(); // brief.js
   if (!busy) renderHistory(await window.d3.history());
+  brief();
   if ($('memory-dialog').open) renderMemory(await window.d3.memory());
   await refreshPage(); // pages.js
   if ($('settings').open) {

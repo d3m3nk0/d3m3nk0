@@ -29,6 +29,7 @@ const { cautiousState, isUncensored } = require('../core/cautious');
 const { Session } = require('../core/session');
 const { pruneHistory } = require('../core/edit-history');
 const { searchSessions } = require('../core/session-search');
+const { unfinishedChats } = require('../core/brief');
 const { collectLibrary } = require('../core/library');
 const memory = require('../core/memory');
 const skills = require('../core/skills');
@@ -1467,6 +1468,19 @@ ipcMain.handle('tasks:change', (_e, { op, id, input } = {}) => {
   } catch (e) {
     return { ok: false, error: e.message };
   }
+});
+
+// Сводка дня: без модели и сети. Дела не читаются — чаты всё равно показываем.
+ipcMain.handle('brief:get', async () => {
+  const out = { overdue: [], today: [], note: null, on: config.reminders === true, chats: [] };
+  try {
+    Object.assign(out, tasks.tasksForToday(), { note: tasks.brokenNote() });
+  } catch (e) {
+    out.note = e.message;
+  }
+  // Чат удалённого агента откроется у главного — им и подписан.
+  out.chats = (await unfinishedChats({ skip: session.id })).map((c) => ({ ...c, agent: agents.findAgent(config, c.agent)?.id || agents.MAIN }));
+  return out;
 });
 
 /* ---------------------------------- агенты --------------------------------- */

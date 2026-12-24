@@ -72,6 +72,8 @@ function commandItems() {
   button('act:mic', 'mic', micBtn, { off: micBtn.disabled ? tr('Микрофон сейчас занят') : '' });
   button('act:talk', 'talk', talkBtn, { on: talking });
 
+  add('act:brief', 'sun', tr('Сводка дня'), openBrief, { off: onStart() ? '' : busyOff(), hint: tr('Дела на сегодня и незаконченные чаты. Откроется на стартовом экране нового чата'), words: tr('утренняя сводка') });
+
   /* Фразы */
   add('act:phrase-new', 'pencil', tr('Новая фраза…'), () => openPhrases(true), { hint: tr('Набранное в поле ввода станет её текстом') });
   add('act:phrases', 'pencil', tr('Готовые фразы…'), () => openPhrases(), { hint: tr('Создать, изменить, удалить') });

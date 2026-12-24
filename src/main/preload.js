@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('d3', {
   memory: () => ipcRenderer.invoke('memory:get'),
   saveMemory: (text) => ipcRenderer.invoke('memory:save', text),
   // Дела и напоминания (src/core/tasks.js).
+  brief: () => ipcRenderer.invoke('brief:get'),
   tasks: () => ipcRenderer.invoke('tasks:get'),
   taskChange: (op, id, input) => ipcRenderer.invoke('tasks:change', { op, id, input }),
   // Готовые фразы (src/core/phrases.js).

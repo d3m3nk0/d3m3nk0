@@ -322,7 +322,16 @@ class Agent {
     // Поиск в интернете: что из этого чата уже известно и что нельзя отправить без вопроса.
     this.web = new WebAccess({ getConfig: () => this.config, say: (message) => this.emit({ type: 'info', message, notice: true }) });
     // Спросить некого (нет окна и терминала) — это отказ, а не «разрешено».
-    this.askPermission = askPermission || (async () => false);
+    // asking — висит вопрос человеку: закрыли окно на нём — в журнале останется «ждал решения».
+    this.asking = 0;
+    this.askPermission = async (req) => {
+      this.asking++;
+      try {
+        return await (askPermission ? askPermission(req) : false);
+      } finally {
+        this.asking--;
+      }
+    };
     this.rulesNoticed = null; // хэш файла правил, о котором уже сказали в чате
     // Файлы, которые агент сам записал целиком в этой сессии: их замена в
     // allow-edits не спрашивает. Чужой файл попадает сюда после «Разрешить».
@@ -380,6 +389,15 @@ class Agent {
     if (!this.session) return;
     this.session.append({ kind: 'message', message: journalCopy });
     this.journalIndex.set(message, this.journalCount++);
+  }
+
+  /** Чем кончился ход — в журнал: по этому сводка находит незаконченные чаты (brief.js). */
+  recordTurn(outcome) {
+    try {
+      this.session?.append({ kind: 'turn', outcome });
+    } catch {
+      // диск полон или журнал удалён: из-за пометки ход не должен остаться «занятым»
+    }
   }
 
   /** Перед правкой: копия прежней версии. Не вышло — правка идёт, но человек об этом узнает. */
@@ -750,6 +768,7 @@ class Agent {
         // последнего могут быть обрезаны (write_file записал бы полфайла).
         const truncated = TRUNCATED.has(result.stopReason);
         const dropped = truncated ? result.blocks.filter((b) => b.type === 'tool_use').length : 0;
+        live.truncated = truncated;
         if (truncated) {
           result.blocks = result.blocks.filter((b) => b.type !== 'tool_use');
           const note = `[${tr('ответ обрезан: достигнут предел длины ответа')}]`;
@@ -936,6 +955,7 @@ class Agent {
       else if (looped) this.emit({ type: 'guard_stop', message: tr('Остановился: {reason}. Отправьте запрос ещё раз или сформулируйте его иначе.', { reason: e.message }) });
       else this.emit({ type: 'error', message: String(e.message || e) });
     } finally {
+      this.recordTurn(outcome === 'done' && live.truncated ? 'length' : outcome);
       this.busy = false;
       this.controller = null;
       this.live = null;
@@ -1186,6 +1206,7 @@ class Agent {
         const text = live.streamed ? `${live.streamed}\n\n[${reason}]` : `[${reason}]`;
         this.session.append({ kind: 'message', message: { role: 'assistant', blocks: [{ type: 'text', text }] } });
       }
+      this.recordTurn(this.asking ? 'ask' : 'stopped');
     }
     this.session = null; // остаток хода после abort() в журнал не попадёт
     this.abort();

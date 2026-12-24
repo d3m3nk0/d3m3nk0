@@ -25,6 +25,9 @@ const { tr } = require('../i18n/i18n');
  * Резюме кота-суммаризатора — { kind: 'summary', summary: { sections, covered, at, edited } }:
  * covered — сколько первых сообщений журнала оно заменяет в АКТИВНОЙ истории.
  * Действует последнее. Сами сообщения из журнала не удаляются никогда.
+ * Итог хода — { kind: 'turn', outcome }: done | stopped | error | guard | length (ответ
+ * обрезан по длине) | ask (окно закрыли, пока агент ждал решения). Пишется в конце каждого
+ * хода; нет его после последнего сообщения — ход оборвался. Читает brief.js.
  * Фоновый запрос — { kind: 'background', background: { task, model, route, free, usage, ok } }:
  * его расход считается отдельно от ответов чата (backgroundUsage).
  */
@@ -286,6 +289,13 @@ class Session {
     if (set.delete(id)) writePinned(set);
   }
 
+  /** Имя, начало первого сообщения, папка и агент чата. */
+  static info(id) {
+    const { name, firstText, workdir, agent } = scanJournal(Session.fileOf(id));
+    // Старые журналы без записи meta: имя считается на лету, в журнал не пишется.
+    return { name: name ?? sessionName(firstText), title: (firstText || '').slice(0, 60), workdir, agent };
+  }
+
   static list() {
     ensureHome();
     const pinned = readPinned();
@@ -293,13 +303,8 @@ class Session {
       .readdirSync(SESSIONS_DIR)
       .filter((f) => f.endsWith('.jsonl'))
       .map((f) => {
-        const file = path.join(SESSIONS_DIR, f);
-        const st = fs.statSync(file);
-        const { name, firstText, workdir, agent } = scanJournal(file);
-        const title = (firstText || '').slice(0, 60);
         const id = f.replace(/\.jsonl$/, '');
-        // Старые журналы без записи meta: имя считается на лету, в журнал не пишется.
-        return { id, mtime: st.mtimeMs, name: name ?? sessionName(firstText), title, pinned: pinned.has(id), workdir, agent };
+        return { id, mtime: fs.statSync(path.join(SESSIONS_DIR, f)).mtimeMs, ...Session.info(id), pinned: pinned.has(id) };
       })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.mtime - a.mtime);
   }
