@@ -68,6 +68,9 @@ const DEFAULTS = {
   soundRemind: 'cat',
   // Напоминания (tasks.js): уведомления в срок и инструмент todo. Включает человек.
   reminders: false,
+  // Поиск в интернете (web-search.js): инструменты web_search и web_read. Включает человек.
+  webSearch: false,
+  searchServices: ['exa', 'keenable', 'firecrawl', 'tavily'], // какие сервисы можно спрашивать; порядок — в коде
   // Режим создателя (creator.js): агент правит копию d3m3nk0 по пути creatorRepo.
   creatorMode: false,
   creatorRepo: '',

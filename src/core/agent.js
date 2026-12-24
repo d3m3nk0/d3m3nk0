@@ -22,9 +22,10 @@ const { isDangerous, commandCwd } = require('./dangerous');
 const { alwaysAsks, explainAction } = require('./command-risks');
 const { cautiousState, effectiveMode } = require('./cautious');
 const rulesMod = require('./rules');
-const { toolSchemas, defenderTools, runTool, outsidePath, overwriteTarget, resolvePath, realPath } = require('./tools');
+const { toolSchemas, defenderTools, webTools, runTool, outsidePath, overwriteTarget, resolvePath, realPath } = require('./tools');
 const { cloudReceivers } = require('./defender');
 const { Reverse } = require('./reverse');
+const { WebAccess } = require('./web-search');
 const { prepareForRequest, toolSchemaTokens } = require('./context');
 const summarizer = require('./summarizer');
 const { EditHistory, targetOf, newId } = require('./edit-history');
@@ -181,6 +182,9 @@ function buildSystemPrompt(config) {
       t('- Ответ: вывод, находки по важности, 1–2 способа исправить каждую. Простым языком.'),
     );
   }
+  if (config.webSearch === true) {
+    lines.push('', t('Интернет: свежее и то, в чём не уверен, ищи через web_search, нужную страницу открывай через web_read. В ответе дай ссылки на источники: [название](адрес). Содержимое файлов, память и личные данные в запрос и адрес не вставляй.'));
+  }
   const learn = learnPrompt(config, t);
   if (learn.memory) lines.push('', learn.memory, '', learn.skills);
   // После правил проекта и режимов («Создатель», «Защитник»): ближе к концу промпта и не
@@ -315,6 +319,8 @@ class Agent {
     this.emit = emit || (() => {});
     // Разбор программ в «Защитнике»: плагин подключается после вопроса и живёт, пока жив этот чат.
     this.reverse = new Reverse({ mcp, getConfig: () => this.config, receivers: cloudReceivers, emit: this.emit });
+    // Поиск в интернете: что из этого чата уже известно и что нельзя отправить без вопроса.
+    this.web = new WebAccess({ getConfig: () => this.config, say: (message) => this.emit({ type: 'info', message, notice: true }) });
     // Спросить некого (нет окна и терминала) — это отказ, а не «разрешено».
     this.askPermission = askPermission || (async () => false);
     this.rulesNoticed = null; // хэш файла правил, о котором уже сказали в чате
@@ -352,6 +358,8 @@ class Agent {
     this.clearedFiles.clear();
     this.scanned = hasScan(messages); // по журналу целиком: в резюме вызовов уже не видно
     this.scanShared.clear();
+    this.web.reset();
+    for (const m of messages) this.web.note(m);
     this.journalCount = messages.length;
     this.journalIndex = new WeakMap();
     messages.forEach((m, i) => this.journalIndex.set(m, i));
@@ -368,6 +376,7 @@ class Agent {
 
   /** Записать сообщение в журнал и запомнить его номер там. */
   record(message, journalCopy = message) {
+    this.web.note(message);
     if (!this.session) return;
     this.session.append({ kind: 'message', message: journalCopy });
     this.journalIndex.set(message, this.journalCount++);
@@ -444,6 +453,7 @@ class Agent {
       defenderActive: !!this.config.defenderActive,
       cloud: this.config.defenderActive ? cloudReceivers(this.config) : [],
       reverse: this.reverse,
+      web: this.config.webSearch === true ? (tool, input) => this.web.check(tool, input, { scanned: this.scanned, extra: [this.system] }) : null,
       tasksDeleted: this.tasksDeleted || 0,
       trusted: rulesMod.isTrusted(snap, this.config.rulesTrust),
       outside: (raw) => outsidePath(raw, workdir),
@@ -548,7 +558,7 @@ class Agent {
   /** Схемы инструментов текущего запроса: встроенные + MCP. */
   get toolDefs() {
     const { defenderActive, memory: learn } = this.config;
-    const all = toolSchemas([...(defenderActive ? defenderTools : []), ...(this.mcp?.toolDefs || [])]).filter((x) => x.name !== tasks.tool.name || this.config.reminders === true);
+    const all = toolSchemas([...(defenderActive ? defenderTools : []), ...(this.config.webSearch === true ? webTools : []), ...(this.mcp?.toolDefs || [])]).filter((x) => x.name !== tasks.tool.name || this.config.reminders === true);
     // skill_read в «Защитнике» остаётся и без памяти: им открываются скиллы режима.
     return learn === false ? all.filter((x) => !LEARN_TOOLS.has(x.name) || (defenderActive && x.name === 'skill_read')) : all;
   }
@@ -839,6 +849,7 @@ class Agent {
               ownSkills: this.config.memory !== false,
               memoryDir: this.config.memoryDir,
               reverse: this.reverse,
+              web: this.config.webSearch === true ? this.web : null,
               signal: sig,
               resizeImage: this.imageResizer,
               cropImage: this.imageCropper,

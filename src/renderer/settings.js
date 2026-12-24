@@ -42,6 +42,8 @@ const SETTING_FIELDS = [
   { id: 's-language', key: 'language' },
   { id: 's-notify', key: 'notify', ...YES },
   { id: 's-reminders', key: 'reminders', ...YES },
+  { id: 's-web', key: 'webSearch', ...YES },
+  { id: 's-web-services', key: 'searchServices', show: (v) => (v || []).join(','), read: (v) => v.split(',').filter(Boolean) },
   { id: 's-notify-sound', key: 'notifySound', ...YES },
   { id: 's-sound-ready', key: 'soundReady' },
   { id: 's-sound-ask', key: 'soundAsk' },
@@ -116,6 +118,8 @@ function syncSegments() {
     }));
     if (hadFocus) seg.querySelector('.on')?.focus();
   }
+  const services = $('s-web-services').value.split(',');
+  for (const box of $('web-services').querySelectorAll('input')) box.checked = services.includes(box.value);
   $('permission-note').textContent = tr(MODE_TEXT[$('s-permission').value] || MODE_TEXT.ask);
 }
 
@@ -161,6 +165,13 @@ function renderDirty() {
   $('save-settings').hidden = !list.length;
   for (const b of settingsDlg.querySelectorAll('.sv2-nav [data-tab]')) b.classList.toggle('dirty', list.some((x) => x.tab === b.dataset.tab));
 }
+
+// Галочки сервисов поиска живут в скрытом поле: его заполняет, сравнивает и сохраняет общий код.
+document.getElementById('web-services').addEventListener('change', (e) => {
+  const on = [...e.currentTarget.querySelectorAll('input:checked')].map((box) => box.value);
+  $('s-web-services').value = on.join(',');
+  setFieldError('s-web-services', '');
+});
 
 for (const type of ['input', 'change']) {
   settingsDlg.addEventListener(type, (e) => {

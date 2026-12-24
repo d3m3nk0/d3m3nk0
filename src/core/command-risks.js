@@ -409,6 +409,8 @@ function explainAction(tool, input = {}, { cwd = '', exists = false } = {}) {
   else if (tool === 'todo') items = [entry(input?.action === 'delete'
     ? ['Удалит дела из списка', 'Напоминания о них не придут.', 'нет']
     : ['Изменит дело в списке', 'Прежний текст или срок пропадёт.', 'да, в разделе «Дела»'])];
+  else if (tool === 'web_search') items = [entry(['Отправит запрос в интернет', 'Сервис поиска увидит и сохранит запрос и ваш IP-адрес.', 'нет'])];
+  else if (tool === 'web_read') items = [entry(['Откроет страницу в интернете', 'Сайт увидит адрес страницы и ваш IP-адрес. Файлы не скачиваются, скрипты не выполняются.', 'нет'])];
   else if (tool.startsWith('mcp__')) items = [entry(['Вызовет инструмент плагина: {name}', UNKNOWN_RISK, DEPENDS], { name: tool.slice(5).replace('__', ' → ') })];
   if (!items) return null;
   return { items: items.slice(0, SHOWN), more: Math.max(0, items.length - SHOWN) };

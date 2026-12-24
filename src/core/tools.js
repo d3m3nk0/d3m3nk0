@@ -21,6 +21,7 @@ const { decodeOutput, utf8Command } = require('./console-encoding');
 const { tool: memoryTool } = require('./memory');
 const { tool: todoTool } = require('./tasks');
 const { tools: skillTools } = require('./skills');
+const { webTools } = require('./web-search');
 const { tool: scanTool } = require('./security-scan');
 const { tool: knownTool } = require('./scan-compare');
 const { tool: fileTool } = require('./file-check');
@@ -950,7 +951,7 @@ const tools = [
 // Инструменты режима «Защитник»: их схемы уходят модели, только пока он включён.
 const defenderTools = [scanTool, knownTool, fileTool, networkTool, reverseTool];
 
-const byName = new Map([...tools, ...defenderTools].map((t) => [t.name, t]));
+const byName = new Map([...tools, ...defenderTools, ...webTools].map((t) => [t.name, t]));
 
 function toolSchemas(extra = []) {
   return [...tools, ...extra].map((t) => ({
@@ -966,4 +967,4 @@ async function runTool(name, input, ctx, extra = []) {
   return await tool.run(input, ctx);
 }
 
-module.exports = { tools, defenderTools, toolSchemas, runTool, killRunning, trackChild, killTree, resolvePath, isWithin, realPath, toGlobRegex, outsidePath, overwriteTarget, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };
+module.exports = { tools, defenderTools, webTools, toolSchemas, runTool, killRunning, trackChild, killTree, resolvePath, isWithin, realPath, toGlobRegex, outsidePath, overwriteTarget, truncate, parsePages, parseRegion, cropPlan, MAX_OUTPUT, IMAGE_MAX_SEND, IMAGE_MAX_SIDE, PDF_MAX_PAGES, CROP_UPSCALE_TARGET, CROP_UPSCALE_MAX };

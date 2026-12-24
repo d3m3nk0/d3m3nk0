@@ -2,6 +2,7 @@
 const { DEFAULTS } = require('./config');
 const { parseLimits, parseThreshold } = require('./profiles');
 const { tr } = require('../i18n/i18n');
+const { SERVICE_IDS } = require('./web-search');
 
 /**
  * Проверка настроек из окна (config:set). Значения проверяет главный процесс:
@@ -65,6 +66,12 @@ function cleanSettings(raw, config = {}) {
   else if (patch.defenderMode) patch.creatorMode = false;
   for (const field of ['notify', 'notifySound']) if (field in patch) patch[field] = patch[field] !== false;
   if ('reminders' in patch) patch.reminders = patch.reminders === true;
+  if ('webSearch' in patch) patch.webSearch = patch.webSearch === true;
+  if ('searchServices' in patch) {
+    const chosen = Array.isArray(patch.searchServices) ? patch.searchServices : [];
+    patch.searchServices = SERVICE_IDS.filter((id) => chosen.includes(id));
+    if (!patch.searchServices.length) throw bad('searchServices', tr('Оставьте хотя бы один сервис поиска или выключите поиск'));
+  }
   if ('separateServer' in patch) patch.separateServer = patch.separateServer === true;
   return patch;
 }

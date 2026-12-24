@@ -75,6 +75,8 @@ const FILES = [
   'src/core/pets.js',
   'src/core/settings.js',
   'src/core/updater.js',
+  'src/core/web-page.js',
+  'src/core/web-search.js',
 ];
 
 // Русские литералы, которые намеренно не переводятся.
@@ -101,6 +103,7 @@ const IGNORE = {
   'src/core/scan-compare.js': ['description'],
   'src/core/file-check.js': ['description'],
   'src/core/network-check.js': ['description'],
+  'src/core/web-search.js': ['description'],
   // Слово «код» в списке языков подсветки: метка блока без языка.
   // Обратные кавычки Markdown (```) в коде парсера сбивают простой разбор литералов.
   'src/renderer/markdown.js': [/^~\]/, /buildInline/],

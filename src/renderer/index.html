@@ -560,6 +560,20 @@
                   <input id="s-reminders" type="checkbox" class="switch" role="switch" />
                 </div>
                 <div class="look-row">
+                  <div><label class="lr-title" for="s-web">Поиск в интернете</label><div class="pane-note">Агент сам ищет свежие сведения, читает страницы и даёт ссылки на источники. Бесплатно и без регистрации. Запросы уходят сервисам ниже, и они их хранят.</div></div>
+                  <input id="s-web" type="checkbox" class="switch" role="switch" />
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="s-web-services">Сервисы поиска</label><div class="pane-note">Спрашивается первый. Кончился его лимит или он не ответил — следующий, и в чате появится строка об этом.</div></div>
+                  <input id="s-web-services" type="hidden" />
+                  <div id="web-services" class="web-services" role="group" aria-label="Сервисы поиска">
+                    <label><input type="checkbox" value="exa" />Exa</label>
+                    <label><input type="checkbox" value="keenable" />Keenable</label>
+                    <label><input type="checkbox" value="firecrawl" />Firecrawl</label>
+                    <label><input type="checkbox" value="tavily" />Tavily</label>
+                  </div>
+                </div>
+                <div class="look-row">
                   <div><label class="lr-title" for="s-notify-sound">Звук уведомлений</label><div class="pane-note">Нажмите на вариант, чтобы послушать. Нажмите ещё раз — повторится.</div></div>
                   <input id="s-notify-sound" type="checkbox" class="switch" role="switch" />
                 </div>

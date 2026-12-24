@@ -391,6 +391,8 @@ const TOOL_ICONS = {
   view_image: '🖼️',
   memory: '🧠',
   todo: '⏰',
+  web_search: '🌐',
+  web_read: '🌐',
   skill_read: '🎓',
   skill_save: '🎓',
   security_scan: '🛡️',
@@ -406,6 +408,7 @@ function toolArg(name, input = {}) {
   if (name === 'run_command') return String(input.command ?? '');
   if (name === 'glob_search' || name === 'grep_search') return [input.pattern, input.path].filter(Boolean).join('  ·  ');
   if (name === 'todo') return [input.action, input.text, ...[input.id, input.ids].flat().filter(Boolean).map((id) => `№${id}`)].filter(Boolean).join('  ·  ');
+  if (name === 'web_read') return [input.url, input.part > 1 && tr('часть {n}', { n: input.part })].filter(Boolean).join('  ·  ');
   if (name === 'security_scan') return Array.isArray(input.sections) ? input.sections.join(', ') : '';
   if (name === 'security_known') return [input.action, ...(Array.isArray(input.ids) ? input.ids : [])].join(' ');
   if (input.path != null) return String(input.path);
@@ -641,6 +644,8 @@ function permissionText({ name, input = {} }) {
     const file = input.target === 'user' ? 'USER.md' : 'MEMORY.md';
     return [file, input.old && `− ${input.old}`, input.action !== 'remove' && `+ ${input.text ?? ''}`].filter(Boolean).join('\n');
   }
+  if (name === 'web_search') return String(input.query ?? '');
+  if (name === 'web_read') return String(input.url ?? '');
   if (name === 'skill_save') return `${input.name}\n${input.description}\n\n${input.content}`;
   return JSON.stringify(input, null, 2);
 }

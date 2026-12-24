@@ -28,6 +28,8 @@
  *      файл — один раз за чат, файл инструкций — всегда; п. 5 и 6 не действуют;
  *   4б. дела (todo): создать, показать и отметить — без вопроса; удалить больше одного за ход —
  *      вопрос всегда; изменить и удалить одно — по режиму;
+ *   4в. интернет (web_search, web_read): выключен — отказ; незнакомый адрес, похожее на ключ или на
+ *      прочитанное здесь — вопрос всегда; иначе ask спрашивает, allow-edits и yolo — нет;
  *   5. allow из файла — только если файл принят пользователем;
  *   6. «Разрешать всегда» и режим (ask / allow-edits / yolo); в allow-edits
  *      write_file поверх чужого непустого файла спрашивает.
@@ -52,6 +54,7 @@ const { knownQuestion } = require('./scan-compare');
 const { pathProblem } = require('./file-check');
 const { routerQuestion } = require('./network-check');
 const { deleteQuestion, isHarmless } = require('./tasks');
+const { WEB_TOOLS } = require('./web-search');
 
 const RULES_FILE = 'agent.permissions.json';
 const RULES_KEY = RULES_FILE; // ключ пути файла правил после нормализации
@@ -582,6 +585,7 @@ function modeAsks(mode, toolName, input, alwaysAllow) {
  *   ctx: { mode, workdir, snap, alwaysAllow, creatorActive, defenderActive, cautious, trusted, outside(raw) → abs|null,
  *         cloud — кому, кроме этого компьютера, уйдёт история (defender.js),
  *         reverse — разбор программ в этом чате (reverse.js),
+ *         web(tool, input) — проверка запроса в интернет (web-search.js); null — поиск выключен,
  *         tasksDeleted — сколько дел уже удалено за этот ход (tasks.js),
  *         overwrites(raw) → abs|null — чужой файл, который заменит write_file,
  *         foreign(raw) → abs|null — файл, который агент в этом чате не создавал и о котором не спрашивал }
@@ -640,6 +644,20 @@ function checkAction(action, ctx) {
   if (tool === 'todo') {
     const question = deleteQuestion(input, ctx.tasksDeleted);
     if (question) return ask(question, 'danger');
+  }
+
+  if (WEB_TOOLS.has(tool)) {
+    if (!ctx.web) return deny(tr('Поиск в интернете выключен. Скажи пользователю: включить — Настройки → Работа и доступ → «Поиск в интернете»'), 'hard');
+    const hit = snap.rules ? textPolicy(snap.rules.tools, 'call', [tool]) : { policy: 'none' };
+    if (hit.policy === 'deny') return deny(ruleReason(hit), 'rules');
+    const web = ctx.web(tool, input);
+    if (web.deny) return deny(web.deny, 'hard');
+    if (web.cached) return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false }; // следующая часть: наружу ничего не идёт
+    if (web.reasons.length) return ask([...web.reasons, web.where].join('\n'), 'outside');
+    if (hit.policy === 'ask') return ask([ruleReason(hit), web.where].join('\n'), 'rules');
+    if (defenderActive || cautious) return ask(web.where, 'mode');
+    if (mode !== 'ask' || (trusted && hit.policy === 'allow') || isAlwaysAllowed(tool, input, alwaysAllow)) return { verdict: 'allow', source: 'mode', reason: null, offerAlways: false };
+    return ask(web.where, 'mode', { offerAlways: true });
   }
 
   const checksFile = tool === 'file_check';

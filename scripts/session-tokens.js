@@ -25,11 +25,11 @@ const { loadConfig, SESSIONS_DIR } = require('../src/core/config');
 const { Session } = require('../src/core/session');
 const { estimateTokens, estimateMessagesTokens } = require('../src/core/providers');
 const { buildSystemPrompt } = require('../src/core/agent');
-const { toolSchemas } = require('../src/core/tools');
+const { toolSchemas, webTools } = require('../src/core/tools');
 const { prepareForRequest, toolSchemaTokens } = require('../src/core/context');
 
-/** Встроенные инструменты, как их отправит агент: todo — только при включённых напоминаниях. */
-const schemasOf = (config) => toolSchemas().filter((x) => x.name !== 'todo' || config.reminders === true);
+/** Встроенные инструменты, как их отправит агент: todo и поиск — только если включены. */
+const schemasOf = (config) => toolSchemas(config.webSearch === true ? webTools : []).filter((x) => x.name !== 'todo' || config.reminders === true);
 
 // Надбавки за блоки инструментов — как в estimateMessagesTokens (providers.js).
 const TOOL_USE_OVERHEAD = 20;
