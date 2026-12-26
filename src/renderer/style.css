@@ -1448,6 +1448,12 @@ body.starting .companion { visibility: hidden; }
 .companion.thinking::after { animation: memory-pulse 1.2s ease-in-out infinite; }
 @keyframes memory-pulse { 50% { opacity: 0.3; } }
 /* Панель кота: шире и выше обычного диалога, форма по ширине окна диалога. */
+dialog#agent-dialog { width: 460px; max-width: 92vw; }
+#agent-character-text { max-height: 9em; overflow-y: auto; }
+#agent-character-text:empty { display: none; }
+.agent-form .agent-shared { flex-direction: row; align-items: center; gap: 8px; }
+.agent-form .agent-shared[hidden] { display: none; }
+.agent-form .agent-shared input { width: auto; }
 dialog#memory-dialog { width: 900px; max-width: 92vw; max-height: min(88vh, var(--dialog-h)); overflow: hidden; }
 .memory-form { box-sizing: border-box; width: 100%; max-height: min(88vh, var(--dialog-h)); }
 .memory-form textarea { box-sizing: border-box; width: 100%; min-height: 50vh; resize: vertical; font-size: 13px; line-height: 1.5; }

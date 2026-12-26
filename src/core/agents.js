@@ -9,12 +9,17 @@
  *    общие, но их список в его промпт не входит: он открывает его сам (skill_read
  *    без имени). Поэтому новый чат у него короче.
  *
- * В config.json: agents: [{ id, name }], activeAgent: id | null (null — главный).
+ * У каждого свой характер (characters.js), он действует во всех чатах агента. shared —
+ * агент работает с памятью и списком скиллов главного: тот же помощник с другим голосом.
+ *
+ * В config.json: agents: [{ id, name, character, shared }], activeAgent: id | null (null —
+ * главный), character — характер главного.
  * Имя главного — подпись в окне и сюда не попадает.
  */
 
 const path = require('node:path');
 const { HOME } = require('./config');
+const characters = require('./characters');
 const { tr } = require('../i18n/i18n');
 
 const MAIN = 'main';
@@ -27,8 +32,11 @@ const findAgent = (config, id) => extraAgents(config).find((a) => a.id === id) |
 const activeId = (config) => findAgent(config, config?.activeAgent)?.id || MAIN;
 const agentDir = (id) => path.join(HOME, 'agents', id);
 
-/** Для окна: [{ id, name }], главный первым и без имени. */
-const listAgents = (config) => [{ id: MAIN, name: null }, ...extraAgents(config).map(({ id, name }) => ({ id, name }))];
+/** Для окна: [{ id, name, character, shared }], главный первым и без имени. */
+const listAgents = (config) => [
+  { id: MAIN, name: null, character: characters.known(config?.character), shared: false },
+  ...extraAgents(config).map((a) => ({ id: a.id, name: a.name, character: characters.known(a.character), shared: a.shared === true })),
+];
 
 function cleanName(raw) {
   const name = String(raw ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
@@ -44,8 +52,14 @@ function mustFind(config, id) {
 
 // Правки настроек: каждая возвращает то, что записать в config.json.
 
-function addAgent(config, name) {
-  const agent = { id: `a-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: cleanName(name) };
+/** Характер из окна: null — без него, незнакомый — ошибка. */
+function cleanCharacter(id) {
+  if (id != null && !characters.known(id)) throw new Error(tr('Характер не найден'));
+  return id ?? null;
+}
+
+function addAgent(config, name, { character = null, shared = false } = {}) {
+  const agent = { id: `a-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: cleanName(name), character: cleanCharacter(character), shared: shared === true };
   return { agents: [...extraAgents(config), agent], activeAgent: agent.id };
 }
 
@@ -53,6 +67,14 @@ function renameAgent(config, id, name) {
   mustFind(config, id);
   const clean = cleanName(name);
   return { agents: extraAgents(config).map((a) => (a.id === id ? { ...a, name: clean } : a)) };
+}
+
+/** Имя, характер и память. У главного здесь только характер: имя — подпись в окне, память его. */
+function setupAgent(config, id, { name, character = null, shared = false } = {}) {
+  if (id === MAIN) return { character: cleanCharacter(character) };
+  mustFind(config, id);
+  const next = { name: cleanName(name), character: cleanCharacter(character), shared: shared === true };
+  return { agents: extraAgents(config).map((a) => (a.id === id ? { ...a, ...next } : a)) };
 }
 
 function removeAgent(config, id) {
@@ -65,11 +87,13 @@ function useAgent(config, id) {
   return { activeAgent: id === MAIN ? null : mustFind(config, id).id };
 }
 
-/** Настройки с учётом агента: где его память и показывать ли список скиллов. */
+/** Настройки с учётом агента: характер, где его память и показывать ли список скиллов. */
 function agentConfig(config) {
   const id = activeId(config);
-  if (id === MAIN) return { ...config, agentId: null, memoryDir: undefined, skillsOnDemand: false };
-  return { ...config, agentId: id, memoryDir: path.join(agentDir(id), 'memory'), skillsOnDemand: true };
+  const own = id === MAIN ? null : findAgent(config, id);
+  const base = characters.characterConfig(config, own ? own.character : config?.character);
+  if (!own || own.shared === true) return { ...base, agentId: own ? id : null, memoryDir: undefined, skillsOnDemand: false };
+  return { ...base, agentId: id, memoryDir: path.join(agentDir(id), 'memory'), skillsOnDemand: true };
 }
 
-module.exports = { MAIN, NAME_MAX, listAgents, findAgent, activeId, agentDir, addAgent, renameAgent, removeAgent, useAgent, agentConfig };
+module.exports = { MAIN, NAME_MAX, listAgents, findAgent, activeId, agentDir, addAgent, renameAgent, setupAgent, removeAgent, useAgent, agentConfig };

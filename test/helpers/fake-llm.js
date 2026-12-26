@@ -130,6 +130,7 @@ function startFakeLlm(opts = {}) {
       stream: !!payload.stream,
       streamOptions: payload.stream_options ?? null,
       text: lastUserText(payload),
+      system: String(msgsIn.find((m) => m.role === 'system')?.content || ''),
       roles: msgsIn.map((m) => m.role),
       images,
     });

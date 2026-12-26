@@ -664,8 +664,8 @@ async function main() {
       assert.ok(await evaluate(`!document.getElementById('agent-remove').checkVisibility()`), 'главного предлагают удалить');
       await evaluate(`setAgentMenu(false)`);
       await act('[data-act=add]');
-      await until(`!!document.querySelector('.agent-rename')`);
-      await evaluate(`(() => { const f = document.querySelector('.agent-rename'); f.value = 'Код'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+      await until(`document.getElementById('agent-dialog').open`);
+      await evaluate(`document.getElementById('agent-field-name').value = 'Код'; document.getElementById('agent-save').click()`);
       await until(`${name} === 'Код'`);
       assert.notStrictEqual(await evaluate(`window.d3.usage().then((u) => u.sessionId)`), before);
       assert.strictEqual(await evaluate(`window.d3.learn().then((v) => v.user)`), '', 'новый агент знает о пользователе');

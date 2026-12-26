@@ -2094,10 +2094,10 @@ async function synthVoice(name, text) {
   return res;
 }
 
-/** Прочитать текст (Markdown) вслух голосом из настроек; нет голоса — false. */
-function speakText(markdown, onEnd, onError) {
+/** Прочитать текст (Markdown) вслух голосом агента (характер или настройки); нет голоса — false. */
+function speakText(markdown, onEnd, onError, voiceName = voiceCfg().active ?? voiceCfg().voiceName) {
   const text = window.Voice.speakable(markdown, tr('Код — на экране.'));
-  const { voiceName, rate } = voiceCfg();
+  const { rate } = voiceCfg();
   const lang = window.I18N.getLang();
   // Онлайн-голос не ответил — дочитывает скачанный нейронный (они русские), потом голос Windows.
   const local = window.Voice.isOnline(voiceName) && lang === 'ru' && voiceCfg().neural?.find((x) => x.installed);
@@ -2170,6 +2170,24 @@ function clearVoiceFields() {
   $('voice-azure-region').value = voiceCfg().azureRegion || '';
 }
 
+/** Список голосов: общий выбор и выбор характера. first — подпись пустого значения. */
+function fillVoices(sel, first) {
+  const v = voiceCfg();
+  const group = (label, options) => {
+    const g = document.createElement('optgroup');
+    g.label = label;
+    g.append(...options);
+    return g;
+  };
+  const local = speechSynthesis.getVoices().filter((x) => x.localService);
+  sel.replaceChildren(
+    new Option(first, ''),
+    group(tr('Нейронные, русский'), (v.neural || []).map((x) => new Option(x.installed ? x.name : tr('{name} — не скачан', { name: x.name }), `neural:${x.id}`))),
+    group(tr('Онлайн, Azure'), (v.azure || []).map((x) => new Option(x.name, `azure:${x.id}`))),
+    group('Windows', local.map((x) => new Option(x.name, x.name)))
+  );
+}
+
 /** Набранное в полях ключей не трогает: его стирает clearVoiceFields() после сохранения. */
 function renderVoice() {
   const v = voiceCfg();
@@ -2177,21 +2195,9 @@ function renderVoice() {
   $('voice-key-clear').hidden = !v.hasKey;
   $('voice-autosend').checked = !!v.autoSend;
   $('voice-speak').checked = !!v.speak;
+  fillVoices($('voice-name'), tr('По языку окна'));
   const sel = $('voice-name');
-  const local = speechSynthesis.getVoices().filter((x) => x.localService);
-  const group = (label, options) => {
-    const g = document.createElement('optgroup');
-    g.label = label;
-    g.append(...options);
-    return g;
-  };
   const neural = v.neural || [];
-  sel.replaceChildren(
-    new Option(tr('По языку окна'), ''),
-    group(tr('Нейронные, русский'), neural.map((x) => new Option(x.installed ? x.name : tr('{name} — не скачан', { name: x.name }), `neural:${x.id}`))),
-    group(tr('Онлайн, Azure'), (v.azure || []).map((x) => new Option(x.name, `azure:${x.id}`))),
-    group('Windows', local.map((x) => new Option(x.name, x.name)))
-  );
   sel.value = v.voiceName || '';
   if (sel.selectedIndex < 0) sel.value = ''; // голос удалили из Windows
   $('voice-azure').hidden = !window.Voice.isOnline(v.voiceName);
@@ -2299,7 +2305,7 @@ $('voice-test').onclick = async () => {
   if ((await saveTypedVoice())?.ok === false) return;
   if (!voiceLoading) setVoiceNameState('');
   const failed = (e) => setVoiceNameState(e.message, 'err');
-  if (!speakText(tr('Привет! Так звучат мои ответы.'), undefined, failed)) setVoiceNameState(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'), 'err');
+  if (!speakText(tr('Привет! Так звучат мои ответы.'), undefined, failed, voiceCfg().voiceName)) setVoiceNameState(tr('Прочитать не получилось: нет текста или голоса для этого языка в Windows'), 'err');
 };
 
 input.addEventListener('keydown', (e) => {
@@ -2368,7 +2374,7 @@ async function openSettings(tab = null) {
   clearVoiceFields();
   if (!voiceLoading) setVoiceNameState(''); // итог прошлой правки, возможно, на другом языке
   renderVoice();
-  const learn = refreshLearn();
+  const learn = Promise.all([refreshLearn(), refreshCharacters()]);
   renderProviderProfiles({ profiles: currentConfig?.profiles || [], active: currentConfig?.activeProfile || null });
   setProvStatus('');
   $('prov-error').hidden = true;
@@ -2920,7 +2926,9 @@ const agentCard = $('agent-card');
 const agentMenu = $('agent-menu');
 
 const activeExtra = () => currentConfig?.agents?.find((a) => a.name && a.id === currentConfig.activeAgent) || null;
-const mainName = () => localStorage.getItem(AGENT.key) || AGENT.def;
+// Имя главному не дали — подписан именем характера.
+const mainName = () => localStorage.getItem(AGENT.key) || characterName(currentConfig?.agents?.[0]?.character) || AGENT.def;
+const characterName = (id) => currentConfig?.characters?.find((c) => c.id === id)?.name || '';
 const agentName = () => activeExtra()?.name || mainName();
 
 function syncAgentCard() {
@@ -2970,12 +2978,6 @@ async function useAgent(id) {
   if (id === currentConfig?.activeAgent) return;
   stopTalk();
   await agentSwitched(await window.d3.useAgent(id));
-}
-
-/** Новый агент сразу становится текущим, имя вводят в открывшемся поле. */
-async function addAgent() {
-  stopTalk();
-  if (await agentSwitched(await window.d3.addAgent(tr('Новый агент')))) renameAgent();
 }
 
 async function removeAgent() {
@@ -3039,7 +3041,7 @@ agentMenu.addEventListener('click', (e) => {
   const act = item?.dataset.act;
   if (!act) return;
   setAgentMenu(false);
-  ({ use: () => useAgent(item.dataset.id), add: addAgent, remove: removeAgent, rename: renameAgent, memory: openMemory, learn: () => openSettings('learn'), update: checkUpdate, about: showAbout })[act]();
+  ({ use: () => useAgent(item.dataset.id), add: () => openAgentDialog(null), setup: () => openAgentDialog(currentConfig.activeAgent), remove: removeAgent, rename: renameAgent, memory: openMemory, learn: () => openSettings('learn'), update: checkUpdate, about: showAbout })[act]();
 });
 // Захват: кнопка профиля останавливает всплытие клика, а меню должно закрыться и от неё.
 document.addEventListener('click', (e) => {

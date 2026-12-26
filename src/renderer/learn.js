@@ -50,7 +50,9 @@ function renderSkills(list) {
 
 /** keepText — не трогать поля: в них может быть несохранённая правка. */
 function renderLearn(view, { keepText = false } = {}) {
-  $('learn-agent').textContent = tr('Память агента «{name}». Скиллы общие для всех агентов.', { name: agentName() });
+  $('learn-agent').textContent = view.shared ? tr('«{name}» работает с памятью главного агента: правка видна обоим.', { name: agentName() }) : tr('Память агента «{name}». Скиллы общие для всех агентов.', { name: agentName() });
+  const others = currentConfig.agents.filter((a) => !a.shared && a.id !== view.agent && !(view.shared && a.id === 'main'));
+  $('learn-from').replaceChildren(new Option(tr('Добавить память…'), ''), ...others.map((a) => new Option(tr('от агента «{name}»', { name: a.name || mainName() }), a.id)), new Option(tr('из файла…'), 'file'));
   learnLimits = view.limits;
   $('learn-on').checked = view.enabled;
   learnLoaded = { user: view.user, notes: view.notes };
@@ -87,6 +89,14 @@ $('learn-hermes').onclick = async () => {
   // Сначала — несохранённая правка в полях: перенос перечитает файлы.
   if ((await saveTypedLearn())?.ok === false) return;
   await changeLearn(window.d3.learnFromHermes(), tr('Память Hermes добавлена. Проверьте и поправьте, если нужно'));
+};
+// Копия чужой памяти дописывается к этой без повторов; источник не меняется.
+$('learn-from').onchange = async (e) => {
+  const from = e.target.value;
+  e.target.value = '';
+  if (!from || (await saveTypedLearn())?.ok === false) return;
+  const res = await window.d3.importLearn(from);
+  if (!res.canceled) await changeLearn(res, tr('Память добавлена'));
 };
 $('learn-on').onchange = async (e) => {
   const on = e.target.checked;

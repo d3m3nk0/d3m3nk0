@@ -148,6 +148,7 @@ function unsaved() {
   if (alwaysDirty()) add('always-list', tr('Разрешено всегда'));
   for (const id of typedVoice()) add(id);
   for (const id of typedLearn()) add(id);
+  if (typedCharacter()) add('character-text', tr('Характер'));
   return out;
 }
 
@@ -260,6 +261,7 @@ async function saveSettings() {
   if (voice?.ok === false) return selectTab('voice');
   const learn = await saveTypedLearn();
   if (learn?.ok === false) return selectTab('learn');
+  if ((await saveTypedCharacter())?.ok === false) return selectTab('learn');
   if (Object.keys(patch).length) {
     const res = await window.d3.setConfig(patch);
     if (res?.ok === false) {

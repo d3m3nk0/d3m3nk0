@@ -18,6 +18,7 @@ const I18N = require('../i18n/i18n');
 const tr = I18N.tr;
 const profiles = require('../core/profiles');
 const agents = require('../core/agents');
+const characters = require('../core/characters');
 const { spawn } = require('node:child_process');
 const { launchServer, serverFailed } = require('../core/autostart');
 const { switchServer, choicesFor, trayServer, listProcesses, killTree } = require('../core/server-switch');
@@ -63,7 +64,7 @@ let win = null;
 let config = loadConfig();
 I18N.setLang(config.language); // язык меню, диалогов и сообщений ядра
 // Настройки, по которым идут запросы: активный профиль провайдера поверх обычных полей.
-// Профиль и агент (его память) поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0) или «Защитник» (доступ ask).
+// Профиль и агент (его память и характер) поверх настроек, затем режим создателя (рабочая папка — копия d3m3nk0) или «Защитник» (доступ ask).
 const live = () => defenderConfig(creator.creatorConfig(agents.agentConfig(profiles.effectiveConfig(config))));
 // Новая сессия запоминает папку, в которой начата: по ней чаты группируются слева.
 const freshSession = () => new Session(undefined, { workdir: config.workdir, agent: live().agentId });
@@ -748,6 +749,7 @@ ipcMain.handle('config:get', () => {
     live: { provider: cur.provider, model: cur.model, baseUrl: cur.baseUrl, profile: cur.activeProfileName, workdir: cur.workdir, creator: cur.creatorActive, defender: cur.defenderActive, cautious: cautiousState(cur), uncensored: isUncensored(cur.model, cur.activeProfileName) },
     agents: agents.listAgents(config),
     activeAgent: agents.activeId(config),
+    characters: characters.listCharacters().map(({ id, name, text, assistant }) => ({ id, name, text, assistant })),
     creatorSuggest: creator.suggestRepo(),
   };
 });
@@ -765,6 +767,8 @@ ipcMain.handle('config:set', async (_e, patch) => {
   delete clean.activeProfile;
   delete clean.agents; // агенты — через agents:*
   delete clean.activeAgent;
+  delete clean.character; // характер — через agents:setup и characters:*
+  delete clean.characterVoices;
   delete clean.voice; // голос — через voice:save
   delete clean.pet; // питомец — через pets:*
   if ('backgroundProfile' in clean && clean.backgroundProfile != null && !profiles.findProfile(config, clean.backgroundProfile)) {
@@ -1269,11 +1273,12 @@ ipcMain.handle('shell:openPlace', async (_e, place) => {
     workdir: config.workdir,
     help: path.join(__dirname, '..', '..', 'README.md'),
     memory: memoryDir(),
+    characters: characters.DIR,
     skills: skills.DIR,
   };
   const target = places[place];
   if (!target) return { ok: false };
-  if (place === 'memory' || place === 'skills') fs.mkdirSync(target, { recursive: true });
+  if (['memory', 'skills', 'characters'].includes(place)) fs.mkdirSync(target, { recursive: true });
   const err = await shell.openPath(target);
   return err ? { ok: false, error: err } : { ok: true };
 });
@@ -1501,7 +1506,14 @@ async function agentsChange(patchOf, { fresh = false } = {}) {
 }
 
 ipcMain.handle('agents:use', (_e, id) => agentsChange(() => agents.useAgent(config, id), { fresh: true }));
-ipcMain.handle('agents:add', (_e, name) => agentsChange(() => agents.addAgent(config, name), { fresh: true }));
+ipcMain.handle('agents:add', (_e, name, opts) => agentsChange(() => agents.addAgent(config, name, opts), { fresh: true }));
+// Имя, характер и память: чат остаётся, текущий агент отвечает по-новому со следующего сообщения.
+ipcMain.handle('agents:setup', async (_e, id, next) => {
+  if (agent?.busy) return { ok: false, error: tr('Агент сейчас работает. Остановите его и повторите.') };
+  const res = await agentsChange(() => agents.setupAgent(config, id, next));
+  if (res.ok) agent?.updateConfig(live());
+  return res;
+});
 ipcMain.handle('agents:rename', (_e, id, name) => agentsChange(() => agents.renameAgent(config, id, name)));
 // Память удалённого агента — в Корзину, его чаты остаются и открываются у главного.
 ipcMain.handle('agents:remove', async (_e, id) => {
@@ -1518,8 +1530,9 @@ ipcMain.handle('agents:remove', async (_e, id) => {
 
 /* ----------------------------- память и скиллы ----------------------------- */
 
-const memoryDir = () => live().memoryDir || memory.DIR; // у каждого агента своя
-const learnView = () => ({ enabled: config.memory !== false, limits: memory.LIMITS, ...memory.readMemory(memoryDir()), skills: skills.listSkills() });
+const memoryDir = () => live().memoryDir || memory.DIR; // у каждого агента своя, у shared — главного
+const dirOfAgent = (id) => agents.agentConfig({ ...config, activeAgent: id === agents.MAIN ? null : id }).memoryDir || memory.DIR;
+const learnView = () => ({ agent: agents.activeId(config), shared: !!agents.findAgent(config, config.activeAgent)?.shared, enabled: config.memory !== false, limits: memory.LIMITS, ...memory.readMemory(memoryDir()), skills: skills.listSkills() });
 
 /** Правка памяти или скиллов из настроек. Текущий чат видит её сразу, если агент свободен. */
 async function learnChange(fn) {
@@ -1532,6 +1545,54 @@ async function learnChange(fn) {
   }
 }
 
+/* --------------------------------- характеры -------------------------------- */
+
+const charactersView = () => ({
+  items: characters.listCharacters().map((c) => ({ ...c, voice: typeof config.characterVoices?.[c.id] === 'string' ? config.characterVoices[c.id] : null })),
+  current: live().characterId,
+  max: characters.MAX,
+});
+
+/** Правка характеров. Текущий чат видит её сразу, если агент свободен. */
+async function charactersChange(fn) {
+  try {
+    if (agent?.busy) throw new Error(tr('Агент сейчас отвечает — повторите после ответа'));
+    await fn();
+    agent?.updateConfig(live());
+    return { ok: true, voice: voiceView(), ...charactersView() };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+/** Текстовый файл, который выбрал человек; отмена — null. Путь окно не передаёт. */
+async function pickText(title) {
+  const res = await dialog.showOpenDialog(win, { title, properties: ['openFile'], filters: [{ name: tr('Текст'), extensions: ['md', 'txt'] }] });
+  return res.canceled || !res.filePaths[0] ? null : characters.readCharacterFile(res.filePaths[0]);
+}
+
+ipcMain.handle('characters:get', charactersView);
+ipcMain.handle('characters:save', (_e, id, input) => charactersChange(() => characters.saveCharacter(id, input)));
+ipcMain.handle('characters:reset', (_e, id) => charactersChange(async () => {
+  // Только встроенный: у своего характера исходного текста нет, файл — единственный.
+  if (characters.getCharacter(id).changed) await shell.trashItem(characters.fileOf(id));
+}));
+// Файл только показывается в полях: сохраняет человек, прочитав текст.
+ipcMain.handle('characters:load', async () => {
+  try {
+    const found = await pickText(tr('Файл характера'));
+    return found ? { ok: true, ...found } : { ok: true, canceled: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+ipcMain.handle('characters:voice', (_e, id, name) => charactersChange(() => {
+  if (!characters.known(id)) throw new Error(tr('Характер не найден'));
+  const voices = { ...config.characterVoices };
+  if (typeof name === 'string') voices[id] = name.slice(0, 200);
+  else delete voices[id];
+  config = saveConfig({ characterVoices: voices });
+}));
 // Готовые фразы (src/core/phrases.js).
 ipcMain.handle('phrases:get', () => phrases.listPhrases());
 ipcMain.handle('phrases:change', (_e, { op, id, input } = {}) => {
@@ -1553,6 +1614,24 @@ ipcMain.handle('learn:hermes', () => learnChange(() => {
   if (!found) throw new Error(tr('Память Hermes не найдена'));
   memory.mergeMemory(found, memoryDir());
 }));
+// Добавить к памяти этого агента копию чужой: from — 'file' (выбранный файл) или id агента.
+ipcMain.handle('learn:import', async (_e, from) => {
+  let canceled = false;
+  const res = await learnChange(async () => {
+    let extra;
+    if (from === 'file') {
+      const text = await pickText(tr('Файл с памятью'));
+      if (!text) return void (canceled = true);
+      extra = { user: text.text, notes: '' };
+    } else {
+      if (from !== agents.MAIN && !agents.findAgent(config, from)) throw new Error(tr('Агент не найден'));
+      extra = memory.readMemory(dirOfAgent(from));
+      if (!extra.user && !extra.notes) throw new Error(tr('Там пусто: добавлять нечего'));
+    }
+    memory.mergeMemory(extra, memoryDir());
+  });
+  return { ...res, canceled };
+});
 ipcMain.handle('learn:skill', (_e, name) => {
   try {
     return { ok: true, text: skills.readSkill(name) };
@@ -1685,7 +1764,13 @@ ipcMain.handle('titlebar:set', (_e, colors) => {
 const speaker = new tts.Speaker();
 const installing = new Set(); // голоса, которые сейчас скачиваются
 // Для окна: без ключей, со списком голосов.
-const voiceView = () => ({ ...voice.publicVoice(config), neural: tts.listVoices(), azure: azure.VOICES });
+// active — чем говорит этот агент: голос характера или общий из настроек.
+const voiceView = () => {
+  const shown = voice.publicVoice(config);
+  const neural = tts.listVoices();
+  const active = characters.voiceOf(config, live().characterId, { ...shown, installed: neural.filter((x) => x.installed).map((x) => x.id) });
+  return { ...shown, active, neural, azure: azure.VOICES };
+};
 
 // Настройки голоса не касаются агента: сохраняются сразу, без его пересборки.
 function saveVoice(patch) {
@@ -1753,7 +1838,7 @@ ipcMain.handle('voice:say', async (_e, { name, text }) => {
     const [kind, id] = String(name).split(':');
     if (kind !== 'azure') return { ok: true, ...(await speaker.say(id, text, v.rate)) };
     // В сеть текст уходит, только пока онлайн-голос выбран в настройках.
-    if (v.voiceName !== name) throw new Error(tr('Неизвестный голос'));
+    if (v.voiceName !== name && voiceView().active !== name) throw new Error(tr('Неизвестный голос'));
     return { ok: true, ...(await azure.say({ key: v.azureKey, region: v.azureRegion, id, text, rate: v.rate })) };
   } catch (e) {
     return { ok: false, error: e.message };

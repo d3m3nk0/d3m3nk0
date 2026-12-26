@@ -135,9 +135,10 @@
           <div id="agent-menu" class="popover" role="menu" hidden>
             <div class="pop-head">d3m3nk0 <span id="app-version"></span></div>
             <div id="agent-list"></div>
-            <button class="pop-item" role="menuitem" data-act="add" title="Чистый агент: своя пустая память, список скиллов открывает сам, когда нужен">+ Новый агент</button>
+            <button class="pop-item" role="menuitem" data-act="add" title="Имя, характер и память — в открывшемся окне">+ Новый агент</button>
             <div class="pop-sep"></div>
             <button class="pop-item" role="menuitem" data-act="rename">Переименовать</button>
+            <button class="pop-item" role="menuitem" data-act="setup">Характер и память…</button>
             <button class="pop-item" role="menuitem" data-act="memory">Что я помню о сессии</button>
             <button class="pop-item" role="menuitem" data-act="learn">Память и скиллы</button>
             <button id="agent-remove" class="pop-item" role="menuitem" data-act="remove" hidden>Удалить агента</button>
@@ -819,8 +820,38 @@
               <div id="learn-state" class="pane-note" role="status"></div>
               <div class="dialog-actions">
                 <button type="button" id="learn-folder" class="ghost">Открыть папку</button>
+                <select id="learn-from" aria-label="Добавить память"></select>
                 <button type="button" id="learn-hermes" class="ghost">Добавить память из Hermes</button>
                 <button type="button" id="learn-save">Сохранить память</button>
+              </div>
+
+              <h3 class="look-sub">Характер</h3>
+              <p class="pane-note">Как агент говорит. Разрешения, «Защитник» и осторожный режим от характера не зависят. Выбирают его при создании агента или в его меню слева вверху.</p>
+              <div class="look-rows">
+                <div class="look-row">
+                  <label class="lr-title" for="character-pick">Какой характер настроить</label>
+                  <select id="character-pick"></select>
+                </div>
+                <div class="look-row">
+                  <label class="lr-title" for="character-name">Имя характера</label>
+                  <input id="character-name" type="text" maxlength="40" spellcheck="false" />
+                </div>
+                <div class="look-row look-row-tall">
+                  <div class="learn-head"><label class="lr-title" for="character-text">Текст характера</label><span id="character-text-n" class="pane-note"></span></div>
+                  <textarea id="character-text" rows="8" spellcheck="false"></textarea>
+                </div>
+                <div class="look-row">
+                  <div><label class="lr-title" for="character-voice">Голос характера</label><div class="pane-note">Переключается сразу. Голос не скачан — говорит общий, из раздела «Голос».</div></div>
+                  <select id="character-voice"></select>
+                </div>
+              </div>
+              <div id="character-state" class="pane-note" role="status"></div>
+              <p class="pane-note">Свой характер — файл .md в этой папке. Имя файла — маленькие латинские буквы, цифры и дефис, например my-friend.md. Внутри — текст, а сверху можно указать имя.</p>
+              <div class="dialog-actions">
+                <button type="button" id="character-folder" class="ghost">Открыть папку</button>
+                <button type="button" id="character-load" class="ghost">Загрузить из файла</button>
+                <button type="button" id="character-reset" class="ghost">Вернуть как было</button>
+                <button type="button" id="character-save">Сохранить характер</button>
               </div>
 
               <h3 class="look-sub">Скиллы</h3>
@@ -895,6 +926,23 @@
       </form>
     </dialog>
 
+    <dialog id="agent-dialog">
+      <form class="settings-form agent-form">
+        <h2 id="agent-title">Новый агент</h2>
+        <label>Имя агента<input id="agent-field-name" type="text" maxlength="40" spellcheck="false" /></label>
+        <label>Характер<select id="agent-field-character"></select></label>
+        <div id="agent-character-text" class="pane-note"></div>
+        <label id="agent-shared-row" class="agent-shared"><input id="agent-field-shared" type="checkbox" />Общая память с главным агентом</label>
+        <div id="agent-memory-note" class="pane-note"></div>
+        <div id="agent-error" class="field-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+          <button type="button" id="agent-edit-text" class="ghost">Править текст характера</button>
+          <button type="button" id="agent-cancel" class="ghost">Отмена</button>
+          <button id="agent-save">Создать</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="lightbox" class="lightbox" aria-label="Картинка">
       <img id="lightbox-img" alt="" />
       <div class="lightbox-bar">
@@ -962,6 +1010,7 @@
     <script src="app.js"></script>
     <script src="search.js"></script>
     <script src="learn.js"></script>
+    <script src="characters.js"></script>
     <script src="pets.js"></script>
     <script src="tasks.js"></script>
     <script src="brief-day.js"></script>
