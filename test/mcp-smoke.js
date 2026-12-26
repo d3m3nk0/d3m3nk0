@@ -3,8 +3,8 @@
 /**
  * Проверка MCP-клиента на реальном сервере (REA).
  *
- * Конфигурация берётся НЕ из кода, а из README.md: тест вырезает JSON-блок
- * из раздела «MCP-серверы» и подключается ровно по нему. Так пример в
+ * Конфигурация берётся НЕ из кода, а из docs/INSTALL.md: тест вырезает JSON-блок
+ * из раздела «MCP servers» и подключается ровно по нему. Так пример в
  * документации проверяется как есть, а не по памяти автора.
  *
  * Программ из примера на компьютере нет (Linux, нет REA или Ghidra) — проверка
@@ -17,9 +17,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { McpManager } = require('../src/core/mcp');
 
-const README = path.join(__dirname, '..', 'README.md');
+const GUIDE = path.join(__dirname, '..', 'docs', 'INSTALL.md');
 
-/** %ИМЯ% → значение переменной окружения: в README нет путей конкретного компьютера. */
+/** %ИМЯ% → значение переменной окружения: в примере нет путей конкретного компьютера. */
 function expandEnv(value) {
   if (typeof value === 'string') return value.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (m, name) => process.env[name] ?? m);
   if (Array.isArray(value)) return value.map(expandEnv);
@@ -28,25 +28,25 @@ function expandEnv(value) {
 }
 
 /** Достаёт первый ```json-блок, в котором упоминается "rea". */
-function readmeMcpConfig() {
-  const text = fs.readFileSync(README, 'utf8');
+function guideMcpConfig() {
+  const text = fs.readFileSync(GUIDE, 'utf8');
   const blocks = [...text.matchAll(/```json\s*\n([\s\S]*?)```/g)].map((m) => m[1]);
   for (const block of blocks) {
     if (!block.includes('"rea"')) continue;
     try {
       return expandEnv(JSON.parse(block));
     } catch (e) {
-      throw new Error(`JSON в README не разбирается: ${e.message}`);
+      throw new Error(`JSON в INSTALL.md не разбирается: ${e.message}`);
     }
   }
-  throw new Error('В README не найден ```json-блок с конфигурацией "rea"');
+  throw new Error('В INSTALL.md не найден ```json-блок с конфигурацией "rea"');
 }
 
 async function main() {
-  const servers = readmeMcpConfig();
+  const servers = guideMcpConfig();
   const [name, cfg] = Object.entries(servers)[0];
 
-  console.log(`конфиг из README: сервер "${name}"`);
+  console.log(`конфиг из INSTALL.md: сервер "${name}"`);
   console.log(`  command: ${cfg.command}`);
   console.log(`  args:    ${JSON.stringify(cfg.args)}`);
   console.log(`  env:     ${JSON.stringify(cfg.env || {})}`);
@@ -67,12 +67,12 @@ async function main() {
     }
   }
   if (problems.length) {
-    console.error('FAIL: пример в README нерабочий:');
+    console.error('FAIL: пример в INSTALL.md нерабочий:');
     for (const p of problems) console.error(`  - ${p}`);
     process.exit(1);
   }
   if (missing.length) {
-    console.log('ПРОПУЩЕНО: на этом компьютере нет программ из примера в README, проверять нечем:');
+    console.log('ПРОПУЩЕНО: на этом компьютере нет программ из примера в INSTALL.md, проверять нечем:');
     for (const m of missing) console.log(`  - ${m}`);
     return;
   }
@@ -100,7 +100,7 @@ async function main() {
     console.error('FAIL: сервер не отдал ожидаемые инструменты');
     process.exit(1);
   }
-  console.log('ok   конфиг MCP из README рабочий');
+  console.log('ok   конфиг MCP из INSTALL.md рабочий');
 }
 
 main().catch((e) => {

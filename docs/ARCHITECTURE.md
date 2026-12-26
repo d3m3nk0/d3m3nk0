@@ -11,7 +11,8 @@ Mermaid, GitHub рисует их прямо на странице.
 
 Смежные документы:
 
-- [`README.md`](../README.md) — что это, установка, запуск;
+- [`README.md`](../README.md) — визитка на английском, [`README.ru.md`](README.ru.md), [`README.fr.md`](README.fr.md) — то же по-русски и по-французски;
+- [`INSTALL.ru.md`](INSTALL.ru.md) (`INSTALL.md`, `INSTALL.fr.md`) — установка и настройка, их открывает «Помощь» в окне;
 - [`FEATURES.md`](FEATURES.md), [`SAFETY.md`](SAFETY.md) — функции и защита подробно;
 - [`docs/DEVELOPMENT.md`](DEVELOPMENT.md) — порядок работы;
 - [`docs/BACKLOG.md`](BACKLOG.md) — что делать дальше;

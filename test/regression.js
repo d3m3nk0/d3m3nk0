@@ -883,6 +883,19 @@ async function main() {
     assert.deepStrictEqual([lock.version, lock.packages[''].version], [version, version], 'номер в package-lock.json — в двух местах');
     assert.strictEqual(read('docs/CHANGELOG.md').match(/^## (\d[\d.]*)/m)?.[1], version, 'новый номер — новый раздел в CHANGELOG');
   });
+  await check('README и установка на трёх языках: ссылки ведут на существующие файлы, пример MCP одинаковый', () => {
+    const pages = ['README.md', 'docs/README.ru.md', 'docs/README.fr.md', 'docs/INSTALL.md', 'docs/INSTALL.ru.md', 'docs/INSTALL.fr.md'];
+    const read = (page) => fs.readFileSync(path.join(ROOT, page), 'utf8').replace(/\r\n/g, '\n');
+    for (const page of pages) {
+      const links = [...read(page).matchAll(/\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"/g)].map((m) => m[1] || m[2]);
+      const lost = links.filter((x) => !/^https?:/.test(x) && !fs.existsSync(path.join(ROOT, path.dirname(page), x)));
+      assert.ok(links.length > 2);
+      assert.deepStrictEqual(lost, [], page);
+    }
+    const examples = pages.slice(3).map((page) => read(page).match(/```json\n[^]*?```/)[0]);
+    assert.deepStrictEqual([examples[1], examples[2]], [examples[0], examples[0]]);
+  });
+
   await check('документация: каждый модуль src/core/ описан в docs/ARCHITECTURE.md', () => {
     const doc = fs.readFileSync(path.join(ROOT, 'docs', 'ARCHITECTURE.md'), 'utf8');
     const modules = fs.readdirSync(path.join(ROOT, 'src', 'core')).filter((f) => f.endsWith('.js'));
@@ -1703,7 +1716,7 @@ async function main() {
     assert.ok(!/Сессия:|токены:/.test(out), 'остались русские надписи');
   });
 
-  await check('test:mcp: программ из README нет — пропуск с кодом 0; есть, но сервер сломан — провал', () => {
+  await check('test:mcp: программ из INSTALL.md нет — пропуск с кодом 0; есть, но сервер сломан — провал', () => {
     const { spawnSync } = require('node:child_process');
     const base = path.join(TMP_ROOT, 'mcp-smoke');
     const run = () => spawnSync(process.execPath, [path.join(__dirname, 'mcp-smoke.js')], { env: { ...process.env, APPDATA: base, USERPROFILE: base }, encoding: 'utf8', timeout: 60000 });
@@ -1711,7 +1724,7 @@ async function main() {
     assert.strictEqual(absent.status, 0, absent.stdout + absent.stderr);
     assert.match(absent.stdout, /ПРОПУЩЕНО[^]*rea\.mjs/);
     assert.ok(!/рабочий/.test(absent.stdout));
-    if (!fs.existsSync('C:\\Program Files\\nodejs\\node.exe')) return; // command из README есть не везде
+    if (!fs.existsSync('C:\\Program Files\\nodejs\\node.exe')) return; // command из INSTALL.md есть не везде
     const script = path.join(base, 'npm', 'node_modules', 'rea-agents', 'scripts', 'rea.mjs');
     fs.mkdirSync(path.dirname(script), { recursive: true });
     fs.writeFileSync(script, 'process.exit(1);');

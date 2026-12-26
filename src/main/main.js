@@ -1271,7 +1271,7 @@ ipcMain.handle('library:reveal', (_e, id) => {
 ipcMain.handle('shell:openPlace', async (_e, place) => {
   const places = {
     workdir: config.workdir,
-    help: path.join(__dirname, '..', '..', 'README.md'),
+    help: path.join(__dirname, '..', '..', 'docs', { ru: 'INSTALL.ru.md', fr: 'INSTALL.fr.md' }[I18N.getLang()] || 'INSTALL.md'),
     memory: memoryDir(),
     characters: characters.DIR,
     skills: skills.DIR,

@@ -152,7 +152,7 @@ function commandItems() {
     if (act === 'remove' && !activeExtra()) continue;
     add(`act:${act}`, icon, label, () => agentMenu.querySelector(`[data-act="${act}"]`).click(), { off: ['add', 'remove'].includes(act) ? busyOff() : '' });
   }
-  for (const [place, icon, label] of [['workdir', 'folder', tr('Открыть рабочую папку')], ['help', 'help', tr('Помощь (README)')]]) {
+  for (const [place, icon, label] of [['workdir', 'folder', tr('Открыть рабочую папку')], ['help', 'help', tr('Помощь')]]) {
     add(`act:${place}`, icon, label, async () => {
       const res = await window.d3.openPlace(place);
       if (!res.ok) addError(tr('Не удалось открыть: {error}', { error: res.error || place }));

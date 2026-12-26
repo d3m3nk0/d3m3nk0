@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (22.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов (26.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -141,7 +141,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
       <p class="lead">Un agent IA personnel sur son propre ordinateur : on décrit la tâche avec des mots, et il lit les fichiers, les modifie, lance des commandes et des tests, en montrant chaque étape. Il aide aussi à la sécurité en contrôlant l'ordinateur, les fichiers et le réseau domestique. Écrit de zéro en Node.js et Electron, il fonctionne avec des modèles dans le cloud comme avec des modèles locaux sur sa propre carte graphique ; ce que l'agent a le droit de faire dans un projet est écrit dans un fichier à côté du code.</p>
       <div class="cta">
         <a class="btn main" href="https://github.com/d3m3nk0/d3m3nk0"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Dépôt GitHub</a>
-        <a class="btn" href="https://github.com/d3m3nk0/d3m3nk0#readme">README : installation et configuration</a>
+        <a class="btn" href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/INSTALL.fr.md">Installation et réglages</a>
       </div>
       <div class="stats" id="stats"></div>
     </div>
@@ -167,9 +167,72 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="v061">
+<section class="band alt" id="v0612">
   <div class="wrap">
-    <h2>Nouveauté de la 0.6.1 : le modèle à portée de main</h2>
+    <h2>Nouveautés depuis la 0.6.1 : une aide au quotidien</h2>
+    <p class="lead">L'agent se souvient des tâches, cherche des informations récentes sur Internet et parle avec le caractère que vous avez choisi. Voici tout ce qui est arrivé jusqu'à la version 0.6.1.12.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">résumé du jour</span>
+        <h3>Bonjour, voici votre journée</h3>
+        <p>À la première ouverture de la journée, l'écran d'accueil salue et montre les tâches en retard, celles du jour et les discussions inachevées. Un bouton place le tout dans le champ de saisie, pour planifier la journée avec l'agent.</p>
+        <p class="lim">Il est préparé sans modèle ni réseau. On peut le désactiver dans les réglages.</p>
+        <img src="screenshots/fr/brief.png" alt="Résumé du jour : une tâche en retard, deux pour la journée et deux discussions inachevées" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">tâches et rappels</span>
+        <h3>« Rappelle-moi demain à 9 h »</h3>
+        <p>Dites-le dans la discussion ou notez-le dans la section Tâches (<code>Ctrl+4</code>). Une tâche peut se répéter, être reportée ou rester sans échéance. Le rappel arrive sous forme de notification, avec son propre son.</p>
+        <p class="lim">Les rappels sont désactivés au départ et n'arrivent que si d3m3nk0 est lancé. Les rappels manqués s'affichent au démarrage suivant.</p>
+        <img src="screenshots/fr/tasks.png" alt="Section Tâches : en retard, aujourd’hui, plus tard et sans échéance" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">palette de commandes</span>
+        <h3>Tout avec <code>Ctrl+K</code></h3>
+        <p>Une seule ligne trouve une discussion, une section, un réglage, un modèle ou une action, même avec la mauvaise disposition de clavier. Vos phrases prêtes y sont aussi : le texte va dans le champ de saisie, et c'est vous qui l'envoyez.</p>
+        <p class="lim">La palette ne contourne pas les questions : elle n'active pas <code>yolo</code> toute seule.</p>
+        <img src="screenshots/fr/commands.png" alt="Palette de commandes : actions récentes et discussions" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">recherche sur Internet</span>
+        <h3>Une réponse récente, avec ses sources</h3>
+        <p>L'agent cherche sur Internet, lit des pages et donne les liens. C'est gratuit, sans clé ni inscription : si un service de recherche atteint sa limite, le suivant prend le relais.</p>
+        <p class="lim">Désactivée par défaut. En mode <code>ask</code>, on voit la requête exacte avant l'envoi. Les sites de la capture sont inventés.</p>
+        <img src="screenshots/fr/web.png" alt="Réponse avec deux liens vers les sources et, au-dessus, les étapes de la recherche" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">caractères</span>
+        <h3>Choisir la façon de parler de l'agent</h3>
+        <p>Trois caractères pour commencer : Libre pour discuter, un Défenseur calme et un Heretic direct et un peu sec. On peut écrire le sien dans un simple fichier texte et le partager. Un nouvel agent a sa propre mémoire ou partage celle de l'agent principal.</p>
+        <p class="lim">Le caractère ne change que la façon de parler. Les droits, les modes et le modèle restent les mêmes.</p>
+        <img src="screenshots/fr/character.png" alt="Fenêtre « Nouvel agent » : nom, caractère et mémoire" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">le chat et l'hiver</span>
+        <h3>Le chat s'anime, la neige tombe</h3>
+        <p>Le chat suit le curseur, s'endort quand rien ne se passe, se réjouit d'une réponse et s'attriste d'une erreur. Pendant les fêtes, il porte un bonnet, il neige et une congère grandit sur le champ de saisie.</p>
+        <p class="lim">On peut retrouver l'ancien chat et désactiver l'hiver.</p>
+        <img src="screenshots/fr/winter.png" alt="Écran d'accueil en hiver : un chat au bonnet rouge, de la neige et une congère" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">compagnons</span>
+        <h3>Un chat sur le bureau</h3>
+        <p>Un petit chat se promène par-dessus les fenêtres et montre ce que fait l'agent. On peut le déplacer, et il ne gêne ni les clics ni le travail. Le catalogue Petdex propose plus de 5 000 autres compagnons.</p>
+        <p class="lim">Désactivé par défaut. Sous Linux, il fonctionne avec X11, pas avec Wayland.</p>
+      </article>
+      <article class="feat">
+        <span class="tag">annulation</span>
+        <h3>Rétablir le fichier d'avant</h3>
+        <p>Chaque modification de fichier a un bouton qui rétablit la version précédente, et la réponse en a un pour tous ses fichiers. Dans le terminal, c'est <code>/undo</code>. Le rétablissement peut lui aussi être annulé.</p>
+        <p class="lim">Les copies sont gardées 30 jours. Les changements faits par des commandes ou des plugins ne peuvent pas être rétablis ainsi.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="v061">
+  <div class="wrap">
+    <h2>Depuis la 0.6.1 : le modèle à portée de main</h2>
     <p class="lead">Le modèle se choisit dès le démarrage, un panneau latéral montre ce qu'il fait, chaque agent a sa propre mémoire et, avant une action importante, la carte explique ce qu'on risque.</p>
     <div class="new">
       <article class="feat">
@@ -216,7 +279,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="defender">
+<section class="band alt" id="defender">
   <div class="wrap">
     <h2>Depuis la 0.6.0 : le mode Défenseur</h2>
     <p class="lead">Un interrupteur dans l'en-tête, et l'agent aide à protéger vos propres appareils : il regarde, explique simplement ce qu'il a trouvé et ne change rien sans demander. Windows uniquement ; de préférence avec un modèle local, et l'agent demande avant d'envoyer un résultat dans le cloud.</p>
@@ -251,7 +314,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="since">
+<section class="band" id="since">
   <div class="wrap">
     <h2>Arrivé entre la 0.5.4 et la 0.5.9</h2>
     <p class="lead">Conversation vocale mains libres, PDF scannés, nouvelle fenêtre de réglages et écran de démarrage avec le chat.</p>
@@ -286,7 +349,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="new">
+<section class="band alt" id="new">
   <div class="wrap">
     <h2>Nouveautés des 0.5.1 à 0.5.3</h2>
     <p class="lead">L'agent se souvient de vous d'une conversation à l'autre, la fenêtre est plus pratique, la voix arrive, et les commandes qui font perdre des données demandent toujours confirmation. La 0.5.2 ajoute deux icônes : blanche pour la copie principale, noire pour le bac à sable. La 0.5.3 apporte les sections à gauche, une bibliothèque des fichiers et liens de toutes les conversations, la barre d'état, la transparence de la fenêtre sous Windows 11 et un raccourci pour Linux.</p>
@@ -323,7 +386,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="before">
+<section class="band" id="before">
   <div class="wrap">
     <h2>L'essentiel de la 0.5.0</h2>
     <p class="lead">Deux changements de la version du 6 décembre, sur lesquels repose le reste.</p>
@@ -346,7 +409,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="how">
+<section class="band alt" id="how">
   <div class="wrap">
     <h2>Ce qui se passe quand on écrit une tâche</h2>
     <p class="lead">La boucle de l'agent : interroger le modèle, exécuter les outils qu'il a demandés, lui renvoyer le résultat — et ainsi de suite jusqu'à la réponse finale.</p>
@@ -354,29 +417,29 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="can">
+<section class="band" id="can">
   <div class="wrap">
     <h2>Ce qu'il sait faire</h2>
     <div class="caps" id="caps"></div>
   </div>
 </section>
 
-<section class="band" id="story">
+<section class="band alt" id="story">
   <div class="wrap">
-    <h2>Comment il a grandi : 32 jours</h2>
-    <p class="lead">Premier commit le 21 novembre 2026, plus de 320 commits au 22 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; plus d'un tiers a été fait les 5 et 6 décembre. La fenêtre, la voix et le Défenseur datent du 18 au 20 décembre, le panneau et les agents du 22.</p>
+    <h2>Comment il a grandi : 36 jours</h2>
+    <p class="lead">Premier commit le 21 novembre 2026, plus de 400 commits au 26 décembre. Entre le 24 novembre et le 4 décembre, il n'y a presque pas eu de travail ; plus d'un tiers a été fait les 5 et 6 décembre. La fenêtre, la voix et le Défenseur datent du 18 au 20 décembre, le panneau et les agents du 22, l'aide au quotidien du 23 au 26.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">D'après <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> (en russe) et l'historique git.</p>
   </div>
 </section>
 
-<section class="band alt" id="tests">
+<section class="band" id="tests">
   <div class="wrap">
     <h2>Vérifié par des tests</h2>
     <p class="lead">Aucune suite n'a besoin d'une clé API ni du réseau : le modèle est remplacé par un faux serveur, les réglages et les sessions vivent dans un dossier temporaire. L'intégration continue (CI) sur GitHub exécute les trois groupes à chaque push et chaque pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">662</span><small>tests automatisés, tous réussis sur <code>main</code> (22.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
+      <div class="big"><span id="total">920</span><small>tests automatisés, tous réussis sur <code>main</code> (26.12.2026). S'y ajoute une vérification manuelle sous Windows selon <code>docs/archive/LIVE_CHECK.md</code> : 61 points sur 63.</small></div>
       <table>
         <thead><tr><th>Suite</th><th>Ce qu'elle vérifie</th><th class="n">Tests</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -385,10 +448,10 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="not">
+<section class="band alt" id="not">
   <div class="wrap">
     <h2>Ce qui manque encore</h2>
-    <p class="lead">D'après le README (limites) et docs/SAFETY.md (ce que la protection ne fait pas).</p>
+    <p class="lead">D'après docs/INSTALL.fr.md (limites) et docs/SAFETY.md (ce que la protection ne fait pas).</p>
     <ul class="nots">
       <li><b>Pas de sous-agents, de hooks ni de commandes slash personnalisées.</b> Un dialogue par fenêtre.</li>
       <li><b>Pas d'installateur.</b> Le programme se lance depuis le dossier du dépôt avec <code>npm start</code>.</li>
@@ -402,11 +465,11 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<footer class="band alt">
+<footer class="band">
   <div class="wrap">
     <span>d3m3nk0 — code source ouvert en Node.js et Electron, licence MIT</span>
     <nav>
-      <a href="https://github.com/d3m3nk0/d3m3nk0#readme">README</a>
+      <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/README.fr.md">README</a>
       <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">Journal des modifications</a>
       <a href="https://github.com/d3m3nk0/d3m3nk0">github.com/d3m3nk0/d3m3nk0</a>
     </nav>
@@ -416,18 +479,24 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","outils, limites du dossier de travail, dossiers fermés contenant des clés, noyau, gestion des erreurs, liste blanche de l'environnement",[["chat résumeur",34],["règles du projet",43],["noyau (unit)",114],["Défenseur",86],["douze autres suites",141]]],
- ["npm run test:regression","l'agent entier avec un faux modèle : streaming, Ctrl+C, coupures, compression, longue session pour le chat",[["",132]]],
- ["npm run test:window","la vraie fenêtre Electron : pièces jointes, profils, file d'attente, recherche, mémoire, cartes des commandes dangereuses, console sans erreurs",[["",112]]]
+ ["npm test","outils, limites du dossier de travail, dossiers fermés contenant des clés, noyau, gestion des erreurs, liste blanche de l'environnement",[["chat résumeur",34],["règles du projet",44],["noyau (unit)",134],["Défenseur",89],["dix-neuf autres suites",254]]],
+ ["npm run test:regression","l'agent entier avec un faux modèle : streaming, Ctrl+C, coupures, compression, longue session pour le chat",[["",142]]],
+ ["npm run test:window","la vraie fenêtre Electron : pièces jointes, profils, file d'attente, recherche, mémoire, cartes des commandes dangereuses, console sans erreurs",[["",223]]]
 ];
 const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l} — ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.6.1","version, 22 décembre"],["320+","commits en 32 jours"],["12 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
+const stats=[["0.6.1.12","version, 26 décembre"],["400+","commits en 36 jours"],["13 + MCP","outils intégrés et plugins"],[String(total),"tests automatisés"],["3","langues : RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
+ ["screenshots/fr/brief.png","Résumé du jour","tâches et discussions inachevées, une fois par jour sur l'écran d'accueil."],
+ ["screenshots/fr/tasks.png","Tâches","en retard, aujourd'hui et plus tard ; les tâches sont inventées."],
+ ["screenshots/fr/commands.png","Palette de commandes","<code>Ctrl+K</code> : discussions, sections, réglages et phrases sur une seule ligne."],
+ ["screenshots/fr/web.png","Recherche sur Internet","les étapes, la réponse et les liens vers les sources ; les sites sont inventés."],
+ ["screenshots/fr/character.png","Caractères","un nouvel agent reçoit un nom, un caractère et sa propre mémoire."],
+ ["screenshots/fr/winter.png","Hiver","de la neige, une congère et un chat avec un bonnet."],
  ["screenshots/fr/choice.png","Choix du modèle","le « gentil » ou le « méchant » chat, avant tout chargement."],
  ["screenshots/fr/panel.png","Panneau latéral","vitesse, contexte et carte graphique ; données inventées pour la capture."],
  ["screenshots/fr/careful.png","Mode prudent","ce que fait la commande, le risque et si c'est réversible."],
@@ -484,7 +553,7 @@ document.getElementById('route').insertAdjacentHTML('beforeend',route.map(([k,t,
 const caps=[
  ["model","Plusieurs modèles","Profils de fournisseurs, avec changement dans l'en-tête. Si le modèle principal ne répond pas ou renvoie 429/5xx : un nouvel essai, puis le modèle de secours."],
  ["chip","En local sur la carte graphique","Ollama ou un serveur de modèle à soi, que l'agent lance lui-même. Pas besoin de clés, le code ne quitte pas l'ordinateur."],
- ["tools","12 outils propres","Lecture et modification de fichiers, recherche grep et glob, commandes, read_pdf, view_image avec agrandissement d'une zone, mémoire et skills."],
+ ["tools","13 outils propres","Lecture et modification de fichiers, recherche grep et glob, commandes, read_pdf, view_image avec agrandissement d'une zone, mémoire, skills et tâches."],
  ["plug","Plugins MCP","Des serveurs externes apportent leurs outils. Les clés de l'environnement ne leur sont pas visibles : seule une liste blanche de variables est transmise."],
  ["shield","Protection par défaut","Travail à l'intérieur du dossier de travail, les commandes dangereuses demandent toujours confirmation, les clés API n'apparaissent ni dans les commandes ni dans les journaux."],
  ["folder","Dossiers-projets","Chaque conversation se souvient de son dossier : on ouvre la conversation, le dossier de travail change tout seul."],
@@ -492,14 +561,17 @@ const caps=[
  ["shield","Mode Défenseur","Contrôle de l'ordinateur, d'un fichier, du réseau domestique et analyse de programmes. Cinq outils dédiés, aucun ne modifie le système."],
  ["lang","Trois langues","Interface et réponses en russe, en anglais et en français, changement à la volée."],
  ["term","Fenêtre et terminal","Un seul noyau dans la fenêtre et en ligne de commande, avec des réglages et des journaux de session communs."],
- ["you","Plusieurs agents","Chacun a sa mémoire et ses discussions ; skills, modèle et droits sont communs."],
- ["chip","Panneau latéral","Le serveur du modèle avec sa vitesse et la mémoire graphique, un terminal dans le dossier de travail et un moniteur."]
+ ["you","Plusieurs agents","Chacun a sa mémoire, ses discussions et son caractère ; skills, modèle et droits sont communs."],
+ ["chip","Panneau latéral","Le serveur du modèle avec sa vitesse et la mémoire graphique, un terminal dans le dossier de travail et un moniteur."],
+ ["ctx","Une aide au quotidien","Tâches avec rappels, résumé du jour et recherche sur Internet avec les liens vers les sources."],
+ ["done","Des modifications réversibles","Toute modification de fichier peut être annulée, d'un clic ou avec /undo dans le terminal."],
+ ["cat","Son propre caractère","Vous choisissez la façon de parler de l'agent ; le chat dans la fenêtre montre comment il va."]
 ];
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':17,'5.12':46,'6.12':59,'18.12':69,'19.12':78,'20.12':87,'22.12':96},day=d=>POS[d.join('.')];
-const NOW='0.6.1';
+const POS={'21.11':4,'23.11':17,'5.12':46,'6.12':59,'18.12':68,'19.12':75,'20.12':82,'22.12':89,'26.12':96},day=d=>POS[d.join('.')];
+const NOW='0.6.1.12';
 const vers=[
  ["0.1.0",[21,11],"21.11",["fenêtre et terminal, réponses en streaming","plugins MCP et compression du contexte"]],
  ["0.2.0",[23,11],"23.11",["profils de fournisseurs","compteur de tokens","règles du projet depuis AGENTS.md"]],
@@ -516,10 +588,11 @@ const vers=[
  ["0.5.7",[19,12],"19.12",["conversation mains libres, PDF scannés","nouvel essai, notifications, /compact"]],
  ["0.5.9",[19,12],"19.12",["nouvelle fenêtre de réglages avec recherche","écran de démarrage avec progression"]],
  ["0.6.0",[20,12],"20.12",["contrôle de l'ordinateur et comparaison","contrôle de fichier et réseau domestique","analyse de programmes sans les lancer"]],
- [NOW,[22,12],"22.12",["choix du modèle au démarrage, panneau latéral","mode prudent, explications dans les cartes","agents à mémoire séparée","mise à jour en un clic, transparence sous Linux"]]
+ ["0.6.1",[22,12],"22.12",["choix du modèle au démarrage, panneau latéral","mode prudent, explications dans les cartes","agents à mémoire séparée","mise à jour en un clic, transparence sous Linux"]],
+ [NOW,[26,12],"26.12",["résumé du jour, tâches et rappels","palette de commandes, recherche sur Internet","caractères, compagnons, thème d’hiver","annulation des modifications de fichiers"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[17,'23 nov.'],[31.5,'11 jours de pause','gaptxt'],[46,'5 déc.'],[59,'6 déc.'],[69,'18 déc.'],[78,'19 déc.'],[87,'20 déc.'],[96,'22 déc.']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:31.5%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'21 nov.'],[17,'23 nov.'],[31.5,'11 jours de pause','gaptxt'],[46,'5 déc.'],[59,'6 déc.'],[68,'18 déc.'],[75,'19 déc.'],[82,'20 déc.'],[89,'22 déc.'],[96,'26.12']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:31.5%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];

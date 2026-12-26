@@ -45,7 +45,7 @@
 | `npm test` | инструменты, защита, ядро, кот-суммаризатор, правила проекта |
 | `npm run test:regression` | агент целиком с поддельной моделью: стрим, прерывания, сжатие, CLI, переводы |
 | `npm run test:window` | настоящее окно Electron: вложения, защита, удобство, настройки, заставка; нужен рабочий стол (`D3M3NK0_NO_GUI=1` — пропустить) |
-| `npm run test:mcp` | подключение к настоящему REA по JSON-примеру из README; нужны `rea-agents` и Ghidra по этим путям |
+| `npm run test:mcp` | подключение к настоящему REA по JSON-примеру из `docs/INSTALL.md`; нужны `rea-agents` и Ghidra по этим путям |
 | `npm run test:rules`, `npm run test:summarizer` | отдельные части `npm test` |
 
 Перед коммитом зелёные первые две; окно — если трогали окно, MCP — если трогали MCP.

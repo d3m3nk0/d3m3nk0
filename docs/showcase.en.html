@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Витрина проекта. Скриншоты — из docs/screenshots (те же, что в README).
-   Цифры — из CHANGELOG, истории git и прогона тестов в main (22.12.2026). */
+   Цифры — из CHANGELOG, истории git и прогона тестов (26.12.2026). */
 :root{color-scheme:dark;--bg:#11121e;--bg2:#181a2b;--ink:#eef0f8;--mute:#a7aac2;--rose:#ff8fa3;--dusk:#9d8bc0;--line:#2a2d45;--ok:#7ed6a0}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -141,7 +141,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
       <p class="lead">A personal AI agent on your own computer: you describe the task in plain words, and it reads files, edits them, runs commands and tests, and shows every step. It also helps with security, checking your computer, files and home network. Written from scratch in Node.js and Electron, it works with cloud models and with local ones on your own graphics card. What the agent may do in a project is written in a file next to the code.</p>
       <div class="cta">
         <a class="btn main" href="https://github.com/d3m3nk0/d3m3nk0"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub repository</a>
-        <a class="btn" href="https://github.com/d3m3nk0/d3m3nk0#readme">README: install and setup (in Russian)</a>
+        <a class="btn" href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/INSTALL.md">Install and set up</a>
       </div>
       <div class="stats" id="stats"></div>
     </div>
@@ -167,9 +167,72 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="v061">
+<section class="band alt" id="v0612">
   <div class="wrap">
-    <h2>New in 0.6.1: the model at your fingertips</h2>
+    <h2>New since 0.6.1: help with your day</h2>
+    <p class="lead">The agent remembers what you have to do, looks things up on the internet and can be given a character. This is everything up to version 0.6.1.12.</p>
+    <div class="new">
+      <article class="feat">
+        <span class="tag">daily brief</span>
+        <h3>Good morning, here is your day</h3>
+        <p>The first time you open the window each day, the start screen greets you and shows overdue to-dos, today’s to-dos and chats left unfinished. One button puts it all into the input field, so you can plan the day with the agent.</p>
+        <p class="lim">It is put together without a model or a network. You can switch it off in the settings.</p>
+        <img src="screenshots/en/brief.png" alt="Daily brief: one overdue to-do, two for today and two unfinished chats" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">to-dos and reminders</span>
+        <h3>“Remind me tomorrow at 9”</h3>
+        <p>Say it in the chat or write it in the To-dos section (<code>Ctrl+4</code>). To-dos can repeat, be snoozed or have no date. A reminder comes as a notification with its own sound.</p>
+        <p class="lim">Reminders are off until you turn them on, and they come only while d3m3nk0 is running. Missed ones are shown at the next start.</p>
+        <img src="screenshots/en/tasks.png" alt="To-dos section: overdue, today, later and no date" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">command palette</span>
+        <h3>Everything on <code>Ctrl+K</code></h3>
+        <p>One line finds a chat, a section, a setting, a model or an action, even if you type in the wrong keyboard layout. Your ready-made phrases are there too: the text goes into the input field, and you send it.</p>
+        <p class="lim">The palette does not bypass questions: it will not turn on <code>yolo</code> by itself.</p>
+        <img src="screenshots/en/commands.png" alt="Command palette: recent actions and chats" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">web search</span>
+        <h3>Fresh answers with sources</h3>
+        <p>The agent searches the internet, reads pages and gives links. It is free, with no key and no sign-up: if one search service reaches its limit, the next one takes over.</p>
+        <p class="lim">Off by default. In <code>ask</code> mode you see the exact query before it is sent. The sites in the screenshot are made up.</p>
+        <img src="screenshots/en/web.png" alt="Answer with two links to sources, with the search steps above it" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">characters</span>
+        <h3>Choose how the agent talks</h3>
+        <p>Three characters to start with: Free talk for conversation, a calm Defender and a dry, direct Heretic. You can write your own as a plain text file and share it. A new agent can have its own memory or share the main one’s.</p>
+        <p class="lim">A character changes only the manner of speech. Permissions, modes and the model stay the same.</p>
+        <img src="screenshots/en/character.png" alt="New agent window: name, character and memory" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">cat and winter</span>
+        <h3>The cat is alive, and it is snowing</h3>
+        <p>The cat follows the cursor, falls asleep when nothing happens, is happy about an answer and upset by an error. During the holidays it wears a hat, snow falls and a drift grows on the input field.</p>
+        <p class="lim">You can bring back the old cat and switch winter off.</p>
+        <img src="screenshots/en/winter.png" alt="Start screen in winter: a cat in a red hat, snow and a snowdrift" loading="lazy" width="1264" height="795">
+      </article>
+      <article class="feat">
+        <span class="tag">pets</span>
+        <h3>A cat on your desktop</h3>
+        <p>A small cat walks on top of your windows and shows what the agent is doing. You can drag it, and it does not take clicks or focus. The Petdex catalogue has more than 5,000 other pets.</p>
+        <p class="lim">Off by default. On Linux it works with X11 but not with Wayland.</p>
+      </article>
+      <article class="feat">
+        <span class="tag">undo</span>
+        <h3>Put the file back as it was</h3>
+        <p>Every file edit has a button that restores the previous version, and the answer has one for all its files. In the terminal it is <code>/undo</code>. Restoring can be undone too.</p>
+        <p class="lim">Copies are kept for 30 days. Changes made by commands and plugins cannot be restored this way.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="v061">
+  <div class="wrap">
+    <h2>From 0.6.1: the model at your fingertips</h2>
     <p class="lead">You pick the model right at startup, a side panel shows what it is doing, every agent has its own memory, and before an important action the card explains what could go wrong.</p>
     <div class="new">
       <article class="feat">
@@ -216,7 +279,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="defender">
+<section class="band alt" id="defender">
   <div class="wrap">
     <h2>From 0.6.0: Defender mode</h2>
     <p class="lead">One switch in the window header, and the agent helps keep your own devices safe: it looks, explains in plain words what it found, and changes nothing without asking. Windows only. It works best with a local model, and it asks before any results go to a cloud one.</p>
@@ -251,7 +314,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="since">
+<section class="band" id="since">
   <div class="wrap">
     <h2>Added in 0.5.4–0.5.9</h2>
     <p class="lead">Hands-free voice chat, scanned PDFs, a new settings window and a splash screen with the cat.</p>
@@ -286,7 +349,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="new">
+<section class="band alt" id="new">
   <div class="wrap">
     <h2>New in 0.5.1–0.5.3</h2>
     <p class="lead">The agent remembers you between chats, the window is easier to use, voice has arrived, and commands that lose data always ask first. Version 0.5.2 added two icons: white for the main copy, black for the sandbox. Version 0.5.3 brings sections on the left, a library of files and links from all chats, a status bar, window transparency on Windows 11 and a Linux shortcut.</p>
@@ -323,7 +386,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="before">
+<section class="band" id="before">
   <div class="wrap">
     <h2>Highlights of 0.5.0</h2>
     <p class="lead">Two changes from the December 6 version that the rest is built on.</p>
@@ -346,7 +409,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="how">
+<section class="band alt" id="how">
   <div class="wrap">
     <h2>What happens when you write a task</h2>
     <p class="lead">The agent loop: ask the model, run the tools it requested, return the result to it, and repeat until the answer is ready.</p>
@@ -354,29 +417,29 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band alt" id="can">
+<section class="band" id="can">
   <div class="wrap">
     <h2>What it can do</h2>
     <div class="caps" id="caps"></div>
   </div>
 </section>
 
-<section class="band" id="story">
+<section class="band alt" id="story">
   <div class="wrap">
-    <h2>How it grew: 32 days</h2>
-    <p class="lead">First commit on November 21, 2026, more than 320 commits by December 22. Between November 24 and December 4 there was almost no work; more than a third was done on December 5 and 6. The window, voice and Defender came between December 18 and 20, the side panel and agents on December 22.</p>
+    <h2>How it grew: 36 days</h2>
+    <p class="lead">First commit on November 21, 2026, more than 400 commits by December 26. Between November 24 and December 4 there was almost no work; more than a third was done on December 5 and 6. The window, voice and Defender came between December 18 and 20, the side panel and agents on December 22, and daily help between December 23 and 26.</p>
     <div class="time" id="time"><div class="axis"></div></div>
     <div class="vers" id="vers"></div>
     <p class="note">Based on <a href="https://github.com/d3m3nk0/d3m3nk0/blob/main/docs/CHANGELOG.md">docs/CHANGELOG.md</a> and the git history.</p>
   </div>
 </section>
 
-<section class="band alt" id="tests">
+<section class="band" id="tests">
   <div class="wrap">
     <h2>Covered by tests</h2>
     <p class="lead">No suite needs an API key or a network: a fake server stands in for the model, and settings and sessions live in a temporary folder. CI on GitHub runs all three groups on every push and pull request.</p>
     <div class="tests">
-      <div class="big"><span id="total">662</span><small>automated checks, all passing in <code>main</code> (December 22, 2026). Plus a live check on Windows following <code>docs/archive/LIVE_CHECK.md</code>: 61 items out of 63.</small></div>
+      <div class="big"><span id="total">920</span><small>automated checks, all passing in <code>main</code> (December 26, 2026). Plus a live check on Windows following <code>docs/archive/LIVE_CHECK.md</code>: 61 items out of 63.</small></div>
       <table>
         <thead><tr><th>Suite</th><th>What it checks</th><th class="n">Checks</th></tr></thead>
         <tbody id="suites"></tbody>
@@ -385,10 +448,10 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<section class="band" id="not">
+<section class="band alt" id="not">
   <div class="wrap">
     <h2>What is missing for now</h2>
-    <p class="lead">From the README (limitations) and docs/SAFETY.md (what the protection does not do).</p>
+    <p class="lead">From docs/INSTALL.md (limitations) and docs/SAFETY.md (what the protection does not do).</p>
     <ul class="nots">
       <li><b>Subagents, hooks and custom slash commands.</b> One conversation per window.</li>
       <li><b>An installer.</b> The program starts from the repository folder with <code>npm start</code>.</li>
@@ -402,7 +465,7 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
   </div>
 </section>
 
-<footer class="band alt">
+<footer class="band">
   <div class="wrap">
     <span>d3m3nk0 is open source, built with Node.js and Electron, MIT license</span>
     <nav>
@@ -416,18 +479,24 @@ footer nav{display:flex;gap:20px;flex-wrap:wrap}
 <script>
 {
 const suites=[
- ["npm test","tools, working folder limits, closed folders with keys, core, error handling, environment allowlist",[["summarizer cat",34],["project rules",43],["core (unit)",114],["Defender",86],["the other twelve suites",141]]],
- ["npm run test:regression","the whole agent with a fake model: streaming, Ctrl+C, dropped connections, compression, a long session for the cat",[["",132]]],
- ["npm run test:window","the real Electron window: attachments, profiles, queue, search, memory, cards for dangerous commands, no console errors",[["",112]]]
+ ["npm test","tools, working folder limits, closed folders with keys, core, error handling, environment allowlist",[["summarizer cat",34],["project rules",44],["core (unit)",134],["Defender",89],["the other nineteen suites",254]]],
+ ["npm run test:regression","the whole agent with a fake model: streaming, Ctrl+C, dropped connections, compression, a long session for the cat",[["",142]]],
+ ["npm run test:window","the real Electron window: attachments, profiles, queue, search, memory, cards for dangerous commands, no console errors",[["",223]]]
 ];
 const total=suites.reduce((s,[,,parts])=>s+parts.reduce((a,[,n])=>a+n,0),0);
 document.getElementById('total').textContent=total;
 document.getElementById('suites').innerHTML=suites.map(([cmd,what,parts])=>{const n=parts.reduce((a,[,k])=>a+k,0);const sub=parts.length>1?`<small>${parts.map(([l,k])=>`${l}: ${k}`).join(' · ')}</small>`:'';return `<tr><td><code>${cmd}</code></td><td>${what}${sub}</td><td class="n"><b>${n}</b></td></tr>`}).join('');
 
-const stats=[["0.6.1","version, December 22"],["320+","commits in 32 days"],["12 + MCP","built-in tools and plugins"],[String(total),"automated checks"],["3","languages: RU, EN, FR"]];
+const stats=[["0.6.1.12","version, December 26"],["400+","commits in 36 days"],["13 + MCP","built-in tools and plugins"],[String(total),"automated checks"],["3","languages: RU, EN, FR"]];
 document.getElementById('stats').innerHTML=stats.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
 
 const shots=[
+ ["screenshots/en/brief.png","Daily brief","to-dos and unfinished chats, once a day on the start screen."],
+ ["screenshots/en/tasks.png","To-dos","overdue, today and later; the to-dos are made up."],
+ ["screenshots/en/commands.png","Command palette","<code>Ctrl+K</code>: chats, sections, settings and phrases on one line."],
+ ["screenshots/en/web.png","Web search","the steps, the answer and links to sources; the sites are made up."],
+ ["screenshots/en/character.png","Characters","a new agent gets a name, a character and its own memory."],
+ ["screenshots/en/winter.png","Winter","snow, a snowdrift and a cat in a hat."],
  ["screenshots/en/choice.png","Choosing a model","the “good” or the “bad” cat, before anything loads."],
  ["screenshots/en/panel.png","Side panel","speed, context and graphics card; the data in the screenshot is made up."],
  ["screenshots/en/careful.png","Careful mode","what the command does, what could go wrong and whether it can be undone."],
@@ -484,7 +553,7 @@ document.getElementById('route').insertAdjacentHTML('beforeend',route.map(([k,t,
 const caps=[
  ["model","Different models","Provider profiles you switch in the header. If the main model is silent or returns 429/5xx, there is one retry, then the fallback model."],
  ["chip","Local, on your graphics card","Ollama or your own model server, which the agent starts by itself. No keys needed, and the code stays on your computer."],
- ["tools","12 built-in tools","Reading and editing files, grep and glob search, commands, read_pdf, view_image with zoom into a region, memory and skills."],
+ ["tools","13 built-in tools","Reading and editing files, grep and glob search, commands, read_pdf, view_image with zoom into a region, memory, skills and to-dos."],
  ["plug","MCP plugins","External servers bring their own tools. They cannot see keys from your environment: only an allowlist of variables is passed on."],
  ["shield","Protected by default","Work stays inside the working folder, dangerous commands always ask, and API keys reach neither commands nor logs."],
  ["folder","Project folders","Each chat remembers its folder: open a chat and the working folder switches by itself."],
@@ -492,14 +561,17 @@ const caps=[
  ["shield","Defender mode","Computer check, file check, home network and program analysis. Five tools of its own, and none of them changes the system."],
  ["lang","Three languages","Interface and answers in Russian, English and French, switched on the fly."],
  ["term","Window and terminal","One core for the window and the command line, with shared settings and session logs."],
- ["you","Several agents","Each has its own memory and chats; skills, model and permissions are shared."],
- ["chip","Side panel","The model server with its speed and video memory, a terminal in the working folder and a monitor."]
+ ["you","Several agents","Each has its own memory, chats and character; skills, model and permissions are shared."],
+ ["chip","Side panel","The model server with its speed and video memory, a terminal in the working folder and a monitor."],
+ ["ctx","Everyday help","To-dos with reminders, a daily brief and web search with links to sources."],
+ ["done","Changes you can undo","Every file edit can be put back, from the chat or with /undo in the terminal."],
+ ["cat","Its own character","How the agent talks is up to you; the cat in the window shows how it is doing."]
 ];
 document.getElementById('caps').innerHTML=caps.map(([k,t,d])=>`<div class="cap">${svg(k)}<div><h3>${t}</h3><p>${d}</p></div></div>`).join('');
 
 // Ось с разрывом: 24 ноября – 4 декабря сжаты в «…».
-const POS={'21.11':4,'23.11':17,'5.12':46,'6.12':59,'18.12':69,'19.12':78,'20.12':87,'22.12':96},day=d=>POS[d.join('.')];
-const NOW='0.6.1';
+const POS={'21.11':4,'23.11':17,'5.12':46,'6.12':59,'18.12':68,'19.12':75,'20.12':82,'22.12':89,'26.12':96},day=d=>POS[d.join('.')];
+const NOW='0.6.1.12';
 const vers=[
  ["0.1.0",[21,11],"Nov 21",["window and terminal, streamed answers","MCP plugins and context compression"]],
  ["0.2.0",[23,11],"Nov 23",["provider profiles","token counter","project rules from AGENTS.md"]],
@@ -516,10 +588,11 @@ const vers=[
  ["0.5.7",[19,12],"Dec 19",["hands-free conversation, scanned PDFs","retry, notifications, /compact"]],
  ["0.5.9",[19,12],"Dec 19",["new settings window with search","splash screen with loading progress"]],
  ["0.6.0",[20,12],"Dec 20",["computer check and what changed since","file check and home network check","program analysis without running it"]],
- [NOW,[22,12],"Dec 22",["model choice at startup, side panel","careful mode, explanations in cards","agents with separate memory","one-click updates, transparency on Linux"]]
+ ["0.6.1",[22,12],"Dec 22",["model choice at startup, side panel","careful mode, explanations in cards","agents with separate memory","one-click updates, transparency on Linux"]],
+ [NOW,[26,12],"Dec 26",["daily brief, to-dos, reminders","command palette, web search","characters, pets, winter theme","undoing file edits"]]
 ];
 const t=document.getElementById('time');
-t.insertAdjacentHTML('beforeend',[[4,'Nov 21'],[17,'Nov 23'],[31.5,'11-day break','gaptxt'],[46,'Dec 5'],[59,'Dec 6'],[69,'Dec 18'],[78,'Dec 19'],[87,'Dec 20'],[96,'Dec 22']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:31.5%"></span>');
+t.insertAdjacentHTML('beforeend',[[4,'Nov 21'],[17,'Nov 23'],[31.5,'11-day break','gaptxt'],[46,'Dec 5'],[59,'Dec 6'],[68,'Dec 18'],[75,'Dec 19'],[82,'Dec 20'],[89,'Dec 22'],[96,'Dec 26']].map(([x,l,c])=>`<span class="day ${c||''}" style="left:${x}%">${l}</span>`).join('')+'<span class="gap" style="left:31.5%"></span>');
 const groups=[];
 for(const v of vers){const k=v[1].join('.');let gr=groups.find(x=>x.k===k);if(!gr)groups.push(gr={k,d:v[1],names:[]});gr.names.push(v[0])}
 const label=n=>n.length===1?n[0]:n.includes(NOW)?n.join(', '):n[0]+' … '+n[n.length-1];

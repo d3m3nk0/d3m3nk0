@@ -174,7 +174,7 @@ function shortError(e) {
 /** Плагин для разбора — только из настроек; выключенный тоже годится. Несколько — выбирает пользователь. */
 function pickPlugin(config, wanted) {
   const all = Object.entries(config?.mcpServers || {}).filter(([, cfg]) => cfg?.command);
-  if (!all.length) throw new Error(tr('Для разбора нужен плагин, например REA с Ghidra, а в настройках нет ни одного. Как подключить — README, раздел «MCP-серверы».'));
+  if (!all.length) throw new Error(tr('Для разбора нужен плагин, например REA с Ghidra, а в настройках нет ни одного. Как подключить — «Помощь», раздел «MCP-серверы».'));
   const hit = wanted ? all.find(([name]) => name === wanted) : all.length === 1 ? all[0] : null;
   if (!hit) throw new Error(tr('Плагины в настройках: {list}. Спросите пользователя, какой из них разбирает программы, и передайте его имя в plugin.', { list: all.map(([name]) => name).join(', ') }));
   return { name: hit[0], cfg: hit[1] };
